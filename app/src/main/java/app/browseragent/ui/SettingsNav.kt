@@ -27,21 +27,25 @@ import androidx.compose.ui.unit.dp
 import app.browseragent.agent.AgentViewModel
 import app.browseragent.data.AppPrefs
 
-private enum class SPage { HUB, BROWSER, AI, PROVIDERS, FRAMEWORK, PROMPT, MCP, PRIVACY }
+private enum class SPage {
+    HUB, APPEARANCE, HOME, SEARCH, TABS, BPRIVACY,
+    AI, PROVIDERS, FRAMEWORK, PROMPT, MCP, PRIVACY,
+}
 
 /** Where Back goes: AI sub-pages return to "AI settings", the rest to the main list. */
 private fun parentOf(p: SPage): SPage = when (p) {
     SPage.HUB -> SPage.HUB
-    SPage.BROWSER, SPage.AI -> SPage.HUB
+    SPage.APPEARANCE, SPage.HOME, SPage.SEARCH, SPage.TABS, SPage.BPRIVACY, SPage.AI -> SPage.HUB
     else -> SPage.AI
 }
 
 /**
  * All settings pages live here.
  * Settings
- *   Browser & appearance
+ *   Appearance / Home page and shortcuts / Search / Tabs / Privacy and security
  *   AI settings
- *     Providers & models / Agent framework / Instructions & personal data / MCP servers / Behaviour & privacy
+ *     Providers and models / Agent framework / Instructions and personal data / MCP servers /
+ *     Behaviour and privacy
  */
 @Composable
 fun SettingsNav(vm: AgentViewModel, prefs: AppPrefs, onExit: () -> Unit) {
@@ -50,7 +54,11 @@ fun SettingsNav(vm: AgentViewModel, prefs: AppPrefs, onExit: () -> Unit) {
 
     val title = when (page) {
         SPage.HUB -> "Settings"
-        SPage.BROWSER -> "Browser & appearance"
+        SPage.APPEARANCE -> "Appearance"
+        SPage.HOME -> "Home page & shortcuts"
+        SPage.SEARCH -> "Search"
+        SPage.TABS -> "Tabs"
+        SPage.BPRIVACY -> "Privacy & security"
         SPage.AI -> "AI settings"
         SPage.PROVIDERS -> "AI settings \u203a Providers & models"
         SPage.FRAMEWORK -> "AI settings \u203a Agent framework"
@@ -72,8 +80,12 @@ fun SettingsNav(vm: AgentViewModel, prefs: AppPrefs, onExit: () -> Unit) {
         Box(Modifier.weight(1f)) {
             when (page) {
                 SPage.HUB -> MainHub { page = it }
+                SPage.APPEARANCE -> AppearanceSettings(vm, prefs)
+                SPage.HOME -> HomeSettings(vm)
+                SPage.SEARCH -> SearchSettings(vm, prefs)
+                SPage.TABS -> TabSettings(prefs)
+                SPage.BPRIVACY -> BrowserPrivacySettings(vm, prefs)
                 SPage.AI -> AiHub { page = it }
-                SPage.BROWSER -> BrowserSettingsScreen(vm, prefs)
                 SPage.PROVIDERS -> ProvidersScreen(vm)
                 SPage.FRAMEWORK -> TeamSettingsScreen(vm)
                 SPage.PROMPT -> SettingsScreen(vm)
@@ -90,10 +102,34 @@ private fun MainHub(go: (SPage) -> Unit) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        Text("Browser", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         HubRow(
-            "Browser & appearance",
-            "Bar positions, homepage, search engines, theme, accent colour, start-page shortcuts",
-        ) { go(SPage.BROWSER) }
+            "Appearance",
+            "Theme, accent colour and the toolbar",
+        ) { go(SPage.APPEARANCE) }
+        HubRow(
+            "Home page & shortcuts",
+            "The page that opens at the start and the shortcuts on the start page",
+        ) { go(SPage.HOME) }
+        HubRow(
+            "Search",
+            "Search engine, suggestions while typing, your own search engines",
+        ) { go(SPage.SEARCH) }
+        HubRow(
+            "Tabs",
+            "Put unused tabs to sleep to save memory",
+        ) { go(SPage.TABS) }
+        HubRow(
+            "Privacy & security",
+            "Opening other apps, private tabs, clearing history",
+        ) { go(SPage.BPRIVACY) }
+
+        Text(
+            "AI",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(top = 8.dp),
+        )
         HubRow(
             "AI settings",
             "Providers, agent framework, instructions, tools, behaviour and privacy",

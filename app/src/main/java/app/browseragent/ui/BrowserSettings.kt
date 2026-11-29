@@ -101,31 +101,91 @@ private fun EngineRow(name: String, selected: Boolean, modifier: Modifier, onCli
     }
 }
 
-/** Homepage, search engines and suggestions, theme, accent colour, shortcuts, data clearing. */
+/** A title with a short explanation and a switch. */
 @Composable
-fun BrowserSettingsScreen(vm: AgentViewModel, prefs: AppPrefs) {
+private fun SwitchLine(title: String, sub: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(
+                sub,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+@Composable
+private fun Page(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        content = content,
+    )
+}
+
+// ==================================================================== Appearance
+
+/** Theme, accent colour and how the toolbar behaves. */
+@Composable
+internal fun AppearanceSettings(vm: AgentViewModel, prefs: AppPrefs) {
+    val cs = MaterialTheme.colorScheme
+    Page {
+        Text("Theme", style = MaterialTheme.typography.titleLarge)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((key, label) in listOf("system" to "System", "light" to "Light", "dark" to "Dark")) {
+                Choice(vm.themeMode == key, label) { vm.chooseTheme(key) }
+            }
+        }
+
+        HorizontalDivider(Modifier.padding(vertical = 4.dp))
+
+        Text("Accent colour", style = MaterialTheme.typography.titleLarge)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            for (a in ACCENTS) {
+                Box(
+                    Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(Color(a.argb))
+                        .then(
+                            if (vm.accent == a.key) {
+                                Modifier.border(3.dp, cs.onBackground, CircleShape)
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .clickable { vm.chooseAccent(a.key) },
+                )
+            }
+        }
+
+        HorizontalDivider(Modifier.padding(vertical = 4.dp))
+
+        Text("Toolbar", style = MaterialTheme.typography.titleLarge)
+        SwitchLine(
+            "Hide the toolbar while scrolling",
+            "The bar at the top slides away when you scroll down and comes back when you scroll up, so pages get more room.",
+            prefs.hideBarOnScroll,
+        ) { prefs.chooseHideBarOnScroll(it) }
+    }
+}
+
+// ==================================================================== Home page
+
+/** The homepage and the shortcuts of the start page. */
+@Composable
+internal fun HomeSettings(vm: AgentViewModel) {
     val cs = MaterialTheme.colorScheme
     var homepage by remember { mutableStateOf(vm.store.homepage) }
-    var newName by remember { mutableStateOf("") }
-    var newUrl by remember { mutableStateOf("") }
-    var newSuggest by remember { mutableStateOf("") }
     var rows by remember {
         mutableStateOf(vm.shortcuts.map { SRow(UUID.randomUUID().toString(), it.title, it.url) })
     }
     var note by remember { mutableStateOf("") }
 
-    // Fill in a likely suggestions address for well-known sites.
-    LaunchedEffect(newUrl) {
-        if (newSuggest.isBlank()) {
-            guessSuggestUrl(newUrl)?.let { newSuggest = it }
-        }
-    }
-
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        // ---------------------------------------------------------------- homepage
+    Page {
         Text("Homepage", style = MaterialTheme.typography.titleLarge)
         Text(
             "The page that opens when you start the app and have no open tabs. Leave it empty to show the built-in start page.",
@@ -145,9 +205,76 @@ fun BrowserSettingsScreen(vm: AgentViewModel, prefs: AppPrefs) {
             },
         ) { Text("Save homepage") }
 
-        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+        HorizontalDivider(Modifier.padding(vertical = 4.dp))
 
-        // ---------------------------------------------------------------- search engines
+        Text("Start-page shortcuts", style = MaterialTheme.typography.titleLarge)
+        Text(
+            "You can also pin the open page from the menu in the browser.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        for (r in rows) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    OutlinedTextField(
+                        value = r.title,
+                        onValueChange = { v ->
+                            rows = rows.map { if (it.id == r.id) it.copy(title = v) else it }
+                        },
+                        label = { Text("Name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = r.url,
+                        onValueChange = { v ->
+                            rows = rows.map { if (it.id == r.id) it.copy(url = v) else it }
+                        },
+                        label = { Text("Address") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    TextButton(onClick = { rows = rows.filter { it.id != r.id } }) { Text("Remove") }
+                }
+            }
+        }
+        OutlinedButton(
+            onClick = { rows = rows + SRow(UUID.randomUUID().toString(), "", "https://") },
+        ) { Text("Add shortcut") }
+        Button(
+            onClick = {
+                vm.saveShortcuts(
+                    rows.filter { it.title.isNotBlank() && it.url.isNotBlank() }
+                        .map { Shortcut(it.title.trim(), it.url.trim()) },
+                )
+                note = "Shortcuts saved."
+            },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("Save shortcuts") }
+
+        if (note.isNotEmpty()) Text(note, color = cs.primary)
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+// ==================================================================== Search
+
+/** The search engine, suggestions while typing, and engines the user adds. */
+@Composable
+internal fun SearchSettings(vm: AgentViewModel, prefs: AppPrefs) {
+    val cs = MaterialTheme.colorScheme
+    var newName by remember { mutableStateOf("") }
+    var newUrl by remember { mutableStateOf("") }
+    var newSuggest by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+
+    // Fill in a likely suggestions address for well-known sites.
+    LaunchedEffect(newUrl) {
+        if (newSuggest.isBlank()) {
+            guessSuggestUrl(newUrl)?.let { newSuggest = it }
+        }
+    }
+
+    Page {
         Text("Search engine", style = MaterialTheme.typography.titleLarge)
         for (e in SEARCH_ENGINES) {
             EngineRow(e.name, vm.searchEngine == e.key, Modifier.fillMaxWidth()) {
@@ -171,16 +298,15 @@ fun BrowserSettingsScreen(vm: AgentViewModel, prefs: AppPrefs) {
             }
         }
 
-        Text("Search suggestions", style = MaterialTheme.typography.titleMedium)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "While you type in the address bar, the search engine is asked for ideas. Off: nothing you type " +
-                    "is sent before you press Go.",
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.weight(1f),
-            )
-            Switch(checked = prefs.suggestionsOn, onCheckedChange = { prefs.chooseSuggestions(it) })
-        }
+        HorizontalDivider(Modifier.padding(vertical = 4.dp))
+
+        SwitchLine(
+            "Search suggestions",
+            "While you type in the address bar, the search engine is asked for ideas. Off: nothing you type is sent before you press Go.",
+            prefs.suggestionsOn,
+        ) { prefs.chooseSuggestions(it) }
+
+        HorizontalDivider(Modifier.padding(vertical = 4.dp))
 
         Text("Add a search engine", style = MaterialTheme.typography.titleMedium)
         Text(
@@ -245,85 +371,77 @@ fun BrowserSettingsScreen(vm: AgentViewModel, prefs: AppPrefs) {
             enabled = toSearchTemplate(newUrl) != null,
         ) { Text("Add search engine") }
 
-        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+        if (note.isNotEmpty()) Text(note, color = cs.primary)
+        Spacer(Modifier.height(24.dp))
+    }
+}
 
-        // ---------------------------------------------------------------- theme + accent
-        Text("Theme", style = MaterialTheme.typography.titleLarge)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for ((key, label) in listOf("system" to "System", "light" to "Light", "dark" to "Dark")) {
-                Choice(vm.themeMode == key, label) { vm.chooseTheme(key) }
-            }
-        }
-        Text("Accent colour", style = MaterialTheme.typography.titleMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            for (a in ACCENTS) {
-                Box(
-                    Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(Color(a.argb))
-                        .then(
-                            if (vm.accent == a.key) {
-                                Modifier.border(3.dp, cs.onBackground, CircleShape)
-                            } else {
-                                Modifier
-                            },
-                        )
-                        .clickable { vm.chooseAccent(a.key) },
-                )
-            }
-        }
+// ==================================================================== Tabs
 
-        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+private val SLEEP_CHOICES = listOf(
+    0 to "Never",
+    5 to "After 5 minutes",
+    10 to "After 10 minutes",
+    15 to "After 15 minutes",
+    30 to "After 30 minutes",
+    60 to "After 1 hour",
+)
 
-        // ---------------------------------------------------------------- shortcuts
-        Text("Start-page shortcuts", style = MaterialTheme.typography.titleLarge)
+/** When unused tabs go to sleep to save memory. */
+@Composable
+internal fun TabSettings(prefs: AppPrefs) {
+    Page {
+        Text("Put unused tabs to sleep", style = MaterialTheme.typography.titleLarge)
         Text(
-            "You can also pin the open page from the menu in the browser.",
+            "A tab you are not looking at frees its memory after this time. It keeps its address and " +
+                "loads again when you open it. This helps a lot when many tabs are open. Private tabs and the tab the AI " +
+                "works in never sleep. At most five tabs stay awake at the same time.",
             style = MaterialTheme.typography.bodySmall,
         )
-        for (r in rows) {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    OutlinedTextField(
-                        value = r.title,
-                        onValueChange = { v ->
-                            rows = rows.map { if (it.id == r.id) it.copy(title = v) else it }
-                        },
-                        label = { Text("Name") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    OutlinedTextField(
-                        value = r.url,
-                        onValueChange = { v ->
-                            rows = rows.map { if (it.id == r.id) it.copy(url = v) else it }
-                        },
-                        label = { Text("Address") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    TextButton(onClick = { rows = rows.filter { it.id != r.id } }) { Text("Remove") }
-                }
+        for ((minutes, label) in SLEEP_CHOICES) {
+            Row(
+                Modifier.fillMaxWidth().clickable { prefs.chooseSleepMinutes(minutes) },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(selected = prefs.sleepMinutes == minutes, onClick = { prefs.chooseSleepMinutes(minutes) })
+                Text(label)
             }
         }
-        OutlinedButton(
-            onClick = { rows = rows + SRow(UUID.randomUUID().toString(), "", "https://") },
-        ) { Text("Add shortcut") }
-        Button(
-            onClick = {
-                vm.saveShortcuts(
-                    rows.filter { it.title.isNotBlank() && it.url.isNotBlank() }
-                        .map { Shortcut(it.title.trim(), it.url.trim()) },
-                )
-                note = "Shortcuts saved."
-            },
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text("Save shortcuts") }
+    }
+}
 
-        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+// ==================================================================== Privacy & security
 
-        // ---------------------------------------------------------------- data
+/** Opening other apps, private tabs, and clearing what the browser keeps. */
+@Composable
+internal fun BrowserPrivacySettings(vm: AgentViewModel, prefs: AppPrefs) {
+    val cs = MaterialTheme.colorScheme
+    var note by remember { mutableStateOf("") }
+
+    Page {
+        Text("Opening other apps", style = MaterialTheme.typography.titleLarge)
+        SwitchLine(
+            "Ask before opening in app",
+            "A link that belongs to another app (a Play Store link, a video, a chat) first asks you. Off: the app opens at once.",
+            prefs.askBeforeApp,
+        ) { prefs.chooseAskBeforeApp(it) }
+        SwitchLine(
+            "Open links in apps",
+            "A web link that an installed app handles, such as a video link, opens in that app. Off: such links stay in the browser. You can always use Open in app in the menu.",
+            prefs.openWebLinksInApps,
+        ) { prefs.chooseOpenWebLinksInApps(it) }
+
+        HorizontalDivider(Modifier.padding(vertical = 4.dp))
+
+        Text("Private tabs", style = MaterialTheme.typography.titleLarge)
+        SwitchLine(
+            "Block screenshots in private tabs",
+            "Screenshots and screen recording show a black screen, and the app switcher hides the page.",
+            prefs.blockPrivateScreenshots,
+        ) { prefs.choosePrivateScreenshots(it) }
+
+        HorizontalDivider(Modifier.padding(vertical = 4.dp))
+
         Text("Your data", style = MaterialTheme.typography.titleLarge)
         TextButton(
             onClick = {

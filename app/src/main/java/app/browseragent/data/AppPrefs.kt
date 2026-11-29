@@ -15,7 +15,10 @@ import kotlinx.serialization.json.Json
 @Serializable
 data class CustomEngine(val name: String, val template: String, val suggest: String = "")
 
-/** Interface and privacy preferences that the screens can observe. */
+/**
+ * Interface, tab and privacy preferences that the screens can observe. The browser engine reads
+ * a few of them straight from the same file (ask_before_app, open_web_in_apps, sleep_minutes).
+ */
 class AppPrefs(context: Context) {
     private val sp = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
     private val json = Json { ignoreUnknownKeys = true }
@@ -44,6 +47,26 @@ class AppPrefs(context: Context) {
     var suggestionsOn by mutableStateOf(sp.getBoolean("suggestions_on", true))
         private set
 
+    /** True: the toolbar hides while a page is scrolled down and comes back when scrolling up. */
+    var hideBarOnScroll by mutableStateOf(sp.getBoolean("hide_bar_scroll", true))
+        private set
+
+    /** Minutes without use after which a background tab goes to sleep (0: never). */
+    var sleepMinutes by mutableStateOf(sp.getInt("sleep_minutes", 10))
+        private set
+
+    /** True: the user is asked before a link is opened in another app. */
+    var askBeforeApp by mutableStateOf(sp.getBoolean("ask_before_app", true))
+        private set
+
+    /** True: a web link that an installed app handles (such as a video link) opens in that app. */
+    var openWebLinksInApps by mutableStateOf(sp.getBoolean("open_web_in_apps", false))
+        private set
+
+    /** True: private tabs cannot be captured in screenshots and are hidden in the app switcher. */
+    var blockPrivateScreenshots by mutableStateOf(sp.getBoolean("private_secure", true))
+        private set
+
     fun chooseNavTop(top: Boolean) {
         navBarTop = top
         sp.edit().putBoolean("nav_top", top).apply()
@@ -67,6 +90,31 @@ class AppPrefs(context: Context) {
     fun chooseSuggestions(on: Boolean) {
         suggestionsOn = on
         sp.edit().putBoolean("suggestions_on", on).apply()
+    }
+
+    fun chooseHideBarOnScroll(on: Boolean) {
+        hideBarOnScroll = on
+        sp.edit().putBoolean("hide_bar_scroll", on).apply()
+    }
+
+    fun chooseSleepMinutes(minutes: Int) {
+        sleepMinutes = minutes
+        sp.edit().putInt("sleep_minutes", minutes).apply()
+    }
+
+    fun chooseAskBeforeApp(on: Boolean) {
+        askBeforeApp = on
+        sp.edit().putBoolean("ask_before_app", on).apply()
+    }
+
+    fun chooseOpenWebLinksInApps(on: Boolean) {
+        openWebLinksInApps = on
+        sp.edit().putBoolean("open_web_in_apps", on).apply()
+    }
+
+    fun choosePrivateScreenshots(blocked: Boolean) {
+        blockPrivateScreenshots = blocked
+        sp.edit().putBoolean("private_secure", blocked).apply()
     }
 
     fun saveEngines(list: List<CustomEngine>) {
