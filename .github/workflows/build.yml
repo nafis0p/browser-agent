@@ -25,7 +25,14 @@ jobs:
       # and the app keeps its data (API keys, models, passwords). The key is kept as text in
       # app/debug.keystore.b64 because the repository stores text files.
       - name: Prepare the fixed debug signing key
-        run: base64 -d app/debug.keystore.b64 > app/debug.keystore
+        run: |
+          want=843d1351d3e5be8310eaf90f48366b241f82828f1d0d77f4fcb87111de20eb63
+          have=$(tr -d '\n' < app/debug.keystore.b64 | sha256sum | cut -d' ' -f1)
+          if [ "$have" != "$want" ]; then
+            echo "app/debug.keystore.b64 is damaged (checksum $have)"
+            exit 1
+          fi
+          tr -d '\n' < app/debug.keystore.b64 | base64 -d > app/debug.keystore
 
       - name: Build debug APK
         run: gradle assembleDebug --stacktrace --no-daemon

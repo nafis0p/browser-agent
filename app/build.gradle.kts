@@ -13,14 +13,28 @@ android {
         applicationId = "app.browseragent"
         minSdk = 26
         targetSdk = 34
-        versionCode = 4
-        versionName = "0.3.0-gecko"
+        versionCode = 5
+        versionName = "0.4.0-gecko"
 
         // GeckoView's omni AAR bundles every ABI; keep the two ARM ones
         // (32-bit phones need armeabi-v7a, modern phones use arm64-v8a).
         ndk {
             abiFilters.add("armeabi-v7a")
             abiFilters.add("arm64-v8a")
+        }
+    }
+
+    // One fixed debug key (made by the build workflow from debug.keystore.b64). Every build is
+    // signed alike, so a new APK installs over the old one and keeps the app's data. When the
+    // file is missing (a local build) the normal debug key is used.
+    val fixedKey = file("debug.keystore")
+    if (fixedKey.exists()) {
+        signingConfigs.getByName("debug") {
+            storeFile = fixedKey
+            storeType = "pkcs12"
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
         }
     }
 
