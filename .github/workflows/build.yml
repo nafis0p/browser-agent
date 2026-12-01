@@ -21,6 +21,12 @@ jobs:
         with:
           gradle-version: "8.9"
 
+      # Every build is signed with the same debug key, so a new APK installs over the old one
+      # and the app keeps its data (API keys, models, passwords). The key is kept as text in
+      # app/debug.keystore.b64 because the repository stores text files.
+      - name: Prepare the fixed debug signing key
+        run: base64 -d app/debug.keystore.b64 > app/debug.keystore
+
       - name: Build debug APK
         run: gradle assembleDebug --stacktrace --no-daemon
 
