@@ -1,0 +1,278 @@
+package app.browseragent.ui
+
+import android.app.Activity
+import android.app.KeyguardManager
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.browseragent.browser.BrowserController
+import app.browseragent.browser.Login
+import app.browseragent.browser.Passwords
+import app.browseragent.data.AppPrefs
+
+/**
+ * The password manager screen. It opens only after the phone lock is confirmed (when the phone has
+ * one). Passwords are shown hidden; copying one clears the clipboard again after 30 seconds.
+ */
+@Composable
+internal fun PasswordsScreen(prefs: AppPrefs, browser: BrowserController, onOpenSite: () -> Unit) {
+    val ctx = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val store = remember { Passwords.get(ctx) }
+    var unlocked by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    var viewing by remember { mutableStateOf<Login?>(null) }
+    var editing by remember { mutableStateOf<Login?>(null) }
+    var creating by remember { mutableStateOf(false) }
+
+    val keyguard = remember { ctx.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager }
+    val unlock = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        if (r.resultCode == Activity.RESULT_OK) unlocked = true
+    }
+    fun askUnlock() {
+        val intent = keyguard?.createConfirmDeviceCredentialIntent("Passwords", "Confirm your phone lock to see your passwords")
+        if (intent == null) unlocked = true else unlock.launch(intent)
+    }
+    LaunchedEffect(Unit) { askUnlock() }
+
+    if (!unlocked) {
+        Column(
+            Modifier.fillMaxSize().padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text("Your passwords are locked", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(12.dp))
+            Button(onClick = { askUnlock() }) { Text("Unlock") }
+        }
+        return
+    }
+
+    fun copySecret(text: String, what: String) {
+        clipboard.setText(AnnotatedString(text))
+        Toast.makeText(ctx, what + " copied. It is removed from the clipboard in 30 seconds.", Toast.LENGTH_SHORT).show()
+        Handler(Looper.getMainLooper()).postDelayed({ clipboard.setText(AnnotatedString("")) }, 30_000)
+    }
+
+    val shown = store.items.filter {
+        query.isBlank() || it.origin.contains(query, ignoreCase = true) || it.username.contains(query, ignoreCase = true)
+    }
+
+    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Saved on this phone only, encrypted with a key of the Android Keystore. Nothing is sent anywhere, and the AI never sees these passwords.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (!store.available) {
+                        Text(
+                            "The secure storage of this phone is not available, so passwords cannot be saved.",
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Offer to save passwords", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "After you log in on a site, the browser asks whether to keep the password.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(checked = prefs.offerToSavePasswords, onCheckedChange = { prefs.chooseOfferToSave(it) })
+                    }
+                    Text("Fill saved logins", style = MaterialTheme.typography.titleSmall)
+                    for ((mode, label) in listOf("ask" to "Ask me first", "auto" to "Fill at once", "off" to "Never")) {
+                        Row(
+                            Modifier.fillMaxWidth().clickable { prefs.chooseAutofillMode(mode) },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = prefs.autofillMode == mode, onClick = { prefs.chooseAutofillMode(mode) })
+                            Text(label)
+                        }
+                    }
+                    Button(onClick = { creating = true }, modifier = Modifier.fillMaxWidth()) { Text("Add a password") }
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        singleLine = true,
+                        placeholder = { Text("Search passwords") },
+                        shape = RoundedCornerShape(24.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (shown.isEmpty()) {
+                        Text(
+                            if (store.items.isEmpty()) "No saved passwords yet." else "No password matches.",
+                            Modifier.padding(8.dp),
+                        )
+                    }
+                }
+            }
+            items(shown, key = { it.id }) { l ->
+                Row(
+                    Modifier.fillMaxWidth().clickable { viewing = l }.padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(hostOf(l.origin), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            l.username.ifBlank { "(no user name)" },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Text("\u2022\u2022\u2022\u2022\u2022\u2022", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                HorizontalDivider()
+            }
+            if (store.never.isNotEmpty()) {
+                item {
+                    Column(Modifier.padding(top = 16.dp)) {
+                        Text("Never offer to save for", style = MaterialTheme.typography.titleSmall)
+                        for (o in store.never.toList()) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(hostOf(o), Modifier.weight(1f))
+                                TextButton(onClick = { store.removeNever(o) }) { Text("Remove") }
+                            }
+                        }
+                    }
+                }
+            }
+            item { Spacer(Modifier.height(24.dp)) }
+        }
+    }
+
+    // One saved login: user name, hidden password, and what can be done with it.
+    val v = viewing
+    if (v != null) {
+        var reveal by remember(v.id) { mutableStateOf(false) }
+        AlertDialog(
+            onDismissRequest = { viewing = null },
+            title = { Text(hostOf(v.origin)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("User name", style = MaterialTheme.typography.labelMedium)
+                    Text(v.username.ifBlank { "(none)" })
+                    Text("Password", style = MaterialTheme.typography.labelMedium)
+                    Text(if (reveal) v.password else "\u2022".repeat(v.password.length.coerceIn(6, 24)))
+                    Row {
+                        TextButton(onClick = { reveal = !reveal }) { Text(if (reveal) "Hide" else "Show") }
+                        TextButton(onClick = { copySecret(v.username, "User name") }) { Text("Copy user") }
+                        TextButton(onClick = { copySecret(v.password, "Password") }) { Text("Copy password") }
+                    }
+                    Row {
+                        TextButton(
+                            onClick = {
+                                viewing = null
+                                browser.load(v.origin)
+                                onOpenSite()
+                            },
+                        ) { Text("Open site") }
+                        TextButton(
+                            onClick = {
+                                editing = v
+                                viewing = null
+                            },
+                        ) { Text("Edit") }
+                        TextButton(
+                            onClick = {
+                                store.remove(v.id)
+                                viewing = null
+                            },
+                        ) { Text("Delete") }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { viewing = null }) { Text("Close") } },
+        )
+    }
+
+    // Add or change a login. A strong password can be made with one tap.
+    val e = editing
+    if (creating || e != null) {
+        var site by remember(e?.id, creating) { mutableStateOf(e?.origin ?: "https://") }
+        var user by remember(e?.id, creating) { mutableStateOf(e?.username ?: "") }
+        var pass by remember(e?.id, creating) { mutableStateOf(e?.password ?: "") }
+        var show by remember(e?.id, creating) { mutableStateOf(false) }
+        fun close() {
+            editing = null
+            creating = false
+        }
+        AlertDialog(
+            onDismissRequest = { close() },
+            title = { Text(if (e == null) "Add a password" else "Change password") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = site,
+                        onValueChange = { site = it },
+                        singleLine = true,
+                        label = { Text("Site address") },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = user,
+                        onValueChange = { user = it },
+                        singleLine = true,
+                        label = { Text("User name or email") },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = pass,
+                        onValueChange = { pass = it },
+                        singleLine = true,
+                        label = { Text("Password") },
+                        visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row {
+                        TextButton(onClick = { show = !show }) { Text(if (show) "Hide" else "Show") }
+                        TextButton(
+                            onClick = {
+                                pass = Passwords.generate()
+                                show = true
+                            },
+                        ) { Text("Make a strong one") }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = site.isNotBlank() && pass.isNotEmpty(),
+                    onClick = {
+                        if (e == null) store.add(site, user, pass) else store.update(e.id, site, user, pass)
+                        close()
+                    },
+                ) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { close() }) { Text("Cancel") } },
+        )
+    }
+}

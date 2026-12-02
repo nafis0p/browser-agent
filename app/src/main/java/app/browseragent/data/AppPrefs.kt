@@ -17,7 +17,8 @@ data class CustomEngine(val name: String, val template: String, val suggest: Str
 
 /**
  * Interface, tab and privacy preferences that the screens can observe. The browser engine reads
- * a few of them straight from the same file (ask_before_app, open_web_in_apps, sleep_minutes).
+ * a few of them straight from the same file (ask_before_app, open_web_in_apps, sleep_minutes,
+ * pw_offer, pw_autofill).
  */
 class AppPrefs(context: Context) {
     private val sp = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
@@ -65,6 +66,14 @@ class AppPrefs(context: Context) {
 
     /** True: private tabs cannot be captured in screenshots and are hidden in the app switcher. */
     var blockPrivateScreenshots by mutableStateOf(sp.getBoolean("private_secure", true))
+        private set
+
+    /** True: after a login the browser offers to save the password. */
+    var offerToSavePasswords by mutableStateOf(sp.getBoolean("pw_offer", true))
+        private set
+
+    /** ask, auto or off: what the browser does when a page has a login form it knows. */
+    var autofillMode by mutableStateOf(sp.getString("pw_autofill", "ask") ?: "ask")
         private set
 
     fun chooseNavTop(top: Boolean) {
@@ -115,6 +124,16 @@ class AppPrefs(context: Context) {
     fun choosePrivateScreenshots(blocked: Boolean) {
         blockPrivateScreenshots = blocked
         sp.edit().putBoolean("private_secure", blocked).apply()
+    }
+
+    fun chooseOfferToSave(on: Boolean) {
+        offerToSavePasswords = on
+        sp.edit().putBoolean("pw_offer", on).apply()
+    }
+
+    fun chooseAutofillMode(mode: String) {
+        autofillMode = mode
+        sp.edit().putString("pw_autofill", mode).apply()
     }
 
     fun saveEngines(list: List<CustomEngine>) {

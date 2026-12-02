@@ -32,7 +32,8 @@ internal fun BookmarksScreen(browser: BrowserController, onOpen: () -> Unit) {
     val shown = store.items.filter {
         query.isBlank() || it.title.contains(query, ignoreCase = true) || it.url.contains(query, ignoreCase = true)
     }
-    val here = if (browser.isHome || browser.pageError != null) "" else browser.url
+    // Nothing from a private tab is bookmarked.
+    val here = if (browser.isHome || browser.pageError != null || browser.current.isPrivate) "" else browser.url
 
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
         OutlinedTextField(
@@ -51,6 +52,14 @@ internal fun BookmarksScreen(browser: BrowserController, onOpen: () -> Unit) {
                 },
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             ) { Text("\u2606  Bookmark the page you are on") }
+        }
+        if (browser.current.isPrivate) {
+            Text(
+                "Bookmarks are off in private tabs.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp),
+            )
         }
         if (shown.isEmpty()) {
             Text(
