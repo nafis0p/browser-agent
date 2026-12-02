@@ -38,7 +38,9 @@ import app.browseragent.data.AppPrefs
 import java.text.DateFormat
 import java.util.Date
 
-internal enum class Page { BROWSER, HISTORY, CHATS, SETTINGS, TABS, DOWNLOADS, EXTENSIONS, ADDONS, OFFLINE, BOOKMARKS }
+internal enum class Page {
+    BROWSER, HISTORY, CHATS, SETTINGS, TABS, DOWNLOADS, EXTENSIONS, ADDONS, OFFLINE, BOOKMARKS, PASSWORDS,
+}
 
 private fun titleOf(p: Page): String = when (p) {
     Page.HISTORY -> "History"
@@ -50,6 +52,7 @@ private fun titleOf(p: Page): String = when (p) {
     Page.ADDONS -> "Find extensions"
     Page.OFFLINE -> "Offline pages"
     Page.BOOKMARKS -> "Bookmarks"
+    Page.PASSWORDS -> "Passwords"
     Page.BROWSER -> ""
 }
 
@@ -109,6 +112,7 @@ fun AppRoot(vm: AgentViewModel, browser: BrowserController, prefs: AppPrefs) {
                                 Page.DOWNLOADS -> DownloadsScreen(browser)
                                 Page.OFFLINE -> OfflineScreen(browser) { page = Page.BROWSER }
                                 Page.BOOKMARKS -> BookmarksScreen(browser) { page = Page.BROWSER }
+                                Page.PASSWORDS -> PasswordsScreen(prefs, browser) { page = Page.BROWSER }
                                 Page.EXTENSIONS -> ExtensionsScreen(
                                     browser,
                                     onGetMore = { page = Page.ADDONS },
@@ -137,28 +141,8 @@ fun AppRoot(vm: AgentViewModel, browser: BrowserController, prefs: AppPrefs) {
         ExtensionPopupScreen(browser)
     }
 
-    val ask = vm.pendingConfirm
-    if (ask != null) {
-        AlertDialog(
-            onDismissRequest = { vm.answerConfirm(false) },
-            title = { Text("Confirm action") },
-            text = { Text(ask) },
-            confirmButton = { TextButton(onClick = { vm.answerConfirm(true) }) { Text("Allow") } },
-            dismissButton = { TextButton(onClick = { vm.answerConfirm(false) }) { Text("Deny") } },
-        )
-    }
-
-    // Long press on a link or an image.
-    ContextMenuDialog(browser)
-
-    // An extension is about to be installed: the user decides.
-    ExtensionPromptDialog(browser)
-
-    // A file is downloading and the user chooses its name and place.
-    DownloadAskDialog(browser)
-
-    // Questions from pages: alert, confirm, dropdown lists, file picker, permissions.
-    BrowserPromptHost(browser)
+    // Every dialog that can appear on top of any screen.
+    GlobalDialogs(vm, browser)
 }
 
 @Composable
@@ -199,7 +183,9 @@ private fun BrowserPage(
     val address = remember { AddressState() }
     // The toolbar hides while the page is scrolled down and comes back when scrolling up.
     val hideBar = fullscreen ||
-        (tab.scrollingDown && !address.editing && !browser.findOpen && !home && browser.pageError == null)
+        (vm.prefs.hideBarOnScroll && tab.scrollingDown && !address.editing && !browser.findOpen && !home &&
+            browser.pageError == null)
+    val blockShots = privateTab && vm.prefs.blockPrivateScreenshots
 
     // Back leaves the address bar before anything else, and full screen before that.
     BackHandler(enabled = address.editing) { focus.clearFocus() }
@@ -218,9 +204,9 @@ private fun BrowserPage(
     }
 
     // A private tab cannot be captured in screenshots and its picture is hidden in the app switcher.
-    LaunchedEffect(privateTab) {
+    LaunchedEffect(blockShots) {
         val window = view.context.findActivity()?.window ?: return@LaunchedEffect
-        if (privateTab) {
+        if (blockShots) {
             window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
         } else {
             window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)

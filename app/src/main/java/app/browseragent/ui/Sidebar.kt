@@ -220,10 +220,19 @@ internal fun SideMenu(
                     HorizontalDivider()
 
                     // Bookmark or un-bookmark the page that is shown, and the list of bookmarks.
+                    // Nothing from a private tab is bookmarked.
                     val marks = Bookmarks.get(ctx)
-                    val canMark = !browser.isHome && browser.pageError == null
+                    val inPrivate = browser.current.isPrivate
+                    val canMark = !browser.isHome && browser.pageError == null && !inPrivate
                     val marked = canMark && marks.isBookmarked(browser.url)
-                    SideRow(if (marked) "\u2605 Remove bookmark" else "\u2606 Bookmark this page", enabled = canMark) {
+                    SideRow(
+                        when {
+                            inPrivate -> "\u2606 Bookmarks are off in private tabs"
+                            marked -> "\u2605 Remove bookmark"
+                            else -> "\u2606 Bookmark this page"
+                        },
+                        enabled = canMark,
+                    ) {
                         onClose()
                         val now = marks.toggle(browser.current.title, browser.url)
                         Toast.makeText(ctx, if (now) "Bookmarked" else "Bookmark removed", Toast.LENGTH_SHORT).show()
@@ -231,6 +240,10 @@ internal fun SideMenu(
                     SideRow(if (marks.items.isNotEmpty()) "Bookmarks (" + marks.items.size + ")" else "Bookmarks") {
                         onClose()
                         go(Page.BOOKMARKS)
+                    }
+                    SideRow("\ud83d\udd11 Passwords") {
+                        onClose()
+                        go(Page.PASSWORDS)
                     }
                     SideRow("History") {
                         onClose()
