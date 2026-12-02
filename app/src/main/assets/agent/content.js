@@ -223,6 +223,100 @@
     });
   }
 
+  // ---------------------------------------------------------------- logins (password manager)
+  // The page script only reports that a login form exists and what the user submitted. The app
+  // decides what to do. Saved passwords are sent into the page only when the user (or the setting)
+  // asks for a fill, and never kept there.
+
+  function pwFields() {
+    var all = document.querySelectorAll('input[type=password]');
+    var out = [];
+    for (var i = 0; i < all.length; i++) {
+      if (visible(all[i])) out.push(all[i]);
+    }
+    return out;
+  }
+
+  // The text field just before the password field: the user name.
+  function userFieldFor(pw) {
+    var scope = pw.form || document;
+    var cands = scope.querySelectorAll('input');
+    var best = null;
+    for (var i = 0; i < cands.length; i++) {
+      var c = cands[i];
+      var t = (c.getAttribute('type') || 'text').toLowerCase();
+      if (t !== 'text' && t !== 'email' && t !== 'tel') continue;
+      if (!visible(c)) continue;
+      if (c.compareDocumentPosition(pw) & Node.DOCUMENT_POSITION_FOLLOWING) best = c;
+    }
+    return best;
+  }
+
+  var lastPresent = null;
+  function reportForm() {
+    if (!isTop) return;
+    var present = pwFields().length > 0;
+    if (present !== lastPresent) {
+      lastPresent = present;
+      port.postMessage({ type: 'loginform', origin: location.origin, present: present });
+    }
+  }
+  var formTimer = 0;
+  function scheduleForm() {
+    clearTimeout(formTimer);
+    formTimer = setTimeout(reportForm, 600);
+  }
+  if (isTop) {
+    document.addEventListener('DOMContentLoaded', scheduleForm);
+    window.addEventListener('load', scheduleForm);
+    try {
+      new MutationObserver(scheduleForm).observe(document, { childList: true, subtree: true });
+    } catch (e) {}
+  }
+
+  // What the user typed into a password field, kept until the form is sent.
+  var typedLogin = null;
+  function rememberLogin(pw) {
+    if (!pw || !pw.value) return;
+    var u = userFieldFor(pw);
+    typedLogin = { user: u ? u.value : '', pass: pw.value };
+  }
+  function sendLogin() {
+    if (!isTop || !typedLogin || !typedLogin.pass) return;
+    var t = typedLogin;
+    typedLogin = null;
+    port.postMessage({ type: 'login', origin: location.origin, user: t.user, pass: t.pass });
+  }
+  document.addEventListener('input', function (e) {
+    if (e.isTrusted && e.target && e.target.type === 'password') rememberLogin(e.target);
+  }, true);
+  document.addEventListener('submit', function (e) {
+    if (!e.isTrusted) return;
+    var f = e.target;
+    var pw = f && f.querySelector ? f.querySelector('input[type=password]') : null;
+    if (pw && pw.value) {
+      rememberLogin(pw);
+      sendLogin();
+    }
+  }, true);
+  window.addEventListener('pagehide', sendLogin);
+
+  function fillLogin(user, pass) {
+    var pws = pwFields();
+    if (!pws.length) return false;
+    var pw = pws[0];
+    var u = userFieldFor(pw);
+    function put(el, v) {
+      el.focus();
+      el.value = v;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    if (u && user) put(u, user);
+    put(pw, pass);
+    return true;
+  }
+
   // ---------------------------------------------------------------- offline copy of the page
   // The rendered page is copied, its style sheets, images and fonts are loaded (by the background
   // page of this add-on) and put into the copy as data, scripts are removed. The result is one
@@ -414,6 +508,8 @@
         }
       }
     });
+    // The password a person typed is not copied into a saved page.
+    all('input[type=password]').forEach(function (e) { e.removeAttribute('value'); });
 
     var tasks = [];
 
@@ -551,6 +647,12 @@
         if (zv === 1) browser.storage.local.remove(zoomKey); else browser.storage.local.set(rec);
       }
       port.postMessage({ type: 'reply', rid: msg.rid, data: { ok: true, zoom: currentZoom } });
+      return;
+    }
+    if (msg.op === 'fill_login') {
+      var filled = false;
+      try { filled = fillLogin(msg.user, msg.pass); } catch (e) {}
+      port.postMessage({ type: 'reply', rid: msg.rid, data: { ok: filled } });
       return;
     }
     var data;

@@ -164,6 +164,16 @@ class BrowserTab internal constructor(
                 "zoom" -> {
                     zoom = m.optDouble("value", 1.0)
                 }
+                // The page has a login form (or no longer has one).
+                "loginform" -> {
+                    LoginHub.formSeen(this@BrowserTab, m.optString("origin"), m.optBoolean("present"))
+                }
+                // The user submitted a login. A private tab never offers to save it.
+                "login" -> {
+                    if (!isPrivate) {
+                        LoginHub.submitted(this@BrowserTab, m.optString("origin"), m.optString("user"), m.optString("pass"))
+                    }
+                }
                 "page" -> {
                     val pageUrl = m.optString("url")
                     val pageTitle = m.optString("title")
@@ -268,6 +278,7 @@ class BrowserTab internal constructor(
                     zoom = 1.0
                     lastLoadAt = System.currentTimeMillis()
                     this@BrowserTab.url = url
+                    LoginHub.tabNavigated(this@BrowserTab)
                     if (owner.current === this@BrowserTab && !isPrivate) owner.noteUser("opened " + url.take(100))
                 }
 
@@ -505,6 +516,16 @@ class BrowserTab internal constructor(
         zoom = v
         val top = frames.firstOrNull { it.ready && it.isTop } ?: return
         runCatching { top.port.postMessage(JSONObject().put("op", "zoom").put("value", v).put("rid", 0)) }
+    }
+
+    // ---------------------------------------------------------------- saved logins
+
+    /** Puts a saved login into the login form of the page. The page never keeps it. */
+    fun fillLogin(user: String, pass: String) {
+        val top = frames.firstOrNull { it.ready && it.isTop } ?: return
+        runCatching {
+            top.port.postMessage(JSONObject().put("op", "fill_login").put("user", user).put("pass", pass).put("rid", 0))
+        }
     }
 
     // ---------------------------------------------------------------- find in page
