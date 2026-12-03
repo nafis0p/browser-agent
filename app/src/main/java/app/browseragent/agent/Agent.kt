@@ -1,6 +1,7 @@
 package app.browseragent.agent
 
 import app.browseragent.browser.BrowserController
+import app.browseragent.browser.LoginHub
 import app.browseragent.data.AppPrefs
 import app.browseragent.data.Store
 import app.browseragent.llm.LlmException
@@ -207,7 +208,29 @@ class Agent(
         return if (prefs.shareActivity) events.map { redact(it) } else emptyList()
     }
 
-    // ------------------------------------------------------------ private data (vault)
+    // ------------------------------------------------------------ private data (vault + saved logins)
+
+    /**
+     * The login saved in the password manager for the site that is shown (the one used last). The
+     * AI never sees it: for the placeholders username and password the app uses these values
+     * instead of the single ones of the personal-data vault, so every site gets its own login.
+     */
+    private fun siteLogin() = LoginHub.loginsFor(browser.url).maxByOrNull { it.used }
+
+    /** The values the placeholders stand for on this page: the saved login of the site, then the vault. */
+    private fun effectiveValues(): Map<String, String> {
+        val values = HashMap<String, String>(store.vault)
+        val login = siteLogin()
+        if (login != null) {
+            if (login.password.isNotEmpty()) values["password"] = login.password
+            if (login.username.isNotEmpty()) {
+                values["username"] = login.username
+                values["user"] = login.username
+                if (login.username.contains('@')) values["email"] = login.username
+            }
+        }
+        return values
+    }
 
     /** Everything the AI reads goes through this: stored private values become placeholders. */
     private fun redact(text: String): String {
@@ -215,31 +238,36 @@ class Agent(
         for ((k, v) in store.vault.entries.sortedByDescending { it.value.length }) {
             if (v.length >= MIN_REDACT) out = out.replace(v, PH + k, ignoreCase = true)
         }
+        val login = siteLogin()
+        if (login != null) {
+            if (login.password.length >= MIN_REDACT) out = out.replace(login.password, PH + "password")
+            if (login.username.length >= MIN_REDACT) out = out.replace(login.username, PH + "username", ignoreCase = true)
+        }
         return out
     }
 
     private class Resolved(val text: String, val used: List<String>, val error: String?)
 
-    /** Replaces placeholders in fill text by the stored real values. */
+    /** Replaces placeholders in fill text by the real values. */
     private fun resolve(text: String): Resolved {
-        val vault = store.vault
-        val known = VAULT_KEYS.toSet() + vault.keys
+        val values = effectiveValues()
+        val known = VAULT_KEYS.toSet() + values.keys
         val used = ArrayList<String>()
         for (m in tokenRegex.findAll(text)) {
             val key = m.value.substring(1)
-            if (key in known && vault[key].isNullOrEmpty()) {
+            if (key in known && values[key].isNullOrEmpty()) {
                 return Resolved(
                     text,
                     used,
                     "No value is stored for " + m.value + ". Ask the user to add it in Settings, " +
-                        "or to type it in themselves.",
+                        "to save the login of this site in Passwords, or to type it in themselves.",
                 )
             }
         }
         var out = text
         // Longest names first so a short name never breaks a longer one that starts with it.
-        for (key in vault.keys.sortedByDescending { it.length }) {
-            val v = vault[key] ?: continue
+        for (key in values.keys.sortedByDescending { it.length }) {
+            val v = values[key] ?: continue
             if (v.isEmpty()) continue
             val token = PH + key
             if (out.contains(token)) {
@@ -258,7 +286,8 @@ class Agent(
     private fun systemText(): String {
         val base = store.systemPrompt?.takeIf { it.isNotBlank() } ?: DEFAULT_SYSTEM_PROMPT
         val sb = StringBuilder(base)
-        val names = store.vault.filterValues { it.isNotEmpty() }.keys.sorted()
+        val values = effectiveValues()
+        val names = values.filterValues { it.isNotEmpty() }.keys.sorted()
         sb.append("\n\n")
         if (names.isEmpty()) {
             sb.append(
@@ -268,6 +297,12 @@ class Agent(
         } else {
             sb.append("Personal data placeholders you may use as fill text (the app inserts the real value, you never see it): ")
             sb.append(names.joinToString(", ") { PH + it })
+        }
+        if (siteLogin() != null) {
+            sb.append(
+                "\nThe user has a saved login for the site that is shown. Use " + PH + "username and " + PH +
+                    "password to log in there; the app fills the saved values after the user approves.",
+            )
         }
         sb.append(
             "\n\nTabs: every snapshot ends with a line such as Tab: t3 (2 of 4). You work in one tab at a time, " +

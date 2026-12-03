@@ -35,6 +35,9 @@ object LoginHub {
 
     private fun store(): Passwords? = appContext?.let { Passwords.get(it) }
 
+    /** The logins saved for the site of this address (empty when there are none). */
+    fun loginsFor(url: String): List<Login> = store()?.forOrigin(url).orEmpty()
+
     /** A page submitted a login form. */
     fun submitted(tab: BrowserTab, origin: String, user: String, pass: String) {
         val p = prefs() ?: return
