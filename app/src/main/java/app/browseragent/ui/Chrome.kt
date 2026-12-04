@@ -70,6 +70,7 @@ class AddressState {
 /**
  * The rounded address field. The caller decides how wide it is through the modifier. While it is
  * edited it shows the whole address (selected, so typing replaces it); otherwise a short form.
+ * The lock (or warning) in front of the address opens the site panel.
  */
 @Composable
 internal fun AddressBar(
@@ -87,10 +88,24 @@ internal fun AddressBar(
         color = cs.surfaceVariant,
         modifier = modifier.padding(horizontal = 4.dp, vertical = 6.dp).height(46.dp),
     ) {
-        Row(Modifier.padding(start = 12.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (!editing && !browser.isHome && browser.url.startsWith("https")) {
-                Text("\ud83d\udd12", fontSize = 12.sp)
-                Spacer(Modifier.width(6.dp))
+        Row(Modifier.padding(start = 4.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (!editing && !browser.isHome) {
+                val u = browser.url
+                val glyph = when {
+                    u.startsWith("https") -> "\ud83d\udd12"
+                    u.startsWith("http") -> "\u26a0\ufe0f"
+                    else -> "\u24d8"
+                }
+                Text(
+                    glyph,
+                    fontSize = 14.sp,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable { SiteInfoState.open = true }
+                        .padding(horizontal = 8.dp, vertical = 10.dp),
+                )
+            } else {
+                Spacer(Modifier.width(8.dp))
             }
             BasicTextField(
                 value = shown,

@@ -1,8 +1,10 @@
 package app.browseragent.ui
 
+import android.Manifest
 import android.app.DatePickerDialog
 import android.app.Dialog
 import android.app.TimePickerDialog
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.webkit.MimeTypeMap
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -25,9 +27,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import app.browseragent.browser.BrowserController
 import app.browseragent.browser.BrowserPrompt
 import app.browseragent.browser.PromptAnswer
+import java.io.File
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -56,13 +61,22 @@ private fun pickerTypes(raw: List<String>): Array<String> {
     return if (out.isEmpty()) arrayOf("*/*") else out.toTypedArray()
 }
 
+/** True when the page accepts pictures, so a new photo can be taken for it. */
+private fun acceptsImages(raw: List<String>): Boolean =
+    raw.isEmpty() || raw.any { t ->
+        val x = t.trim().lowercase()
+        x.startsWith("image/") || x == "*/*" || x in listOf(".jpg", ".jpeg", ".png", ".webp", ".gif")
+    }
+
 /**
  * Shows the questions that pages and the browser engine ask, one at a time: JavaScript alert,
  * confirm and prompt, dropdown lists, colour and date inputs, the leave-page question, the
- * permission to use the location, camera or microphone, and the file picker.
+ * permission to use the location, camera, microphone or notifications, and the file picker. A
+ * file input with the capture attribute opens the camera (after the camera permission was given).
  */
 @Composable
 internal fun BrowserPromptHost(browser: BrowserController) {
+    val ctx = LocalContext.current
     val queue = browser.prompts.queue
 
     fun finishFile(prompt: BrowserPrompt?, uris: List<Uri>) {
@@ -80,19 +94,60 @@ internal fun BrowserPromptHost(browser: BrowserController) {
         finishFile(queue.firstOrNull(), uris)
     }
 
+    fun launchPicker(p: BrowserPrompt) {
+        val types = pickerTypes(p.fileTypes)
+        try {
+            if (p.multiple) multi.launch(types) else single.launch(types)
+        } catch (e: Exception) {
+            // The picker did not accept the types: offer every file.
+            try {
+                if (p.multiple) multi.launch(arrayOf("*/*")) else single.launch(arrayOf("*/*"))
+            } catch (e2: Exception) {
+                finishFile(p, emptyList())
+            }
+        }
+    }
+
+    // The camera: the photo is written to a file of the app that only the camera may fill.
+    var photoUri by remember { mutableStateOf<Uri?>(null) }
+    val takePhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val u = photoUri
+        photoUri = null
+        finishFile(queue.firstOrNull(), if (ok && u != null) listOf(u) else emptyList())
+    }
+    fun launchCamera() {
+        try {
+            val dir = File(ctx.cacheDir, "capture").apply { mkdirs() }
+            val file = File(dir, "photo_" + System.currentTimeMillis() + ".jpg")
+            val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file)
+            photoUri = uri
+            takePhoto.launch(uri)
+        } catch (e: Exception) {
+            val p0 = queue.firstOrNull()
+            if (p0 != null && p0.kind == "file") launchPicker(p0)
+        }
+    }
+    // The app declares the camera permission, so Android wants it granted before the camera opens.
+    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            launchCamera()
+        } else {
+            val p0 = queue.firstOrNull()
+            if (p0 != null && p0.kind == "file") launchPicker(p0)
+        }
+    }
+
     val p = queue.firstOrNull()
     LaunchedEffect(p) {
         if (p != null && p.kind == "file") {
-            val types = pickerTypes(p.fileTypes)
-            try {
-                if (p.multiple) multi.launch(types) else single.launch(types)
-            } catch (e: Exception) {
-                // The picker did not accept the types: offer every file.
-                try {
-                    if (p.multiple) multi.launch(arrayOf("*/*")) else single.launch(arrayOf("*/*"))
-                } catch (e2: Exception) {
-                    finishFile(p, emptyList())
+            if (p.capture && !p.multiple && acceptsImages(p.fileTypes)) {
+                if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                    launchCamera()
+                } else {
+                    cameraPermission.launch(Manifest.permission.CAMERA)
                 }
+            } else {
+                launchPicker(p)
             }
         }
     }
@@ -136,10 +191,10 @@ internal fun BrowserPromptHost(browser: BrowserController) {
             dismissButton = { TextButton(onClick = { reply(PromptAnswer(false)) }) { Text("Stay") } },
         )
         else -> AlertDialog(
-            // permission and media: a site wants to use the location, camera or microphone
+            // permission and media: a site wants to use the location, camera, microphone or notifications
             onDismissRequest = { reply(PromptAnswer(false)) },
             title = { Text(p.host) },
-            text = { Text("This site " + p.message + ".") },
+            text = { Text("This site " + p.message + ". Your choice is remembered; you can change it with the lock in the address bar.") },
             confirmButton = { TextButton(onClick = { reply(PromptAnswer(true)) }) { Text("Allow") } },
             dismissButton = { TextButton(onClick = { reply(PromptAnswer(false)) }) { Text("Block") } },
         )

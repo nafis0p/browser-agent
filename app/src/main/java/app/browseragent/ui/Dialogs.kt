@@ -25,7 +25,10 @@ import app.browseragent.browser.LoginHub
 @Composable
 internal fun GlobalDialogs(vm: AgentViewModel, browser: BrowserController) {
     val ctx = LocalContext.current
-    SideEffect { LoginHub.attach(ctx) }
+    SideEffect {
+        LoginHub.attach(ctx)
+        browser.extensions.enableWebNotifications(ctx)
+    }
 
     // The AI asks for approval before a sensitive action.
     val ask = vm.pendingConfirm
@@ -50,6 +53,9 @@ internal fun GlobalDialogs(vm: AgentViewModel, browser: BrowserController) {
 
     // Questions from pages: alert, confirm, dropdown lists, file picker, permissions.
     BrowserPromptHost(browser)
+
+    // The lock in the address bar: site permissions and clearing the data of the site.
+    SiteInfoDialog(browser)
 
     // After a login: keep the password?
     SavePasswordDialog()
