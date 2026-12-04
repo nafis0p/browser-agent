@@ -1,5 +1,6 @@
 package app.browseragent.browser
 
+import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.runtime.getValue
@@ -39,10 +40,17 @@ class PopupInfo(val name: String, val session: GeckoSession)
  * The add-ons (extensions) of the browser: install from the Mozilla add-on site, turn on and off,
  * remove, and use their toolbar button. Firefox on Android runs them, so ad blockers such as
  * uBlock Origin work. Add-ons also run in private tabs, so an ad blocker protects those too.
+ *
+ * It also holds the site tools that need the Firefox runtime: clearing the data of a site and
+ * showing web notifications.
  */
 class Extensions(private val runtime: GeckoRuntime) {
     private val controller: WebExtensionController get() = runtime.webExtensionController
     private val main = Handler(Looper.getMainLooper())
+    private var notifications: WebNotifications? = null
+
+    /** Cookies and stored data of a site, and Firefox's memory of permissions. */
+    val siteData = SiteData(runtime)
 
     /** The add-ons the user installed (the app's own helper add-on is not listed). */
     val installed = mutableStateListOf<ExtItem>()
@@ -90,6 +98,18 @@ class Extensions(private val runtime: GeckoRuntime) {
 
     init {
         controller.setPromptDelegate(promptDelegate)
+    }
+
+    /**
+     * Called once by the screen: website notifications become Android notifications, and the
+     * answers Firefox kept from earlier versions are forgotten once (the app keeps its own).
+     */
+    fun enableWebNotifications(context: Context) {
+        if (notifications != null) return
+        val n = WebNotifications(context.applicationContext)
+        notifications = n
+        runtime.setWebNotificationDelegate(n)
+        siteData.forgetAllFirefoxPermissionsOnce(context.applicationContext)
     }
 
     /** The add-on wants to show its panel: Firefox gets a session to load it in. */

@@ -1,10 +1,17 @@
 package app.browseragent.browser
 
+import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.location.LocationManager
 import android.net.Uri
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.widget.Toast
 import androidx.compose.runtime.mutableStateListOf
 import androidx.core.content.ContextCompat
+import androidx.core.location.LocationManagerCompat
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession
@@ -31,7 +38,7 @@ class PromptAnswer(
  * A question from a page or from the browser engine, in a form the screens can show.
  * The kind is alert, confirm, text, choice, file, color, datetime, repost, beforeunload,
  * permission or media. For datetime, dtType says which input it is: date, month, week, time or
- * datetime-local.
+ * datetime-local. For file, capture is true when the page wants a new photo (capture attribute).
  */
 class BrowserPrompt(
     val kind: String,
@@ -44,6 +51,7 @@ class BrowserPrompt(
     val dtType: String = "",
     val minValue: String = "",
     val maxValue: String = "",
+    val capture: Boolean = false,
     val answer: (PromptAnswer) -> Unit,
 )
 
@@ -52,8 +60,9 @@ private typealias PromptResult = GeckoResult<GeckoSession.PromptDelegate.PromptR
 /**
  * The questions that pages ask: JavaScript alert, confirm and prompt, dropdown lists, file pickers,
  * colour and date inputs, the leave-page question, and the permission to use the location,
- * camera or microphone. Firefox shows none of these by itself; this class turns them into
- * BrowserPrompt objects that the screen shows one after the other.
+ * camera, microphone or notifications. Firefox shows none of these by itself; this class turns
+ * them into BrowserPrompt objects that the screen shows one after the other. The answers to
+ * permission questions are remembered per site (SitePermissions).
  */
 class Prompts(
     private val context: Context,
@@ -64,6 +73,9 @@ class Prompts(
 
     /** Set by the activity: asks Android for runtime permissions and reports whether all were given. */
     var requestAndroid: ((Array<String>, (Boolean) -> Unit) -> Unit)? = null
+
+    private val perms = SitePermissions.get(context)
+    private val main = Handler(Looper.getMainLooper())
 
     private fun host(session: GeckoSession): String =
         (urlOf(session) ?: "").substringAfter("://").substringBefore('/').removePrefix("www.")
@@ -175,6 +187,8 @@ class Prompts(
             return result
         }
 
+        // <input type=file>. The answer is handed over on the next turn of the main thread, so the
+        // prompt is fully attached when it is answered (an answer that comes too early is lost).
         override fun onFilePrompt(
             session: GeckoSession,
             prompt: GeckoSession.PromptDelegate.FilePrompt,
@@ -187,14 +201,17 @@ class Prompts(
                 message = "",
                 multiple = multiple,
                 fileTypes = prompt.mimeTypes?.toList().orEmpty(),
+                capture = prompt.capture != 0,
             ) { a ->
-                runCatching {
-                    val response = when {
-                        !a.ok || a.uris.isEmpty() -> prompt.dismiss()
-                        multiple -> prompt.confirm(context, a.uris.toTypedArray())
-                        else -> prompt.confirm(context, a.uris.first())
+                main.post {
+                    runCatching {
+                        val response = when {
+                            !a.ok || a.uris.isEmpty() -> prompt.dismiss()
+                            multiple -> prompt.confirm(context, a.uris.toTypedArray())
+                            else -> prompt.confirm(context, a.uris.first())
+                        }
+                        result.complete(response)
                     }
-                    result.complete(response)
                 }
             }
             track(bp, prompt)
@@ -280,6 +297,28 @@ class Prompts(
         queue.add(BrowserPrompt(kind = kind, host = host, message = message) { a -> onAnswer(a.ok) })
     }
 
+    /** True when the Location switch of Android is off (a page would wait for a position for ever). */
+    private fun locationSwitchOff(): Boolean {
+        val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return false
+        return !LocationManagerCompat.isLocationEnabled(lm)
+    }
+
+    /** Notifications need the Android permission from Android 13 on. */
+    private fun ensureNotificationPermission(done: (Boolean) -> Unit) {
+        if (Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        ) {
+            done(true)
+            return
+        }
+        val request = requestAndroid
+        if (request == null) {
+            done(false)
+            return
+        }
+        request(arrayOf(Manifest.permission.POST_NOTIFICATIONS)) { ok -> done(ok) }
+    }
+
     val permissionDelegate = object : GeckoSession.PermissionDelegate {
         // After the user allowed something, Android may still need its own permission.
         override fun onAndroidPermissionsRequest(
@@ -308,11 +347,49 @@ class Prompts(
         ): GeckoResult<Int>? {
             val allow = GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW
             val deny = GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY
+            val site = SitePermissions.siteOf(urlOf(session))
             return when (perm.permission) {
                 GeckoSession.PermissionDelegate.PERMISSION_GEOLOCATION -> {
                     val result = GeckoResult<Int>()
-                    ask("permission", host(session), "wants to know your location") { ok ->
-                        result.complete(if (ok) allow else deny)
+                    fun grant() {
+                        if (locationSwitchOff()) {
+                            Toast.makeText(
+                                context,
+                                "Turn on Location in the Android settings to share your position",
+                                Toast.LENGTH_LONG,
+                            ).show()
+                            result.complete(deny)
+                        } else {
+                            result.complete(allow)
+                        }
+                    }
+                    when (perms.get(site, "location")) {
+                        "allow" -> grant()
+                        "block" -> result.complete(deny)
+                        else -> ask("permission", host(session), "wants to know your location") { ok ->
+                            perms.set(site, "location", if (ok) "allow" else "block")
+                            if (ok) grant() else result.complete(deny)
+                        }
+                    }
+                    result
+                }
+                GeckoSession.PermissionDelegate.PERMISSION_DESKTOP_NOTIFICATION -> {
+                    val result = GeckoResult<Int>()
+                    when (perms.get(site, "notifications")) {
+                        "allow" -> ensureNotificationPermission { ok -> result.complete(if (ok) allow else deny) }
+                        "block" -> result.complete(deny)
+                        else -> ask("permission", host(session), "wants to show notifications") { ok ->
+                            if (!ok) {
+                                perms.set(site, "notifications", "block")
+                                result.complete(deny)
+                            } else {
+                                ensureNotificationPermission { granted ->
+                                    // When Android refused, the choice is not remembered, so the site can ask again.
+                                    if (granted) perms.set(site, "notifications", "allow")
+                                    result.complete(if (granted) allow else deny)
+                                }
+                            }
+                        }
                     }
                     result
                 }
@@ -321,7 +398,7 @@ class Prompts(
                 GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_INAUDIBLE,
                 GeckoSession.PermissionDelegate.PERMISSION_MEDIA_KEY_SYSTEM_ACCESS,
                 -> GeckoResult.fromValue(allow)
-                // Notifications, sound that starts by itself and the rest are refused quietly.
+                // Sound that starts by itself and the rest are refused quietly.
                 else -> GeckoResult.fromValue(deny)
             }
         }
@@ -333,12 +410,29 @@ class Prompts(
             audio: Array<GeckoSession.PermissionDelegate.MediaSource>?,
             callback: GeckoSession.PermissionDelegate.MediaCallback,
         ) {
+            val site = SitePermissions.siteOf(urlOf(session))
+            val wantsCamera = video != null && video.isNotEmpty()
+            val wantsMic = audio != null && audio.isNotEmpty()
+            val saved = ArrayList<String>()
+            if (wantsCamera) saved.add(perms.get(site, "camera"))
+            if (wantsMic) saved.add(perms.get(site, "microphone"))
+            if (saved.any { it == "block" }) {
+                callback.reject()
+                return
+            }
+            if (saved.isNotEmpty() && saved.all { it == "allow" }) {
+                callback.grant(video?.firstOrNull(), audio?.firstOrNull())
+                return
+            }
             val wants = when {
-                video != null && video.isNotEmpty() && audio != null && audio.isNotEmpty() -> "your camera and microphone"
-                video != null && video.isNotEmpty() -> "your camera"
+                wantsCamera && wantsMic -> "your camera and microphone"
+                wantsCamera -> "your camera"
                 else -> "your microphone"
             }
             ask("media", host(session), "wants to use " + wants) { ok ->
+                val value = if (ok) "allow" else "block"
+                if (wantsCamera) perms.set(site, "camera", value)
+                if (wantsMic) perms.set(site, "microphone", value)
                 if (ok) {
                     callback.grant(video?.firstOrNull(), audio?.firstOrNull())
                 } else {

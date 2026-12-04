@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Files of the app that may be handed to other apps (share, open) or to the camera (photo taken for a web page). -->
 <paths>
-    <external-files-path name="downloads" path="Download/" />
-    <external-files-path name="external" path="." />
-    <files-path name="internal" path="." />
+    <files-path name="files" path="." />
+    <external-files-path name="external_files" path="." />
+    <cache-path name="cache" path="." />
+    <external-cache-path name="external_cache" path="." />
 </paths>
