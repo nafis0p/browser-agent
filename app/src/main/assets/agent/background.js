@@ -1,9 +1,13 @@
-// Fetches the files of a page for the offline copy. This runs with the add-on's own rights, so it
-// may load files from other sites (images, style sheets, fonts) and it sends the browser's cookies.
+// Loads files for the page scripts with the add-on's own rights, so it may reach other sites and
+// sends the browser's cookies. Used for the offline copy of a page (images, style sheets, fonts) and
+// for reading the captions of videos (web pages and caption files of other sites, and a POST to the
+// YouTube app interface).
+//
+// Message: { op: 'fetch', url, as: 'text' | 'data', max, method, headers, body }
 
 browser.runtime.onMessage.addListener(function (msg) {
   if (!msg || msg.op !== 'fetch') return undefined;
-  return load(msg.url, msg.as, msg.max);
+  return load(msg);
 });
 
 function toDataUrl(blob) {
@@ -15,18 +19,23 @@ function toDataUrl(blob) {
   });
 }
 
-async function load(url, as, max) {
+async function load(msg) {
   var timer;
   try {
     var ctrl = new AbortController();
-    timer = setTimeout(function () { ctrl.abort(); }, 20000);
-    var resp = await fetch(url, { credentials: 'include', signal: ctrl.signal, redirect: 'follow' });
+    timer = setTimeout(function () { ctrl.abort(); }, 25000);
+    var init = { credentials: 'include', signal: ctrl.signal, redirect: 'follow' };
+    if (msg.method) init.method = msg.method;
+    if (msg.headers) init.headers = msg.headers;
+    if (msg.body) init.body = msg.body;
+    var resp = await fetch(msg.url, init);
     if (!resp.ok) return { ok: false, error: 'HTTP ' + resp.status };
+    var max = msg.max;
     var len = parseInt(resp.headers.get('content-length') || '0', 10);
     if (max && len > max) return { ok: false, error: 'too big' };
     var blob = await resp.blob();
     if (max && blob.size > max) return { ok: false, error: 'too big' };
-    if (as === 'text') return { ok: true, text: await blob.text(), size: blob.size };
+    if (msg.as === 'text') return { ok: true, text: await blob.text(), size: blob.size };
     return { ok: true, data: await toDataUrl(blob), size: blob.size };
   } catch (e) {
     return { ok: false, error: String(e && e.message ? e.message : e) };
