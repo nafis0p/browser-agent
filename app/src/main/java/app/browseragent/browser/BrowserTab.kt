@@ -5,6 +5,7 @@ import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.browseragent.agent.VideoHub
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -172,6 +173,10 @@ class BrowserTab internal constructor(
                 // The page shows a video, or no longer does.
                 "video" -> {
                     hasVideo = m.optBoolean("present")
+                }
+                // The user tapped the Ask AI button on a video (the port is the frame that owns it).
+                "askvideo" -> {
+                    VideoHub.asked(this@BrowserTab, port, m)
                 }
                 // The page has a login form (or no longer has one).
                 "loginform" -> {
@@ -559,13 +564,18 @@ class BrowserTab internal constructor(
     // ---------------------------------------------------------------- video captions
 
     /**
-     * Reads the captions of the video on the page. The answer holds ok, title, lang, auto (true for
-     * automatic captions), duration and segs, a list of [seconds, text]. Null when the page does not answer.
+     * Reads the captions of a video. target says which one ({kind: youtube, id} or {kind: dom, n});
+     * from is the frame of the page that owns the video (the one that sent the Ask AI tap). Without
+     * them the main video of the page is read. The answer holds ok, title, lang, auto (true for
+     * automatic captions), duration, source and segs, a list of [seconds, text]. Null when the page
+     * does not answer.
      */
-    suspend fun fetchTranscript(): JSONObject? {
+    suspend fun fetchTranscript(from: WebExtension.Port? = null, target: JSONObject? = null): JSONObject? {
         if (isHome || pageError != null) return null
-        val top = topFrame() ?: return null
-        return ask(top, JSONObject().put("op", "transcript"), 40_000)
+        val frame = (if (from != null) frames.firstOrNull { it.port === from } else null) ?: topFrame() ?: return null
+        val msg = JSONObject().put("op", "transcript")
+        if (target != null) msg.put("target", target)
+        return ask(frame, msg, 60_000)
     }
 
     // ---------------------------------------------------------------- find in page
