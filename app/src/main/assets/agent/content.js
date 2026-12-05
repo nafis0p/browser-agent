@@ -255,6 +255,7 @@
   var lastPresent = null;
   function reportForm() {
     if (!isTop) return;
+    reportVideo();
     var present = pwFields().length > 0;
     if (present !== lastPresent) {
       lastPresent = present;
@@ -315,6 +316,219 @@
     if (u && user) put(u, user);
     put(pw, pass);
     return true;
+  }
+
+  // ---------------------------------------------------------------- video captions
+  // The captions of a video are read here and sent to the app as one list of [seconds, text].
+  // The app keeps them and gives the AI only small pieces on request (search, a time range).
+
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function isYouTube() { return /(^|\.)youtube\.com$/.test(location.hostname); }
+
+  // Tells the app whether the page shows a video (a watch page on YouTube, a video element elsewhere).
+  var lastVideo = null;
+  function reportVideo() {
+    if (!isTop) return;
+    var present = isYouTube()
+      ? (location.pathname === '/watch' || location.pathname.indexOf('/shorts/') === 0)
+      : !!document.querySelector('video');
+    if (present !== lastVideo) {
+      lastVideo = present;
+      port.postMessage({ type: 'video', present: present });
+    }
+  }
+
+  // 1:23 or 1:02:03 or 12.5 -> whole seconds
+  function secs(ts) {
+    var p = String(ts).replace(',', '.').split(':');
+    var n = 0;
+    for (var i = 0; i < p.length; i++) n = n * 60 + (parseFloat(p[i]) || 0);
+    return Math.round(n);
+  }
+
+  // The first {...} after a marker in a text, found by counting braces (strings are respected).
+  function jsonAfter(text, marker) {
+    var at = text.indexOf(marker);
+    if (at < 0) return null;
+    var start = text.indexOf('{', at + marker.length);
+    if (start < 0) return null;
+    var depth = 0;
+    var inStr = false;
+    var esc = false;
+    for (var i = start; i < text.length; i++) {
+      var c = text.charAt(i);
+      if (inStr) {
+        if (esc) esc = false;
+        else if (c === '\\') esc = true;
+        else if (c === '"') inStr = false;
+      } else if (c === '"') {
+        inStr = true;
+      } else if (c === '{') {
+        depth++;
+      } else if (c === '}') {
+        depth--;
+        if (depth === 0) {
+          try { return JSON.parse(text.slice(start, i + 1)); } catch (e) { return null; }
+        }
+      }
+    }
+    return null;
+  }
+
+  // WebVTT text -> [[seconds, text], ...]
+  function parseVtt(text) {
+    var out = [];
+    var blocks = text.replace(/\r/g, '').split(/\n\n+/);
+    blocks.forEach(function (b) {
+      var lines = b.split('\n');
+      for (var i = 0; i < lines.length; i++) {
+        var m = /((?:\d+:)?\d+:\d+(?:[.,]\d+)?)\s*-->/.exec(lines[i]);
+        if (m) {
+          var s = lines.slice(i + 1).join(' ').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+          if (s) out.push([secs(m[1]), s]);
+          break;
+        }
+      }
+    });
+    return out;
+  }
+
+  // The transcript panel of YouTube, opened by the script when it is not open yet.
+  async function ytDomTranscript() {
+    var rows = document.querySelectorAll('ytd-transcript-segment-renderer');
+    if (!rows.length) {
+      var findBtn = function () {
+        return document.querySelector('ytd-video-description-transcript-section-renderer button, button[aria-label*="ranscript"]');
+      };
+      var btn = findBtn();
+      if (!btn) {
+        var more = document.querySelector('#description-inline-expander #expand, #expand');
+        if (more) more.click();
+        await sleep(500);
+        btn = findBtn();
+      }
+      if (btn) btn.click();
+      for (var i = 0; i < 24 && !document.querySelectorAll('ytd-transcript-segment-renderer').length; i++) await sleep(250);
+      rows = document.querySelectorAll('ytd-transcript-segment-renderer');
+    }
+    var out = [];
+    for (var j = 0; j < rows.length; j++) {
+      var ts = rows[j].querySelector('.segment-timestamp');
+      var tx = rows[j].querySelector('.segment-text');
+      if (!ts || !tx) continue;
+      var s = tx.textContent.replace(/\s+/g, ' ').trim();
+      if (s) out.push([secs(ts.textContent.trim()), s]);
+    }
+    return out;
+  }
+
+  async function ytTranscript() {
+    var u = new URL(location.href);
+    var vid = u.searchParams.get('v');
+    if (!vid && u.pathname.indexOf('/shorts/') === 0) vid = u.pathname.split('/')[2];
+    if (!vid) return null;
+
+    // The page of the video is read again, so the answer is right after YouTube changed videos without reloading.
+    var pr = null;
+    try {
+      var html = await (await fetch('https://www.youtube.com/watch?v=' + encodeURIComponent(vid), { credentials: 'include' })).text();
+      pr = jsonAfter(html, 'ytInitialPlayerResponse');
+    } catch (e) {}
+    var details = pr && pr.videoDetails ? pr.videoDetails : null;
+    var title = (details && details.title) || document.title;
+    var duration = details ? (parseInt(details.lengthSeconds, 10) || 0) : 0;
+    var tracks = [];
+    try { tracks = pr.captions.playerCaptionsTracklistRenderer.captionTracks || []; } catch (e) {}
+
+    var lang = (document.documentElement.lang || navigator.language || 'en').slice(0, 2).toLowerCase();
+    var pick = null;
+    var pass;
+    for (pass = 0; pass < 4 && !pick; pass++) {
+      for (var i = 0; i < tracks.length; i++) {
+        var tr = tracks[i];
+        var manual = tr.kind !== 'asr';
+        var sameLang = String(tr.languageCode || '').slice(0, 2).toLowerCase() === lang;
+        if ((pass === 0 && manual && sameLang) || (pass === 1 && manual) || (pass === 2 && sameLang)) { pick = tr; break; }
+        if (pass === 3) { pick = tr; break; }
+      }
+    }
+    if (pick && pick.baseUrl) {
+      try {
+        var r = await fetch(pick.baseUrl + '&fmt=json3', { credentials: 'include' });
+        var txt = await r.text();
+        if (txt && txt.charAt(0) === '{') {
+          var data = JSON.parse(txt);
+          var segs = [];
+          (data.events || []).forEach(function (ev) {
+            if (!ev.segs) return;
+            var s = ev.segs.map(function (x) { return x.utf8 || ''; }).join('').replace(/\s+/g, ' ').trim();
+            if (s) segs.push([Math.round((ev.tStartMs || 0) / 1000), s]);
+          });
+          if (segs.length) {
+            return { ok: true, source: 'YouTube captions', title: title, lang: pick.languageCode || '', auto: pick.kind === 'asr', duration: duration, segs: segs };
+          }
+        }
+      } catch (e) {}
+    }
+    // The captions could not be fetched directly: the transcript panel of the page is used.
+    var dom = await ytDomTranscript();
+    if (dom && dom.length) {
+      return { ok: true, source: 'YouTube transcript panel', title: title, lang: '', auto: false, duration: duration, segs: dom };
+    }
+    return { ok: false, title: title, msg: 'This video has no captions that could be read.' };
+  }
+
+  // A normal video element: its caption files, or the cues of its text tracks.
+  async function htmlTranscript() {
+    var v = document.querySelector('video');
+    if (!v) return null;
+    var lang = (document.documentElement.lang || navigator.language || 'en').slice(0, 2).toLowerCase();
+    var isCap = function (k) { return !k || k === 'subtitles' || k === 'captions'; };
+    var els = Array.prototype.slice.call(v.querySelectorAll('track[src]')).filter(function (t) { return isCap(t.kind); });
+    var best = null;
+    for (var i = 0; i < els.length && !best; i++) {
+      if (String(els[i].srclang || '').slice(0, 2).toLowerCase() === lang) best = els[i];
+    }
+    if (!best) best = els[0] || null;
+    if (best) {
+      var r = await browser.runtime.sendMessage({ op: 'fetch', url: best.src, as: 'text', max: 3000000 });
+      if (r && r.ok && r.text) {
+        var segs = parseVtt(r.text);
+        if (segs.length) {
+          return { ok: true, source: 'video captions', title: document.title, lang: best.srclang || '', auto: false, duration: Math.round(v.duration || 0) || 0, segs: segs };
+        }
+      }
+    }
+    var tts = Array.prototype.slice.call(v.textTracks || []).filter(function (t) { return isCap(t.kind); });
+    for (var k = 0; k < tts.length; k++) {
+      var tt = tts[k];
+      var was = tt.mode;
+      if (was === 'disabled') tt.mode = 'hidden';
+      await sleep(700);
+      var out = [];
+      var cues = tt.cues || [];
+      for (var c = 0; c < cues.length; c++) {
+        var s = String(cues[c].text || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+        if (s) out.push([Math.round(cues[c].startTime), s]);
+      }
+      if (was === 'disabled') tt.mode = was;
+      if (out.length) {
+        return { ok: true, source: 'video text track', title: document.title, lang: tt.language || '', auto: false, duration: Math.round(v.duration || 0) || 0, segs: out };
+      }
+    }
+    return null;
+  }
+
+  async function getTranscript() {
+    var result = null;
+    if (isYouTube()) result = await ytTranscript();
+    if (!result || !result.ok) {
+      var h = await htmlTranscript();
+      if (h) result = h;
+    }
+    if (!result) return { ok: false, msg: 'No video with captions was found on this page.' };
+    if (result.ok && !result.title) result.title = document.title;
+    return result;
   }
 
   // ---------------------------------------------------------------- offline copy of the page
@@ -633,6 +847,13 @@
   port.onMessage.addListener(function (msg) {
     if (msg.op === 'capture') {
       capturePage().then(
+        function (d) { port.postMessage({ type: 'reply', rid: msg.rid, data: d }); },
+        function (e) { port.postMessage({ type: 'reply', rid: msg.rid, data: { ok: false, msg: String(e && e.message ? e.message : e) } }); }
+      );
+      return;
+    }
+    if (msg.op === 'transcript') {
+      getTranscript().then(
         function (d) { port.postMessage({ type: 'reply', rid: msg.rid, data: d }); },
         function (e) { port.postMessage({ type: 'reply', rid: msg.rid, data: { ok: false, msg: String(e && e.message ? e.message : e) } }); }
       );
