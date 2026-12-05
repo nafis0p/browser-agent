@@ -26,6 +26,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.browseragent.agent.AgentViewModel
+import app.browseragent.browser.AppLinkHub
 import app.browseragent.browser.Bookmarks
 import app.browseragent.browser.BrowserController
 import app.browseragent.browser.OfflinePages
@@ -282,6 +283,15 @@ internal fun SideMenu(
                         clipboard.setText(AnnotatedString(browser.url))
                         Toast.makeText(ctx, "Link copied", Toast.LENGTH_SHORT).show()
                     }
+                    // Enabled only when an installed app (not a browser) can open the page that is shown.
+                    val appTarget = if (!browser.isHome && browser.pageError == null) AppLinkHub.targetFor(browser.url) else null
+                    SideRow(
+                        if (appTarget != null && appTarget.label.isNotBlank()) "Open in " + appTarget.label else "Open in app",
+                        enabled = appTarget != null,
+                    ) {
+                        onClose()
+                        if (appTarget != null) AppLinkHub.openNow(appTarget)
+                    }
                     SideRow("Pin page to start page", enabled = !browser.isHome) {
                         onClose()
                         val u = browser.url
@@ -302,6 +312,19 @@ internal fun SideMenu(
                     HorizontalDivider()
 
                     if (vm.prefs.agentEnabled) {
+                        // The AI reads the captions of the video (only small pieces, so a long video is fine).
+                        SideRow(
+                            "\ud83c\udfac Ask AI about this video",
+                            enabled = browser.current.hasVideo && !inPrivate && !vm.running,
+                            hint = if (browser.current.hasVideo) "" else "No video",
+                        ) {
+                            onClose()
+                            if (!aiOpen) onToggleAi()
+                            vm.send(
+                                "Give me a short summary of the video on this page, with the times of the main parts. Then I will ask questions about it.",
+                                "[The page shows a video. Use video_info first, then video_skim; read the captions only in small pieces.]",
+                            )
+                        }
                         SideRow("New AI chat") {
                             onClose()
                             vm.newChat()
