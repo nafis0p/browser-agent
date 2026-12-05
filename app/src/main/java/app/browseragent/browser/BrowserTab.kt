@@ -20,6 +20,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import org.json.JSONArray
 import org.json.JSONObject
+import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoSession
@@ -101,6 +102,10 @@ class BrowserTab internal constructor(
     var fullscreen by mutableStateOf(false)
         private set
 
+    /** True while the page shows a video (a watch page, or a page with a video element). */
+    var hasVideo by mutableStateOf(false)
+        private set
+
     /** How far the page is scrolled down, in pixels (reported by Firefox). */
     @Volatile
     internal var scrollOffset = 0
@@ -163,6 +168,10 @@ class BrowserTab internal constructor(
                 }
                 "zoom" -> {
                     zoom = m.optDouble("value", 1.0)
+                }
+                // The page shows a video, or no longer does.
+                "video" -> {
+                    hasVideo = m.optBoolean("present")
                 }
                 // The page has a login form (or no longer has one).
                 "loginform" -> {
@@ -275,6 +284,7 @@ class BrowserTab internal constructor(
                     scrollOffset = 0
                     domAtTop = true
                     scrollingDown = false
+                    hasVideo = false
                     zoom = 1.0
                     lastLoadAt = System.currentTimeMillis()
                     this@BrowserTab.url = url
@@ -297,6 +307,23 @@ class BrowserTab internal constructor(
         )
         s.setNavigationDelegate(
             object : GeckoSession.NavigationDelegate {
+                // Every load request passes here first: links that belong to another app (intent:,
+                // market:, whatsapp: ...) and, when allowed, web links that an app handles are given
+                // to that app instead of loading.
+                override fun onLoadRequest(
+                    session: GeckoSession,
+                    request: GeckoSession.NavigationDelegate.LoadRequest,
+                ): GeckoResult<AllowOrDeny>? {
+                    val handled = AppLinkHub.intercept(
+                        this@BrowserTab,
+                        request.uri,
+                        request.hasUserGesture,
+                        request.isRedirect,
+                        request.isDirectNavigation,
+                    )
+                    return if (handled) GeckoResult.fromValue(AllowOrDeny.DENY) else null
+                }
+
                 // The address of the page changed. This also reports redirects and pages that
                 // change their own address, so the address bar shows where the page really is.
                 override fun onLocationChange(
@@ -394,6 +421,7 @@ class BrowserTab internal constructor(
         domAtTop = true
         scrollingDown = false
         fullscreen = false
+        hasVideo = false
         zoom = 1.0
         pendingUrl = if (keep.isBlank()) null else keep
     }
@@ -526,6 +554,18 @@ class BrowserTab internal constructor(
         runCatching {
             top.port.postMessage(JSONObject().put("op", "fill_login").put("user", user).put("pass", pass).put("rid", 0))
         }
+    }
+
+    // ---------------------------------------------------------------- video captions
+
+    /**
+     * Reads the captions of the video on the page. The answer holds ok, title, lang, auto (true for
+     * automatic captions), duration and segs, a list of [seconds, text]. Null when the page does not answer.
+     */
+    suspend fun fetchTranscript(): JSONObject? {
+        if (isHome || pageError != null) return null
+        val top = topFrame() ?: return null
+        return ask(top, JSONObject().put("op", "transcript"), 40_000)
     }
 
     // ---------------------------------------------------------------- find in page
