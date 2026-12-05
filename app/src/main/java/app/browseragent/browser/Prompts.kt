@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.provider.OpenableColumns
 import android.widget.Toast
 import androidx.compose.runtime.mutableStateListOf
 import androidx.core.content.ContextCompat
@@ -15,6 +16,8 @@ import androidx.core.location.LocationManagerCompat
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession
+import java.io.File
+import java.util.concurrent.Executors
 
 /** One entry of a list a page asks the user to choose from (for example a select dropdown). */
 class PromptOption(
@@ -76,6 +79,18 @@ class Prompts(
 
     private val perms = SitePermissions.get(context)
     private val main = Handler(Looper.getMainLooper())
+    private val fileWorker = Executors.newSingleThreadExecutor()
+
+    init {
+        // Files that were copied for uploads on an earlier day are removed.
+        fileWorker.execute {
+            runCatching {
+                val root = File(context.cacheDir, "uploads")
+                val limit = System.currentTimeMillis() - 6 * 3600_000L
+                root.listFiles()?.forEach { if (it.lastModified() < limit) it.deleteRecursively() }
+            }
+        }
+    }
 
     private fun host(session: GeckoSession): String =
         (urlOf(session) ?: "").substringAfter("://").substringBefore('/').removePrefix("www.")
@@ -107,6 +122,33 @@ class Prompts(
             } else {
                 out.add(PromptOption(c.id.orEmpty(), c.label.orEmpty(), !c.disabled, c.selected, depth, false))
             }
+        }
+    }
+
+    /**
+     * Copies a picked file into the cache of the app and returns the copy as a plain file address.
+     * Firefox then reads an ordinary file and does not depend on how the file app shares it (some
+     * apps give no name, or a file that can only be read once).
+     */
+    private fun copyToCache(uri: Uri): Uri? {
+        return try {
+            if (uri.scheme == "file") return uri
+            val dir = File(context.cacheDir, "uploads/" + System.nanoTime()).apply { mkdirs() }
+            var name = "file"
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) {
+                    val n = c.getString(0)
+                    if (!n.isNullOrBlank()) name = n
+                }
+            }
+            val bad = charArrayOf('/', ':', '*', '?', '"', '<', '>', '|', 92.toChar())
+            name = name.map { if (it in bad) '_' else it }.joinToString("")
+            val out = File(dir, name)
+            val input = context.contentResolver.openInputStream(uri) ?: return null
+            input.use { src -> out.outputStream().use { dst -> src.copyTo(dst) } }
+            Uri.fromFile(out)
+        } catch (e: Exception) {
+            null
         }
     }
 
@@ -187,14 +229,21 @@ class Prompts(
             return result
         }
 
-        // <input type=file>. The answer is handed over on the next turn of the main thread, so the
-        // prompt is fully attached when it is answered (an answer that comes too early is lost).
+        // <input type=file>. The picked files are copied into the cache of the app first (on a worker
+        // thread, so a big file does not freeze the screen) and handed over as plain files. Any
+        // failure is shown and the page is released, instead of waiting for ever.
         override fun onFilePrompt(
             session: GeckoSession,
             prompt: GeckoSession.PromptDelegate.FilePrompt,
         ): PromptResult? {
             val result = PromptResult()
             val multiple = prompt.type == GeckoSession.PromptDelegate.FilePrompt.Type.MULTIPLE
+
+            fun release(message: String?) {
+                if (message != null) Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                runCatching { result.complete(prompt.dismiss()) }
+            }
+
             val bp = BrowserPrompt(
                 kind = "file",
                 host = host(session),
@@ -203,14 +252,27 @@ class Prompts(
                 fileTypes = prompt.mimeTypes?.toList().orEmpty(),
                 capture = prompt.capture != 0,
             ) { a ->
-                main.post {
-                    runCatching {
-                        val response = when {
-                            !a.ok || a.uris.isEmpty() -> prompt.dismiss()
-                            multiple -> prompt.confirm(context, a.uris.toTypedArray())
-                            else -> prompt.confirm(context, a.uris.first())
+                if (!a.ok || a.uris.isEmpty()) {
+                    main.post { release(null) }
+                } else {
+                    fileWorker.execute {
+                        val files = a.uris.mapNotNull { copyToCache(it) }
+                        main.post {
+                            try {
+                                if (files.isEmpty()) {
+                                    release("Could not read the file you chose")
+                                } else {
+                                    val response = if (multiple) {
+                                        prompt.confirm(context, files.toTypedArray())
+                                    } else {
+                                        prompt.confirm(context, files.first())
+                                    }
+                                    result.complete(response)
+                                }
+                            } catch (e: Exception) {
+                                release("Could not attach the file: " + (e.message ?: e.javaClass.simpleName))
+                            }
                         }
-                        result.complete(response)
                     }
                 }
             }

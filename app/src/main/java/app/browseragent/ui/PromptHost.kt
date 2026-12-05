@@ -1,13 +1,17 @@
 package app.browseragent.ui
 
 import android.Manifest
+import android.app.Activity
 import android.app.DatePickerDialog
 import android.app.Dialog
 import android.app.TimePickerDialog
+import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.webkit.MimeTypeMap
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -69,6 +73,34 @@ private fun acceptsImages(raw: List<String>): Boolean =
     }
 
 /**
+ * Asks Android for files with the usual chooser (the file manager, the gallery and other apps that
+ * offer files). The answer holds one file, or several when the page allows it; a result that
+ * comes as a list is read from clipData, a single one from data.
+ */
+private class PickFiles : ActivityResultContract<Pair<Array<String>, Boolean>, List<Uri>>() {
+    override fun createIntent(context: Context, input: Pair<Array<String>, Boolean>): Intent {
+        val types = input.first
+        val get = Intent(Intent.ACTION_GET_CONTENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            // A real type is always set, next to the list of types.
+            type = if (types.size == 1) types[0] else "*/*"
+            if (types.size > 1) putExtra(Intent.EXTRA_MIME_TYPES, types)
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, input.second)
+        }
+        return Intent.createChooser(get, "Choose a file")
+    }
+
+    override fun parseResult(resultCode: Int, intent: Intent?): List<Uri> {
+        if (resultCode != Activity.RESULT_OK || intent == null) return emptyList()
+        val clip = intent.clipData
+        if (clip != null && clip.itemCount > 0) {
+            return (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
+        }
+        return listOfNotNull(intent.data)
+    }
+}
+
+/**
  * Shows the questions that pages and the browser engine ask, one at a time: JavaScript alert,
  * confirm and prompt, dropdown lists, colour and date inputs, the leave-page question, the
  * permission to use the location, camera, microphone or notifications, and the file picker. A
@@ -79,31 +111,39 @@ internal fun BrowserPromptHost(browser: BrowserController) {
     val ctx = LocalContext.current
     val queue = browser.prompts.queue
 
-    fun finishFile(prompt: BrowserPrompt?, uris: List<Uri>) {
-        if (prompt != null && prompt.kind == "file") {
-            queue.remove(prompt)
-            prompt.answer(PromptAnswer(ok = uris.isNotEmpty(), uris = uris))
-        }
+    // The file question that opened the picker. The answer goes to this one, whatever else is queued.
+    var active by remember { mutableStateOf<BrowserPrompt?>(null) }
+
+    fun finishFile(uris: List<Uri>) {
+        val prompt = active ?: return
+        active = null
+        queue.remove(prompt)
+        prompt.answer(PromptAnswer(ok = uris.isNotEmpty(), uris = uris))
     }
 
     // The pickers are created before anything can return early, so they are always there.
+    val pick = rememberLauncherForActivityResult(PickFiles()) { uris -> finishFile(uris) }
     val single = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        finishFile(queue.firstOrNull(), if (uri != null) listOf(uri) else emptyList())
+        finishFile(if (uri != null) listOf(uri) else emptyList())
     }
     val multi = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        finishFile(queue.firstOrNull(), uris)
+        finishFile(uris)
     }
 
     fun launchPicker(p: BrowserPrompt) {
         val types = pickerTypes(p.fileTypes)
         try {
-            if (p.multiple) multi.launch(types) else single.launch(types)
+            pick.launch(Pair(types, p.multiple))
         } catch (e: Exception) {
-            // The picker did not accept the types: offer every file.
+            // No app offered the chooser: the document picker of Android is used.
             try {
-                if (p.multiple) multi.launch(arrayOf("*/*")) else single.launch(arrayOf("*/*"))
+                if (p.multiple) multi.launch(types) else single.launch(types)
             } catch (e2: Exception) {
-                finishFile(p, emptyList())
+                try {
+                    if (p.multiple) multi.launch(arrayOf("*/*")) else single.launch(arrayOf("*/*"))
+                } catch (e3: Exception) {
+                    finishFile(emptyList())
+                }
             }
         }
     }
@@ -113,7 +153,7 @@ internal fun BrowserPromptHost(browser: BrowserController) {
     val takePhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         val u = photoUri
         photoUri = null
-        finishFile(queue.firstOrNull(), if (ok && u != null) listOf(u) else emptyList())
+        finishFile(if (ok && u != null) listOf(u) else emptyList())
     }
     fun launchCamera() {
         try {
@@ -123,23 +163,18 @@ internal fun BrowserPromptHost(browser: BrowserController) {
             photoUri = uri
             takePhoto.launch(uri)
         } catch (e: Exception) {
-            val p0 = queue.firstOrNull()
-            if (p0 != null && p0.kind == "file") launchPicker(p0)
+            active?.let { launchPicker(it) }
         }
     }
     // The app declares the camera permission, so Android wants it granted before the camera opens.
     val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) {
-            launchCamera()
-        } else {
-            val p0 = queue.firstOrNull()
-            if (p0 != null && p0.kind == "file") launchPicker(p0)
-        }
+        if (granted) launchCamera() else active?.let { launchPicker(it) }
     }
 
     val p = queue.firstOrNull()
     LaunchedEffect(p) {
-        if (p != null && p.kind == "file") {
+        if (p != null && p.kind == "file" && active == null) {
+            active = p
             if (p.capture && !p.multiple && acceptsImages(p.fileTypes)) {
                 if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
                     launchCamera()
