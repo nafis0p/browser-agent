@@ -15,6 +15,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.browseragent.agent.AgentViewModel
+import app.browseragent.browser.AppLinkHub
 import app.browseragent.browser.BrowserController
 import app.browseragent.browser.LoginHub
 
@@ -27,6 +28,7 @@ internal fun GlobalDialogs(vm: AgentViewModel, browser: BrowserController) {
     val ctx = LocalContext.current
     SideEffect {
         LoginHub.attach(ctx)
+        AppLinkHub.attach(ctx)
         browser.extensions.enableWebNotifications(ctx)
     }
 
@@ -57,11 +59,38 @@ internal fun GlobalDialogs(vm: AgentViewModel, browser: BrowserController) {
     // The lock in the address bar: site permissions and clearing the data of the site.
     SiteInfoDialog(browser)
 
+    // A link that belongs to another app: open it there?
+    OpenInAppDialog()
+
     // After a login: keep the password?
     SavePasswordDialog()
 
     // A page with a login form that has saved logins.
     FillOfferBar(browser)
+}
+
+@Composable
+private fun OpenInAppDialog() {
+    val r = AppLinkHub.request ?: return
+    AlertDialog(
+        onDismissRequest = { AppLinkHub.answer(false) },
+        title = { Text(if (r.label.isNotBlank()) "Open in " + r.label + "?" else "Open in another app?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    if (r.web) shortUrl(r.url).take(120) else "This link wants to open an app on your phone.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    "You can turn this question off under Settings > Privacy & security.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = { AppLinkHub.answer(true) }) { Text("Open") } },
+        dismissButton = { TextButton(onClick = { AppLinkHub.answer(false) }) { Text(if (r.web) "Stay here" else "Cancel") } },
+    )
 }
 
 @Composable
