@@ -8,6 +8,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -15,16 +16,19 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.browseragent.agent.AgentViewModel
+import app.browseragent.agent.Transcript
+import app.browseragent.agent.VideoHub
 import app.browseragent.browser.AppLinkHub
 import app.browseragent.browser.BrowserController
 import app.browseragent.browser.LoginHub
+import kotlinx.coroutines.launch
 
 /**
  * Every dialog that can appear on top of any screen. The screens call only this, so a new dialog
- * is added here and nowhere else.
+ * is added here and nowhere else. onOpenAi opens the AI panel.
  */
 @Composable
-internal fun GlobalDialogs(vm: AgentViewModel, browser: BrowserController) {
+internal fun GlobalDialogs(vm: AgentViewModel, browser: BrowserController, onOpenAi: () -> Unit) {
     val ctx = LocalContext.current
     SideEffect {
         LoginHub.attach(ctx)
@@ -62,11 +66,129 @@ internal fun GlobalDialogs(vm: AgentViewModel, browser: BrowserController) {
     // A link that belongs to another app: open it there?
     OpenInAppDialog()
 
+    // The Ask AI button on a video was tapped.
+    AskVideoDialog(vm, onOpenAi)
+
     // After a login: keep the password?
     SavePasswordDialog()
 
     // A page with a login form that has saved logins.
     FillOfferBar(browser)
+}
+
+/**
+ * What the user wants to know about the video they tapped. The captions of that one video are read,
+ * the AI panel opens, and the AI starts with the title, length and outline of the video already in
+ * its message, so it does not have to look for them.
+ */
+@Composable
+private fun AskVideoDialog(vm: AgentViewModel, onOpenAi: () -> Unit) {
+    val target = VideoHub.asking ?: return
+    val scope = rememberCoroutineScope()
+    var question by remember(target) { mutableStateOf("") }
+    var busy by remember(target) { mutableStateOf(false) }
+    var error by remember(target) { mutableStateOf<String?>(null) }
+
+    if (target.tab.isPrivate || !vm.prefs.agentEnabled) {
+        AlertDialog(
+            onDismissRequest = { VideoHub.dismiss() },
+            title = { Text("Ask AI about this video") },
+            text = {
+                Text(
+                    if (target.tab.isPrivate) {
+                        "The AI does not work in private tabs. What it would read goes to your AI provider, which a private tab is meant to avoid."
+                    } else {
+                        "The AI is turned off (Settings > AI settings > Behaviour & privacy)."
+                    },
+                )
+            },
+            confirmButton = { TextButton(onClick = { VideoHub.dismiss() }) { Text("OK") } },
+        )
+        return
+    }
+
+    fun go(q: String) {
+        if (busy) return
+        if (vm.running) {
+            error = "The AI is busy with another request. Wait for it to finish, or stop it."
+            return
+        }
+        busy = true
+        error = null
+        scope.launch {
+            val json = target.tab.fetchTranscript(target.port, target.desc)
+            if (json == null || !json.optBoolean("ok")) {
+                busy = false
+                error = (json?.optString("msg").orEmpty()).ifBlank { "No captions could be read for this video." }
+                return@launch
+            }
+            val t = Transcript.from(target.page, json)
+            if (t == null) {
+                busy = false
+                error = "No captions could be read for this video."
+                return@launch
+            }
+            VideoHub.current = t
+            VideoHub.dismiss()
+            onOpenAi()
+            vm.send(
+                q,
+                "[The user tapped Ask AI on a video, and the app has read its captions. " + t.info() +
+                    "\nYou already have the title, length and outline above, so do not call video_info. " +
+                    "video_search, video_skim and video_read work on this video. Read only the parts you need.]",
+            )
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = { if (!busy) VideoHub.dismiss() },
+        title = { Text("Ask AI about this video") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    target.title.ifBlank { "This video" },
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (busy) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                        Text("Reading the captions\u2026")
+                    }
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        AssistChip(onClick = { go("Summarize this video.") }, label = { Text("Summarize") })
+                        AssistChip(
+                            onClick = { go("Give me the key points of this video, with the times.") },
+                            label = { Text("Key points") },
+                        )
+                    }
+                    OutlinedTextField(
+                        value = question,
+                        onValueChange = { question = it },
+                        placeholder = { Text("Or ask something") },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 1,
+                        maxLines = 4,
+                    )
+                    val err = error
+                    if (err != null) {
+                        Text(err, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (!busy) {
+                TextButton(
+                    enabled = question.isNotBlank(),
+                    onClick = { go(question.trim()) },
+                ) { Text("Ask") }
+            }
+        },
+        dismissButton = { TextButton(onClick = { VideoHub.dismiss() }) { Text(if (busy) "Hide" else "Cancel") } },
+    )
 }
 
 @Composable
