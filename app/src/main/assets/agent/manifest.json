@@ -1,8 +1,8 @@
 {
   "manifest_version": 2,
   "name": "Browser Agent Bridge",
-  "version": "1.2",
-  "description": "Lets the Browser Agent app read pages, perform actions in them, save them for offline reading and zoom them.",
+  "version": "1.3",
+  "description": "Lets the Browser Agent app read pages, perform actions in them, save them for offline reading, zoom them and read the captions of videos.",
   "browser_specific_settings": {
     "gecko": {
       "id": "agent@browseragent.app"
@@ -15,7 +15,7 @@
   "content_scripts": [
     {
       "matches": ["<all_urls>"],
-      "js": ["content.js"],
+      "js": ["video.js", "content.js"],
       "all_frames": true,
       "match_about_blank": true,
       "run_at": "document_start"

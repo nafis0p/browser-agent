@@ -1,9 +1,9 @@
-// Loads files for the page scripts with the add-on's own rights, so it may reach other sites and
-// sends the browser's cookies. Used for the offline copy of a page (images, style sheets, fonts) and
-// for reading the captions of videos (web pages and caption files of other sites, and a POST to the
-// YouTube app interface).
+// Loads files for the page scripts with the add-on's own rights, so it may reach other sites.
+// Used for the offline copy of a page (images, style sheets, fonts) and for reading the captions of
+// videos (web pages and caption files of other sites, and POST requests to the YouTube app interface).
 //
-// Message: { op: 'fetch', url, as: 'text' | 'data', max, method, headers, body }
+// Message: { op: 'fetch', url, as: 'text' | 'data', max, method, headers, body, credentials }
+// credentials is include (cookies are sent, the default) or omit.
 
 browser.runtime.onMessage.addListener(function (msg) {
   if (!msg || msg.op !== 'fetch') return undefined;
@@ -24,7 +24,7 @@ async function load(msg) {
   try {
     var ctrl = new AbortController();
     timer = setTimeout(function () { ctrl.abort(); }, 25000);
-    var init = { credentials: 'include', signal: ctrl.signal, redirect: 'follow' };
+    var init = { credentials: msg.credentials || 'include', signal: ctrl.signal, redirect: 'follow' };
     if (msg.method) init.method = msg.method;
     if (msg.headers) init.headers = msg.headers;
     if (msg.body) init.body = msg.body;
