@@ -1,7 +1,9 @@
 package app.browseragent.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
@@ -79,7 +81,8 @@ internal fun GlobalDialogs(vm: AgentViewModel, browser: BrowserController, onOpe
 /**
  * What the user wants to know about the video they tapped. The captions of that one video are read,
  * the AI panel opens, and the AI starts with the title, length and outline of the video already in
- * its message, so it does not have to look for them.
+ * its message, so it does not have to look for them. When no captions can be read, the user can
+ * still ask using the description of the video (and the AI is told that this is all it has).
  */
 @Composable
 private fun AskVideoDialog(vm: AgentViewModel, onOpenAi: () -> Unit) {
@@ -88,6 +91,7 @@ private fun AskVideoDialog(vm: AgentViewModel, onOpenAi: () -> Unit) {
     var question by remember(target) { mutableStateOf("") }
     var busy by remember(target) { mutableStateOf(false) }
     var error by remember(target) { mutableStateOf<String?>(null) }
+    var fallback by remember(target) { mutableStateOf("") }
 
     if (target.tab.isPrivate || !vm.prefs.agentEnabled) {
         AlertDialog(
@@ -107,19 +111,35 @@ private fun AskVideoDialog(vm: AgentViewModel, onOpenAi: () -> Unit) {
         return
     }
 
-    fun go(q: String) {
+    fun go(q: String, useDescription: Boolean = false) {
         if (busy) return
         if (vm.running) {
             error = "The AI is busy with another request. Wait for it to finish, or stop it."
             return
         }
+
+        // No captions: the AI gets the description of the video and is told that this is all it has.
+        if (useDescription) {
+            VideoHub.current = null
+            VideoHub.dismiss()
+            onOpenAi()
+            vm.send(
+                q,
+                "[The user tapped Ask AI on a video, but its captions could not be read, so you cannot know what is " +
+                    "said in it. All you have is this text from the page (title and description): " + fallback +
+                    "\nSay clearly that you could not see the captions, and answer only from this text.]",
+            )
+            return
+        }
+
         busy = true
         error = null
         scope.launch {
-            val json = target.tab.fetchTranscript(target.port, target.desc)
-            if (json == null || !json.optBoolean("ok")) {
+            val json = VideoHub.load(target)
+            if (!json.optBoolean("ok")) {
                 busy = false
-                error = (json?.optString("msg").orEmpty()).ifBlank { "No captions could be read for this video." }
+                error = json.optString("msg").ifBlank { "No captions could be read for this video." }
+                fallback = json.optString("fallback")
                 return@launch
             }
             val t = Transcript.from(target.page, json)
@@ -144,7 +164,7 @@ private fun AskVideoDialog(vm: AgentViewModel, onOpenAi: () -> Unit) {
         onDismissRequest = { if (!busy) VideoHub.dismiss() },
         title = { Text("Ask AI about this video") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     target.title.ifBlank { "This video" },
                     style = MaterialTheme.typography.titleSmall,
@@ -175,6 +195,12 @@ private fun AskVideoDialog(vm: AgentViewModel, onOpenAi: () -> Unit) {
                     val err = error
                     if (err != null) {
                         Text(err, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        if (fallback.isNotBlank()) {
+                            OutlinedButton(
+                                onClick = { go(question.trim().ifBlank { "What is this video about?" }, useDescription = true) },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text("Ask using the video's description") }
+                        }
                     }
                 }
             }
