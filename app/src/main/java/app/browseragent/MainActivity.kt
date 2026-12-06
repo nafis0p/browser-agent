@@ -1,5 +1,6 @@
 package app.browseragent
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
@@ -30,20 +31,39 @@ class MainActivity : ComponentActivity() {
         done?.invoke(results.isNotEmpty() && results.values.all { it })
     }
 
+    /** The web address another app asked this browser to open (a tapped link), or null. */
+    private fun linkFrom(intent: Intent?): String? {
+        if (intent == null || intent.action != Intent.ACTION_VIEW) return null
+        val url = intent.data?.toString() ?: return null
+        return if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("file://")) url else null
+    }
+
+    /** A link from another app opens in a new tab. */
+    private fun openLink(url: String) {
+        if (!browser.newTab(url)) browser.load(url)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         browser = BrowserController(this)
         vm.attach(browser)
+        // The time after which unused tabs go to sleep is the one set under Settings > Tabs.
+        browser.sleepAfterMinutes = { vm.prefs.sleepMinutes }
         browser.prompts.requestAndroid = { permissions, done ->
             androidPermissionDone = done
             androidPermissions.launch(permissions)
         }
 
-        // The tabs of the last run are brought back. Only when there are none, the homepage
-        // is opened (or the start page is shown when no homepage is set).
-        if (savedInstanceState == null && !browser.restoredTabs) {
-            val homepage = vm.store.homepage
-            if (homepage.isNotBlank()) browser.load(homepage)
+        // A link from another app is opened. Otherwise the tabs of the last run are brought back, and
+        // only when there are none, the homepage is opened (or the start page is shown).
+        if (savedInstanceState == null) {
+            val link = linkFrom(intent)
+            if (link != null) {
+                openLink(link)
+            } else if (!browser.restoredTabs) {
+                val homepage = vm.store.homepage
+                if (homepage.isNotBlank()) browser.load(homepage)
+            }
         }
 
         onBackPressedDispatcher.addCallback(
@@ -85,6 +105,14 @@ class MainActivity : ComponentActivity() {
             }
             MaterialTheme(colorScheme = scheme) { AppRoot(vm, browser, vm.prefs) }
         }
+    }
+
+    // The app is already open and another app sends it a link.
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val link = linkFrom(intent)
+        if (link != null) openLink(link)
     }
 
     override fun onStop() {

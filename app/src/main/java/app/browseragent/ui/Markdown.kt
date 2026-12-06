@@ -1,5 +1,6 @@
 package app.browseragent.ui
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -15,31 +16,39 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 // A small Markdown renderer for AI replies: headings, bold, italic, strikethrough, inline code,
-// code blocks, bullet and numbered lists, quotes, rules, tables, links and bare URLs.
+// code blocks (with a Copy button), bullet and numbered lists, quotes, rules, tables, links and bare
+// URLs. A tapped link goes to AiLinks, which asks where to open it (or uses the remembered choice).
 
 private sealed class Md {
     class Para(val text: String) : Md()
     class Head(val level: Int, val text: String) : Md()
     class Item(val marker: String, val text: String, val indent: Int) : Md()
-    class Code(val text: String) : Md()
+    class Code(val text: String, val lang: String) : Md()
     class Quote(val text: String) : Md()
 
     /** align per column: 0 start, 1 center, 2 end */
@@ -84,13 +93,14 @@ private fun parseBlocks(src: String): List<Md> {
         when {
             t.startsWith("```") -> {
                 flush()
+                val lang = t.removePrefix("```").trim()
                 val code = StringBuilder()
                 i++
                 while (i < lines.size && !lines[i].trim().startsWith("```")) {
                     code.append(lines[i]).append('\n')
                     i++
                 }
-                out.add(Md.Code(code.toString().trimEnd()))
+                out.add(Md.Code(code.toString().trimEnd(), lang))
             }
             t.isEmpty() -> flush()
             t.contains('|') && i + 1 < lines.size && isSeparatorRow(lines[i + 1]) -> {
@@ -120,10 +130,10 @@ private fun parseBlocks(src: String): List<Md> {
                 flush()
                 out.add(Md.Quote(t.drop(2)))
             }
-            t.startsWith("- ") || t.startsWith("* ") || t.startsWith("• ") -> {
+            t.startsWith("- ") || t.startsWith("* ") || t.startsWith("\u2022 ") -> {
                 flush()
                 val indent = (line.length - line.trimStart().length) / 2
-                out.add(Md.Item("•", t.drop(2), indent.coerceAtMost(3)))
+                out.add(Md.Item("\u2022", t.drop(2), indent.coerceAtMost(3)))
             }
             numbers.isNotEmpty() && numbers.length <= 3 && t.drop(numbers.length).startsWith(". ") -> {
                 flush()
@@ -140,6 +150,13 @@ private fun parseBlocks(src: String): List<Md> {
     flush()
     return out
 }
+
+/** A tappable link: it is underlined and, when tapped, goes to AiLinks. */
+private fun linkSpan(url: String, color: Color) = LinkAnnotation.Clickable(
+    tag = url,
+    styles = TextLinkStyles(SpanStyle(color = color, textDecoration = TextDecoration.Underline)),
+    linkInteractionListener = { AiLinks.tapped(url) },
+)
 
 private fun inlineMd(src: String, link: Color, codeBg: Color): AnnotatedString = buildAnnotatedString {
     var i = 0
@@ -191,10 +208,7 @@ private fun inlineMd(src: String, link: Color, codeBg: Color): AnnotatedString =
             if (close > i && end > close) {
                 val label = src.substring(i + 1, close)
                 val url = src.substring(close + 2, end)
-                withStyle(SpanStyle(color = link, textDecoration = TextDecoration.Underline)) {
-                    append(label.ifBlank { url })
-                }
-                if (label.isNotBlank() && label != url) append(" (" + url + ")")
+                withLink(linkSpan(url, link)) { append(label.ifBlank { url }) }
                 i = end + 1
                 continue
             }
@@ -202,9 +216,10 @@ private fun inlineMd(src: String, link: Color, codeBg: Color): AnnotatedString =
         if (src.startsWith("http://", i) || src.startsWith("https://", i)) {
             var j = i
             while (j < src.length && !src[j].isWhitespace() && src[j] != ')' && src[j] != ']') j++
-            withStyle(SpanStyle(color = link, textDecoration = TextDecoration.Underline)) {
-                append(src.substring(i, j))
-            }
+            // A full stop or comma at the end belongs to the sentence, not to the address.
+            while (j > i + 8 && (src[j - 1] == '.' || src[j - 1] == ',' || src[j - 1] == ';')) j--
+            val url = src.substring(i, j)
+            withLink(linkSpan(url, link)) { append(url) }
             i = j
             continue
         }
@@ -267,6 +282,38 @@ private fun MdTable(t: Md.Table, color: Color, link: Color, codeBg: Color) {
     }
 }
 
+/** A block of code with its language and a Copy button. */
+@Composable
+private fun CodeBlock(code: String, lang: String, color: Color, codeBg: Color) {
+    val clipboard = LocalClipboardManager.current
+    val ctx = LocalContext.current
+    Surface(shape = RoundedCornerShape(8.dp), color = codeBg) {
+        Column {
+            Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    lang.ifBlank { "code" },
+                    color = color.copy(alpha = 0.6f),
+                    fontSize = 11.sp,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(
+                    onClick = {
+                        clipboard.setText(AnnotatedString(code))
+                        Toast.makeText(ctx, "Code copied", Toast.LENGTH_SHORT).show()
+                    },
+                ) { Text("Copy", fontSize = 12.sp) }
+            }
+            Text(
+                code,
+                color = color,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 13.sp,
+                modifier = Modifier.horizontalScroll(rememberScrollState()).padding(start = 8.dp, end = 8.dp, bottom = 8.dp),
+            )
+        }
+    }
+}
+
 @Composable
 internal fun MarkdownText(text: String, color: Color, modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
@@ -291,17 +338,9 @@ internal fun MarkdownText(text: String, color: Color, modifier: Modifier = Modif
                     Text(b.marker + " ", color = color)
                     Text(inlineMd(b.text, cs.primary, codeBg), color = color, modifier = Modifier.weight(1f))
                 }
-                is Md.Code -> Surface(shape = RoundedCornerShape(8.dp), color = codeBg) {
-                    Text(
-                        b.text,
-                        color = color,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 13.sp,
-                        modifier = Modifier.horizontalScroll(rememberScrollState()).padding(8.dp),
-                    )
-                }
+                is Md.Code -> CodeBlock(b.text, b.lang, color, codeBg)
                 is Md.Table -> MdTable(b, color, cs.primary, codeBg)
-                is Md.Quote -> Text("▎ " + b.text, color = color.copy(alpha = 0.75f), fontStyle = FontStyle.Italic)
+                is Md.Quote -> Text("\u258e " + b.text, color = color.copy(alpha = 0.75f), fontStyle = FontStyle.Italic)
                 Md.Rule -> HorizontalDivider(Modifier.fillMaxWidth())
             }
         }
