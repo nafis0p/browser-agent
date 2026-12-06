@@ -141,8 +141,11 @@ fun AppRoot(vm: AgentViewModel, browser: BrowserController, prefs: AppPrefs) {
         ExtensionPopupScreen(browser)
     }
 
-    // Every dialog that can appear on top of any screen.
-    GlobalDialogs(vm, browser)
+    // Every dialog that can appear on top of any screen. A question about a video opens the AI panel.
+    GlobalDialogs(vm, browser) {
+        page = Page.BROWSER
+        aiOpen = true
+    }
 }
 
 @Composable
