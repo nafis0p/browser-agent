@@ -29,6 +29,12 @@
     if (window.__videoInit) video = window.__videoInit({ port: port, isTop: isTop, clean: clean });
   } catch (e) {}
 
+  // Scrolling (pull to refresh, hiding the toolbar) and the suggestions under text fields. The
+  // code is in pageui.js, which runs before this file.
+  try {
+    if (window.__pageUiInit) window.__pageUiInit({ port: port, isTop: isTop, isActing: function () { return acting; } });
+  } catch (e) {}
+
   // Content scripts can see closed shadow roots in Firefox.
   function shadowOf(el) {
     return el.openOrClosedShadowRoot || el.shadowRoot || null;
@@ -705,40 +711,6 @@
     sendPage();
     setTimeout(sendPage, 1500);
   });
-
-  // ---- Tell the app how the page is scrolled. Only changes are sent.
-  //  - scroll: whether the page is at the very top (pull to refresh only works there).
-  //  - scrolldir: whether the user is scrolling down (the toolbar hides) or up (it comes back).
-  if (isTop) {
-    var wasAtTop = true;
-    var goingDown = false;
-    var anchorY = 0;
-    window.addEventListener('scroll', function () {
-      var y = window.scrollY || (document.documentElement && document.documentElement.scrollTop) || 0;
-      var atTop = y <= 2;
-      if (atTop !== wasAtTop) {
-        wasAtTop = atTop;
-        port.postMessage({ type: 'scroll', top: atTop });
-      }
-      if (goingDown) {
-        if (y > anchorY) {
-          anchorY = y;
-        } else if (anchorY - y > 16 || atTop) {
-          goingDown = false;
-          anchorY = y;
-          port.postMessage({ type: 'scrolldir', down: false });
-        }
-      } else {
-        if (y < anchorY) {
-          anchorY = y;
-        } else if (y - anchorY > 24 && y > 120) {
-          goingDown = true;
-          anchorY = y;
-          port.postMessage({ type: 'scrolldir', down: true });
-        }
-      }
-    }, { passive: true });
-  }
 
   // ---- Report what the USER does by hand, so the agent never works from a stale picture.
   var lastKey = '';
