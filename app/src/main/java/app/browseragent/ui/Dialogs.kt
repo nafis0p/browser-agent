@@ -1,5 +1,6 @@
 package app.browseragent.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,6 +36,7 @@ internal fun GlobalDialogs(vm: AgentViewModel, browser: BrowserController, onOpe
     SideEffect {
         LoginHub.attach(ctx)
         AppLinkHub.attach(ctx)
+        AiLinks.attach(ctx, browser)
         browser.extensions.enableWebNotifications(ctx)
     }
 
@@ -68,6 +70,9 @@ internal fun GlobalDialogs(vm: AgentViewModel, browser: BrowserController, onOpe
     // A link that belongs to another app: open it there?
     OpenInAppDialog()
 
+    // A link in an AI answer was tapped: where should it open?
+    AiLinkDialog()
+
     // The Ask AI button on a video was tapped.
     AskVideoDialog(vm, onOpenAi)
 
@@ -76,6 +81,45 @@ internal fun GlobalDialogs(vm: AgentViewModel, browser: BrowserController, onOpe
 
     // A page with a login form that has saved logins.
     FillOfferBar(browser)
+}
+
+/** A link in an AI answer: open it in this tab, a new tab or a private tab, and maybe remember the choice. */
+@Composable
+private fun AiLinkDialog() {
+    val url = AiLinks.pending ?: return
+    var always by remember(url) { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = { AiLinks.cancel() },
+        title = { Text("Open this link") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(shortUrl(url).take(140), style = MaterialTheme.typography.bodyMedium)
+                for ((how, label) in listOf("this" to "This tab", "new" to "New tab", "private" to "\ud83d\udd76\ufe0f Private tab")) {
+                    OutlinedButton(
+                        onClick = {
+                            if (always) AiLinks.chooseAction(how)
+                            AiLinks.open(url, how)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(label) }
+                }
+                Row(
+                    Modifier.fillMaxWidth().clickable { always = !always },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(checked = always, onCheckedChange = { always = it })
+                    Text("Remember my choice and don't ask again", style = MaterialTheme.typography.bodyMedium)
+                }
+                Text(
+                    "You can change this under Settings > Privacy & security.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = { AiLinks.cancel() }) { Text("Cancel") } },
+    )
 }
 
 /**
