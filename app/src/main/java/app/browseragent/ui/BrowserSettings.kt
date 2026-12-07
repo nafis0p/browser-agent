@@ -1,5 +1,12 @@
 package app.browseragent.ui
 
+import android.app.role.RoleManager
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import app.browseragent.agent.AgentViewModel
 import app.browseragent.data.ACCENTS
@@ -412,13 +420,57 @@ internal fun TabSettings(prefs: AppPrefs) {
 
 // ==================================================================== Privacy & security
 
-/** Opening other apps, private tabs, and clearing what the browser keeps. */
+private val AI_LINK_CHOICES = listOf(
+    "ask" to "Ask me each time",
+    "this" to "Open in this tab",
+    "new" to "Open in a new tab",
+    "private" to "Open in a private tab",
+)
+
+/** Default browser, opening other apps, links of AI answers, private tabs, and clearing what the browser keeps. */
 @Composable
 internal fun BrowserPrivacySettings(vm: AgentViewModel, prefs: AppPrefs) {
     val cs = MaterialTheme.colorScheme
+    val ctx = LocalContext.current
     var note by remember { mutableStateOf("") }
+    val roleAnswer = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { }
 
     Page {
+        Text("Default browser", style = MaterialTheme.typography.titleLarge)
+        Text(
+            "Make this app open the web links you tap in other apps.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Button(
+            onClick = {
+                var done = false
+                if (Build.VERSION.SDK_INT >= 29) {
+                    val roles = ctx.getSystemService(RoleManager::class.java)
+                    if (roles != null && roles.isRoleAvailable(RoleManager.ROLE_BROWSER)) {
+                        try {
+                            roleAnswer.launch(roles.createRequestRoleIntent(RoleManager.ROLE_BROWSER))
+                            done = true
+                        } catch (e: Exception) {
+                            done = false
+                        }
+                    }
+                }
+                if (!done) {
+                    try {
+                        ctx.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+                    } catch (e: Exception) {
+                        Toast.makeText(
+                            ctx,
+                            "Open Android Settings > Apps > Default apps > Browser app",
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    }
+                }
+            },
+        ) { Text("Make this the default browser") }
+
+        HorizontalDivider(Modifier.padding(vertical = 4.dp))
+
         Text("Opening other apps", style = MaterialTheme.typography.titleLarge)
         SwitchLine(
             "Ask before opening in app",
@@ -430,6 +482,23 @@ internal fun BrowserPrivacySettings(vm: AgentViewModel, prefs: AppPrefs) {
             "A web link that an installed app handles, such as a video link, opens in that app. Off: such links stay in the browser. You can always use Open in app in the menu.",
             prefs.openWebLinksInApps,
         ) { prefs.chooseOpenWebLinksInApps(it) }
+
+        HorizontalDivider(Modifier.padding(vertical = 4.dp))
+
+        Text("Links in AI answers", style = MaterialTheme.typography.titleLarge)
+        Text(
+            "What happens when you tap a link in an answer of the AI.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        for ((value, label) in AI_LINK_CHOICES) {
+            Row(
+                Modifier.fillMaxWidth().clickable { AiLinks.chooseAction(value) },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(selected = AiLinks.action == value, onClick = { AiLinks.chooseAction(value) })
+                Text(label)
+            }
+        }
 
         HorizontalDivider(Modifier.padding(vertical = 4.dp))
 
