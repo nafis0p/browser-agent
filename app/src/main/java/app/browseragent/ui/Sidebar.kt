@@ -312,19 +312,6 @@ internal fun SideMenu(
                     HorizontalDivider()
 
                     if (vm.prefs.agentEnabled) {
-                        // The AI reads the captions of the video (only small pieces, so a long video is fine).
-                        SideRow(
-                            "\ud83c\udfac Ask AI about this video",
-                            enabled = browser.current.hasVideo && !inPrivate && !vm.running,
-                            hint = if (browser.current.hasVideo) "" else "No video",
-                        ) {
-                            onClose()
-                            if (!aiOpen) onToggleAi()
-                            vm.send(
-                                "Give me a short summary of the video on this page, with the times of the main parts. Then I will ask questions about it.",
-                                "[The page shows a video. Use video_info first, then video_skim; read the captions only in small pieces.]",
-                            )
-                        }
                         SideRow("New AI chat") {
                             onClose()
                             vm.newChat()
