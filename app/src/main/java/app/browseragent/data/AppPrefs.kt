@@ -16,14 +16,20 @@ import kotlinx.serialization.json.Json
 data class CustomEngine(val name: String, val template: String, val suggest: String = "")
 
 /**
- * Interface, tab and privacy preferences that the screens can observe. The browser engine reads
- * a few of them straight from the same file (ask_before_app, open_web_in_apps, sleep_minutes,
- * pw_offer, pw_autofill).
+ * Interface, tab, gesture and privacy preferences that the screens can observe. The browser engine
+ * reads a few of them straight from the same file (ask_before_app, open_web_in_apps, pw_offer,
+ * pw_autofill, cookie_mode, https_mode, gpc, text_size, clear_on_exit).
  */
 class AppPrefs(context: Context) {
     private val sp = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
     private val json = Json { ignoreUnknownKeys = true }
     private val engineSer = ListSerializer(CustomEngine.serializer())
+
+    /** Set by the activity: tells the browser engine that one of its settings changed. */
+    var onRuntimeChanged: (() -> Unit)? = null
+
+    /** Set by the activity: removes the cookies, site data and caches of every site. */
+    var onClearData: (((Boolean) -> Unit) -> Unit)? = null
 
     // No longer used by the screens (the navigation bar is always at the top), kept so that
     // older saved settings still load.
@@ -48,13 +54,25 @@ class AppPrefs(context: Context) {
     var suggestionsOn by mutableStateOf(sp.getBoolean("suggestions_on", true))
         private set
 
+    // ---------------------------------------------------------------- gestures
+
+    /** True: pulling a page down at the very top reloads it. */
+    var pullToRefresh by mutableStateOf(sp.getBoolean("pull_refresh", true))
+        private set
+
     /** True: the toolbar hides while a page is scrolled down and comes back when scrolling up. */
     var hideBarOnScroll by mutableStateOf(sp.getBoolean("hide_bar_scroll", true))
+        private set
+
+    /** True: swiping left or right on the toolbar switches to the next or previous tab. */
+    var swipeTabs by mutableStateOf(sp.getBoolean("swipe_tabs", true))
         private set
 
     /** Minutes without use after which a background tab goes to sleep (0: never). */
     var sleepMinutes by mutableStateOf(sp.getInt("sleep_minutes", 10))
         private set
+
+    // ---------------------------------------------------------------- apps and private tabs
 
     /** True: the user is asked before a link is opened in another app. */
     var askBeforeApp by mutableStateOf(sp.getBoolean("ask_before_app", true))
@@ -67,6 +85,30 @@ class AppPrefs(context: Context) {
     /** True: private tabs cannot be captured in screenshots and are hidden in the app switcher. */
     var blockPrivateScreenshots by mutableStateOf(sp.getBoolean("private_secure", true))
         private set
+
+    // ---------------------------------------------------------------- cookies and connections
+
+    /** all (accept every cookie), third (block cookies of other sites) or none (block every cookie). */
+    var cookieMode by mutableStateOf(sp.getString("cookie_mode", "all") ?: "all")
+        private set
+
+    /** True: cookies, site data and caches are removed when the app is closed (and at the next start). */
+    var clearOnExit by mutableStateOf(sp.getBoolean("clear_on_exit", false))
+        private set
+
+    /** off, private (only private tabs) or always: refuse sites that cannot be reached with https. */
+    var httpsMode by mutableStateOf(sp.getString("https_mode", "off") ?: "off")
+        private set
+
+    /** True: sites are told with the Global Privacy Control signal not to sell or share the data. */
+    var privacySignal by mutableStateOf(sp.getBoolean("gpc", false))
+        private set
+
+    /** Size of the text of web pages in percent (100 is normal). */
+    var textSize by mutableStateOf(sp.getInt("text_size", 100))
+        private set
+
+    // ---------------------------------------------------------------- passwords
 
     /** True: after a login the browser offers to save the password. */
     var offerToSavePasswords by mutableStateOf(sp.getBoolean("pw_offer", true))
@@ -101,9 +143,19 @@ class AppPrefs(context: Context) {
         sp.edit().putBoolean("suggestions_on", on).apply()
     }
 
+    fun choosePullToRefresh(on: Boolean) {
+        pullToRefresh = on
+        sp.edit().putBoolean("pull_refresh", on).apply()
+    }
+
     fun chooseHideBarOnScroll(on: Boolean) {
         hideBarOnScroll = on
         sp.edit().putBoolean("hide_bar_scroll", on).apply()
+    }
+
+    fun chooseSwipeTabs(on: Boolean) {
+        swipeTabs = on
+        sp.edit().putBoolean("swipe_tabs", on).apply()
     }
 
     fun chooseSleepMinutes(minutes: Int) {
@@ -124,6 +176,35 @@ class AppPrefs(context: Context) {
     fun choosePrivateScreenshots(blocked: Boolean) {
         blockPrivateScreenshots = blocked
         sp.edit().putBoolean("private_secure", blocked).apply()
+    }
+
+    fun chooseCookieMode(mode: String) {
+        cookieMode = mode
+        sp.edit().putString("cookie_mode", mode).apply()
+        onRuntimeChanged?.invoke()
+    }
+
+    fun chooseClearOnExit(on: Boolean) {
+        clearOnExit = on
+        sp.edit().putBoolean("clear_on_exit", on).apply()
+    }
+
+    fun chooseHttpsMode(mode: String) {
+        httpsMode = mode
+        sp.edit().putString("https_mode", mode).apply()
+        onRuntimeChanged?.invoke()
+    }
+
+    fun choosePrivacySignal(on: Boolean) {
+        privacySignal = on
+        sp.edit().putBoolean("gpc", on).apply()
+        onRuntimeChanged?.invoke()
+    }
+
+    fun chooseTextSize(percent: Int) {
+        textSize = percent.coerceIn(50, 200)
+        sp.edit().putInt("text_size", textSize).apply()
+        onRuntimeChanged?.invoke()
     }
 
     fun chooseOfferToSave(on: Boolean) {

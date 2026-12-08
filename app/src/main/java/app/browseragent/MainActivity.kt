@@ -43,12 +43,26 @@ class MainActivity : ComponentActivity() {
         if (!browser.newTab(url)) browser.load(url)
     }
 
+    private fun clearOnExitWanted(): Boolean =
+        getSharedPreferences("app_prefs", MODE_PRIVATE).getBoolean("clear_on_exit", false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         browser = BrowserController(this)
         vm.attach(browser)
         // The time after which unused tabs go to sleep is the one set under Settings > Tabs.
         browser.sleepAfterMinutes = { vm.prefs.sleepMinutes }
+
+        // Cookie policy, https-only mode, privacy signal and text size go into the Firefox engine now
+        // and whenever the user changes them. Cookies can be cleared from the settings.
+        browser.extensions.siteData.applySettings(this)
+        vm.prefs.onRuntimeChanged = { browser.extensions.siteData.applySettings(this) }
+        vm.prefs.onClearData = { done -> browser.extensions.siteData.clearEverything(done) }
+        if (savedInstanceState == null && clearOnExitWanted()) {
+            // The app was closed before: what it kept is removed now.
+            browser.extensions.siteData.clearEverything { }
+        }
+
         browser.prompts.requestAndroid = { permissions, done ->
             androidPermissionDone = done
             androidPermissions.launch(permissions)
@@ -130,6 +144,9 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        if (isFinishing && clearOnExitWanted()) {
+            browser.extensions.siteData.clearEverything { }
+        }
         browser.destroy()
         super.onDestroy()
     }
