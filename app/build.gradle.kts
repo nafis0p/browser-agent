@@ -13,8 +13,8 @@ android {
         applicationId = "app.browseragent"
         minSdk = 26
         targetSdk = 34
-        versionCode = 5
-        versionName = "0.4.0-gecko"
+        versionCode = 6
+        versionName = "0.5.0-gecko"
 
         // GeckoView's omni AAR bundles every ABI; keep the two ARM ones
         // (32-bit phones need armeabi-v7a, modern phones use arm64-v8a).
@@ -84,6 +84,9 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.2")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
+
+    // Draws the SVG icons (app/src/main/assets/icons/NAME.svg).
+    implementation("com.caverock:androidsvg-aar:1.4")
 
     // Firefox engine. Dynamic version = latest release; pin it once a build works.
     implementation("org.mozilla.geckoview:geckoview-omni:+")
