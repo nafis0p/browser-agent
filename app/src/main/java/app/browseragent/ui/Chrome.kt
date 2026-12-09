@@ -91,19 +91,21 @@ internal fun AddressBar(
         Row(Modifier.padding(start = 4.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             if (!editing && !browser.isHome) {
                 val u = browser.url
-                val glyph = when {
-                    u.startsWith("https") -> "\ud83d\udd12"
-                    u.startsWith("http") -> "\u26a0\ufe0f"
-                    else -> "\u24d8"
-                }
-                Text(
-                    glyph,
-                    fontSize = 14.sp,
-                    modifier = Modifier
+                val secure = u.startsWith("https")
+                val insecure = !secure && u.startsWith("http")
+                Box(
+                    Modifier
                         .clip(CircleShape)
                         .clickable { SiteInfoState.open = true }
                         .padding(horizontal = 8.dp, vertical = 10.dp),
-                )
+                ) {
+                    AppIcon(
+                        name = if (secure) "lock" else if (insecure) "warning" else "info",
+                        size = 18.dp,
+                        tint = cs.onSurfaceVariant,
+                        fallback = if (secure) "\ud83d\udd12" else if (insecure) "\u26a0\ufe0f" else "\u24d8",
+                    )
+                }
             } else {
                 Spacer(Modifier.width(8.dp))
             }
@@ -145,36 +147,45 @@ internal fun AddressBar(
             )
             if (editing) {
                 if (state.field.text.isNotEmpty()) {
-                    Text(
-                        "\u2715",
-                        fontSize = 18.sp,
-                        modifier = Modifier
+                    Box(
+                        Modifier
                             .clip(CircleShape)
                             .clickable { state.field = TextFieldValue("") }
                             .padding(8.dp),
-                    )
+                    ) { AppIcon("close", size = 20.dp, tint = cs.onSurface, fallback = "\u2715") }
                 }
             } else if (!browser.isHome) {
-                Text(
-                    if (browser.isLoading) "\u2715" else "\u27f3",
-                    fontSize = 20.sp,
-                    modifier = Modifier
+                Box(
+                    Modifier
                         .clip(CircleShape)
                         .clickable { if (browser.isLoading) browser.stopLoading() else browser.reload() }
                         .padding(8.dp),
-                )
+                ) {
+                    AppIcon(
+                        name = if (browser.isLoading) "close" else "refresh",
+                        size = 20.dp,
+                        tint = cs.onSurface,
+                        fallback = if (browser.isLoading) "\u2715" else "\u27f3",
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun NavButton(label: String, enabled: Boolean, size: Dp = 46.dp, onClick: () -> Unit) {
+private fun NavButton(icon: String, fallback: String, enabled: Boolean, size: Dp = 46.dp, onClick: () -> Unit) {
     Box(
         Modifier.size(size).clip(CircleShape).clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, fontSize = 22.sp, modifier = Modifier.alpha(if (enabled) 1f else 0.35f))
+        AppIcon(
+            name = icon,
+            modifier = Modifier.alpha(if (enabled) 1f else 0.35f),
+            size = 22.dp,
+            tint = MaterialTheme.colorScheme.onSurface,
+            fallback = fallback,
+        )
     }
 }
 
@@ -208,7 +219,17 @@ private fun AiButton(open: Boolean, busy: Boolean, size: Dp, onClick: () -> Unit
                 strokeWidth = 2.dp,
             )
         }
-        Text(if (open) "\u2715" else "AI", color = cs.onPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        if (open) {
+            AppIcon("close", size = 20.dp, tint = cs.onPrimary, fallback = "\u2715")
+        } else {
+            // The text AI is shown until the sparkles icon exists.
+            val bitmapIcon = IconCache.get(androidx.compose.ui.platform.LocalContext.current, "sparkles", 1)
+            if (bitmapIcon != null) {
+                AppIcon("sparkles", size = 22.dp, tint = cs.onPrimary)
+            } else {
+                Text("AI", color = cs.onPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            }
+        }
     }
 }
 
@@ -240,9 +261,9 @@ internal fun TopBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (address.editing) {
-                NavButton("\u2190", true, 38.dp) { focus.clearFocus() }
+                NavButton("arrow-back", "\u2190", true, 38.dp) { focus.clearFocus() }
             } else {
-                NavButton("\u2302", !browser.isHome, 38.dp) { browser.showHome() }
+                NavButton("home", "\u2302", !browser.isHome, 38.dp) { browser.showHome() }
             }
             if (browser.isHome) {
                 Spacer(Modifier.weight(1f))
@@ -252,7 +273,7 @@ internal fun TopBar(
             if (!address.editing) {
                 if (vm.prefs.agentEnabled) AiButton(aiOpen, vm.running, 42.dp, onToggleAi)
                 TabButton(browser.tabs.size, 38.dp) { go(Page.TABS) }
-                NavButton("\u22ee", true, 38.dp) { onMenu() }
+                NavButton("more-vertical", "\u22ee", true, 38.dp) { onMenu() }
             }
         }
     }
