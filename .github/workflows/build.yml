@@ -3,6 +3,8 @@ name: Build APK
 on:
   push:
     branches: ["**"]
+    paths-ignore:
+      - '**/*.svg'
   pull_request:
   workflow_dispatch:
 
