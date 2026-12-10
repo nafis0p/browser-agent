@@ -29,6 +29,7 @@ import app.browseragent.data.CustomEngine
 import app.browseragent.data.SEARCH_ENGINES
 import app.browseragent.data.Shortcut
 import java.util.UUID
+import kotlin.math.roundToInt
 
 private data class SRow(val id: String, val title: String, val url: String)
 
@@ -125,6 +126,27 @@ private fun SwitchLine(title: String, sub: String, checked: Boolean, onChange: (
     }
 }
 
+/** A choice with a title and a short explanation (one of several, like a radio button). */
+@Composable
+private fun ChoiceLine(title: String, sub: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = onClick)
+        Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            if (sub.isNotEmpty()) {
+                Text(
+                    sub,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun Page(content: @Composable ColumnScope.() -> Unit) {
     Column(
@@ -136,10 +158,11 @@ private fun Page(content: @Composable ColumnScope.() -> Unit) {
 
 // ==================================================================== Appearance
 
-/** Theme, accent colour and how the toolbar behaves. */
+/** Theme, accent colour and the size of the text of web pages. */
 @Composable
 internal fun AppearanceSettings(vm: AgentViewModel, prefs: AppPrefs) {
     val cs = MaterialTheme.colorScheme
+    var size by remember { mutableStateOf(prefs.textSize.toFloat()) }
     Page {
         Text("Theme", style = MaterialTheme.typography.titleLarge)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -172,12 +195,24 @@ internal fun AppearanceSettings(vm: AgentViewModel, prefs: AppPrefs) {
 
         HorizontalDivider(Modifier.padding(vertical = 4.dp))
 
-        Text("Toolbar", style = MaterialTheme.typography.titleLarge)
-        SwitchLine(
-            "Hide the toolbar while scrolling",
-            "The bar at the top slides away when you scroll down and comes back when you scroll up, so pages get more room.",
-            prefs.hideBarOnScroll,
-        ) { prefs.chooseHideBarOnScroll(it) }
+        Text("Text size", style = MaterialTheme.typography.titleLarge)
+        Text(
+            "Makes the text of every web page bigger or smaller. Page zoom in the menu works for one site only.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Text(size.roundToInt().toString() + "%", style = MaterialTheme.typography.titleMedium)
+        Slider(
+            value = size,
+            onValueChange = { size = (it / 5f).roundToInt() * 5f },
+            onValueChangeFinished = { prefs.chooseTextSize(size.roundToInt()) },
+            valueRange = 50f..200f,
+        )
+        TextButton(
+            onClick = {
+                size = 100f
+                prefs.chooseTextSize(100)
+            },
+        ) { Text("Back to 100%") }
     }
 }
 
@@ -284,6 +319,10 @@ internal fun SearchSettings(vm: AgentViewModel, prefs: AppPrefs) {
 
     Page {
         Text("Search engine", style = MaterialTheme.typography.titleLarge)
+        Text(
+            "While you type in the address bar, a row under the suggestions lets you search with another engine for one search only.",
+            style = MaterialTheme.typography.bodySmall,
+        )
         for (e in SEARCH_ENGINES) {
             EngineRow(e.name, vm.searchEngine == e.key, Modifier.fillMaxWidth()) {
                 vm.chooseSearch(e.key, "")
@@ -395,10 +434,29 @@ private val SLEEP_CHOICES = listOf(
     60 to "After 1 hour",
 )
 
-/** When unused tabs go to sleep to save memory. */
+/** Gestures, and when unused tabs go to sleep to save memory. */
 @Composable
 internal fun TabSettings(prefs: AppPrefs) {
     Page {
+        Text("Gestures", style = MaterialTheme.typography.titleLarge)
+        SwitchLine(
+            "Pull to refresh",
+            "Pull a page down when it is at the very top to load it again.",
+            prefs.pullToRefresh,
+        ) { prefs.choosePullToRefresh(it) }
+        SwitchLine(
+            "Hide the toolbar while scrolling",
+            "The bar at the top slides away when you scroll down a page and comes back when you scroll up, so pages get more room.",
+            prefs.hideBarOnScroll,
+        ) { prefs.chooseHideBarOnScroll(it) }
+        SwitchLine(
+            "Slide to switch tabs",
+            "Swipe left or right on the toolbar to go to the next or the previous tab.",
+            prefs.swipeTabs,
+        ) { prefs.chooseSwipeTabs(it) }
+
+        HorizontalDivider(Modifier.padding(vertical = 4.dp))
+
         Text("Put unused tabs to sleep", style = MaterialTheme.typography.titleLarge)
         Text(
             "A tab you are not looking at frees its memory after this time. It keeps its address and " +
@@ -415,6 +473,7 @@ internal fun TabSettings(prefs: AppPrefs) {
                 Text(label)
             }
         }
+        Spacer(Modifier.height(24.dp))
     }
 }
 
@@ -427,7 +486,7 @@ private val AI_LINK_CHOICES = listOf(
     "private" to "Open in a private tab",
 )
 
-/** Default browser, opening other apps, links of AI answers, private tabs, and clearing what the browser keeps. */
+/** Default browser, cookies, secure connections, opening other apps, private tabs, and clearing data. */
 @Composable
 internal fun BrowserPrivacySettings(vm: AgentViewModel, prefs: AppPrefs) {
     val cs = MaterialTheme.colorScheme
@@ -468,6 +527,62 @@ internal fun BrowserPrivacySettings(vm: AgentViewModel, prefs: AppPrefs) {
                 }
             },
         ) { Text("Make this the default browser") }
+
+        HorizontalDivider(Modifier.padding(vertical = 4.dp))
+
+        Text("Cookies", style = MaterialTheme.typography.titleLarge)
+        ChoiceLine(
+            "Accept all cookies",
+            "Sites can remember you (logins, carts). This is how most browsers work.",
+            prefs.cookieMode == "all",
+        ) { prefs.chooseCookieMode("all") }
+        ChoiceLine(
+            "Block third-party cookies",
+            "Only the site you are visiting can set cookies. This stops most cross-site tracking; a few sites that log in through another site may stop working.",
+            prefs.cookieMode == "third",
+        ) { prefs.chooseCookieMode("third") }
+        ChoiceLine(
+            "Block all cookies",
+            "No site can remember you, so you cannot stay logged in anywhere.",
+            prefs.cookieMode == "none",
+        ) { prefs.chooseCookieMode("none") }
+        SwitchLine(
+            "Clear cookies and site data on exit",
+            "When you close the app, the cookies, stored data and caches of all sites are removed. You will be logged out of sites.",
+            prefs.clearOnExit,
+        ) { prefs.chooseClearOnExit(it) }
+        OutlinedButton(
+            onClick = {
+                val clear = prefs.onClearData
+                if (clear == null) {
+                    note = "Clearing is not available right now."
+                } else {
+                    clear { ok ->
+                        note = if (ok) "Cookies, site data and caches cleared." else "Could not clear the data."
+                    }
+                }
+            },
+        ) { Text("Clear cookies, site data and cache now") }
+
+        HorizontalDivider(Modifier.padding(vertical = 4.dp))
+
+        Text("Secure connections", style = MaterialTheme.typography.titleLarge)
+        ChoiceLine("Off", "Pages without https open as they are.", prefs.httpsMode == "off") { prefs.chooseHttpsMode("off") }
+        ChoiceLine(
+            "Only in private tabs",
+            "Private tabs refuse sites that cannot be reached with https.",
+            prefs.httpsMode == "private",
+        ) { prefs.chooseHttpsMode("private") }
+        ChoiceLine(
+            "Always",
+            "Every tab refuses sites that cannot be reached with https. You can then choose to open the page anyway.",
+            prefs.httpsMode == "always",
+        ) { prefs.chooseHttpsMode("always") }
+        SwitchLine(
+            "Global Privacy Control",
+            "Tells sites that you do not want them to sell or share your data.",
+            prefs.privacySignal,
+        ) { prefs.choosePrivacySignal(it) }
 
         HorizontalDivider(Modifier.padding(vertical = 4.dp))
 

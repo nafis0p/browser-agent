@@ -6,9 +6,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
@@ -42,7 +44,7 @@ private fun parentOf(p: SPage): SPage = when (p) {
 /**
  * All settings pages live here.
  * Settings
- *   Appearance / Home page and shortcuts / Search / Tabs / Privacy and security
+ *   Appearance / Home page and shortcuts / Search / Tabs (gestures, sleep) / Privacy and security
  *   AI settings
  *     Providers and models / Agent framework / Instructions and personal data / MCP servers /
  *     Behaviour and privacy
@@ -57,7 +59,7 @@ fun SettingsNav(vm: AgentViewModel, prefs: AppPrefs, onExit: () -> Unit) {
         SPage.APPEARANCE -> "Appearance"
         SPage.HOME -> "Home page & shortcuts"
         SPage.SEARCH -> "Search"
-        SPage.TABS -> "Tabs"
+        SPage.TABS -> "Tabs & gestures"
         SPage.BPRIVACY -> "Privacy & security"
         SPage.AI -> "AI settings"
         SPage.PROVIDERS -> "AI settings \u203a Providers & models"
@@ -105,23 +107,33 @@ private fun MainHub(go: (SPage) -> Unit) {
         Text("Browser", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         HubRow(
             "Appearance",
-            "Theme, accent colour and the toolbar",
+            "Theme, accent colour and the size of the text",
+            "pallet",
+            "\ud83c\udfa8",
         ) { go(SPage.APPEARANCE) }
         HubRow(
             "Home page & shortcuts",
             "The page that opens at the start and the shortcuts on the start page",
+            "home",
+            "\u2302",
         ) { go(SPage.HOME) }
         HubRow(
             "Search",
             "Search engine, suggestions while typing, your own search engines",
+            "search",
+            "\ud83d\udd0d",
         ) { go(SPage.SEARCH) }
         HubRow(
-            "Tabs",
-            "Put unused tabs to sleep to save memory",
+            "Tabs & gestures",
+            "Pull to refresh, hide the toolbar, slide to switch tabs, tab sleep",
+            "tabs",
+            "\u25a2",
         ) { go(SPage.TABS) }
         HubRow(
             "Privacy & security",
-            "Opening other apps, private tabs, clearing history",
+            "Default browser, cookies, secure connections, other apps, private tabs, clearing data",
+            "sheild",
+            "\ud83d\udee1\ufe0f",
         ) { go(SPage.BPRIVACY) }
 
         Text(
@@ -133,6 +145,8 @@ private fun MainHub(go: (SPage) -> Unit) {
         HubRow(
             "AI settings",
             "Providers, agent framework, instructions, tools, behaviour and privacy",
+            "setting",
+            "\u2699\ufe0f",
         ) { go(SPage.AI) }
     }
 }
@@ -146,36 +160,50 @@ private fun AiHub(go: (SPage) -> Unit) {
         HubRow(
             "Providers & models",
             "API keys and the fallback routes between providers",
+            "key",
+            "\ud83d\udd11",
         ) { go(SPage.PROVIDERS) }
         HubRow(
             "Agent framework",
             "One agent, or a team: planner + executor + checker, each with its own model and instructions",
+            "extension",
+            "\ud83e\udde9",
         ) { go(SPage.FRAMEWORK) }
         HubRow(
             "Instructions & personal data",
             "System prompt, and the placeholders for email, password, phone, card...",
+            "new_chat",
+            "\u2728",
         ) { go(SPage.PROMPT) }
         HubRow(
             "MCP servers",
             "Extra tools for the AI",
+            "open_in_app",
+            "\u2197",
         ) { go(SPage.MCP) }
         HubRow(
             "Behaviour & privacy",
             "Turn the AI on or off, and choose whether it is told what you do by hand",
+            "sheild",
+            "\ud83d\udee1\ufe0f",
         ) { go(SPage.PRIVACY) }
     }
 }
 
 @Composable
-private fun HubRow(title: String, sub: String, onClick: () -> Unit) {
+private fun HubRow(title: String, sub: String, icon: String, fallback: String, onClick: () -> Unit) {
     Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        Column(Modifier.padding(14.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(
-                sub,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            AppIcon(icon, size = 24.dp, tint = MaterialTheme.colorScheme.primary, fallback = fallback)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    sub,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
