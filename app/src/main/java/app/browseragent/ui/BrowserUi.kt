@@ -9,6 +9,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -189,6 +190,9 @@ private fun BrowserPage(
         (vm.prefs.hideBarOnScroll && tab.scrollingDown && !address.editing && !browser.findOpen && !home &&
             browser.pageError == null)
     val blockShots = privateTab && vm.prefs.blockPrivateScreenshots
+    // Swiping left or right on the toolbar switches to the next or previous tab.
+    var barDrag by remember { mutableStateOf(0f) }
+    val swipeTabs = vm.prefs.swipeTabs && !address.editing
 
     // Back leaves the address bar before anything else, and full screen before that.
     BackHandler(enabled = address.editing) { focus.clearFocus() }
@@ -221,7 +225,27 @@ private fun BrowserPage(
             // The only bar: home, address bar, AI, tabs, menu. A private tab has a dark bar.
             val barScheme = if (privateTab) darkColorScheme(primary = Color(0xFFB39DFF)) else cs
             MaterialTheme(colorScheme = barScheme) {
-                Column {
+                Column(
+                    if (swipeTabs) {
+                        Modifier.pointerInput(Unit) {
+                            detectHorizontalDragGestures(
+                                onDragStart = { barDrag = 0f },
+                                onDragEnd = {
+                                    val i = browser.currentIndex
+                                    if (barDrag < -120f && i < browser.tabs.lastIndex) {
+                                        browser.selectTab(i + 1)
+                                    } else if (barDrag > 120f && i > 0) {
+                                        browser.selectTab(i - 1)
+                                    }
+                                    barDrag = 0f
+                                },
+                                onDragCancel = { barDrag = 0f },
+                            ) { _, dx -> barDrag += dx }
+                        }
+                    } else {
+                        Modifier
+                    },
+                ) {
                     TopBar(vm, browser, aiOpen && aiOn, onToggleAi, go, onMenu, address)
                     ProgressLine(browser)
                 }
@@ -255,11 +279,12 @@ private fun BrowserPage(
 
         Box(Modifier.weight(1f).fillMaxWidth()) {
             // The Firefox view lives inside a pull-to-refresh layout (pull down at the top of a page).
+            // Pull to refresh can be switched off in the settings.
             AndroidView(
                 factory = { browser.container },
                 update = { v ->
                     v.visibility = if (showWeb) View.VISIBLE else View.INVISIBLE
-                    v.isEnabled = showWeb
+                    v.isEnabled = showWeb && vm.prefs.pullToRefresh
                 },
                 modifier = Modifier.fillMaxSize(),
             )
@@ -281,13 +306,15 @@ private fun BrowserPage(
 
             // While the address bar is edited: the page you are on (with a copy button), then
             // bookmarks, pages from the history and ideas from the search engine. The arrow of a
-            // row puts its text into the address bar so it can be extended.
+            // row puts its text into the address bar so it can be extended. Under them a row of search
+            // engines: one tap searches the typed text with that engine, this time only.
             if (address.editing) {
                 val typed = address.field.text
                 val pageUrl = if (home) "" else browser.url
                 val showCurrent = pageUrl.isNotBlank() && (typed.isBlank() || typed == pageUrl)
                 val suggestions = suggestionList(vm, if (showCurrent) "" else typed, true)
-                if (showCurrent || suggestions.isNotEmpty()) {
+                val showEngines = typed.isNotBlank() && !showCurrent
+                if (showCurrent || suggestions.isNotEmpty() || showEngines) {
                     Surface(
                         Modifier.fillMaxWidth().align(Alignment.TopStart),
                         tonalElevation = 6.dp,
@@ -311,6 +338,12 @@ private fun BrowserPage(
                             SuggestionRows(suggestions, onFill = { address.fill(it) }) { value ->
                                 browser.load(value)
                                 focus.clearFocus()
+                            }
+                            if (showEngines) {
+                                OneOffEngines(vm) { template ->
+                                    browser.load(searchUrl(template, typed))
+                                    focus.clearFocus()
+                                }
                             }
                         }
                     }
