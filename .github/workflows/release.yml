@@ -1,0 +1,89 @@
+name: Release APK
+
+# Makes a signed APK and puts it on a GitHub release. It runs when a tag that starts with v is
+# created, for example v0.5.0 (on GitHub: Releases > Draft a new release > choose a new tag).
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: "8.9"
+
+      - name: Prepare the launcher icon
+        run: |
+          src=""
+          for p in app/src/main/assets/icons/app_icon.png icons/app_icon.png; do
+            if [ -f "$p" ]; then src="$p"; break; fi
+          done
+          if [ -z "$src" ]; then
+            echo "app_icon.png was not found in app/src/main/assets/icons or icons"
+            exit 1
+          fi
+          mkdir -p app/src/main/res/drawable-nodpi
+          cp "$src" app/src/main/res/drawable-nodpi/ic_launcher_art.png
+
+      # The release key is kept in the repository only in encrypted form (app/release.keystore.enc.b64).
+      # The password that opens it is the secret RELEASE_PASSWORD of the repository.
+      - name: Prepare the release signing key
+        env:
+          RELEASE_PASSWORD: ${{ secrets.RELEASE_PASSWORD }}
+        run: |
+          if [ -z "$RELEASE_PASSWORD" ]; then
+            echo "The secret RELEASE_PASSWORD is missing (Settings > Secrets and variables > Actions)"
+            exit 1
+          fi
+          want=7dcfa68d4eb80b2ef84949b3e873900faf8894c7399860bef77c6df8019d7454
+          have=$(tr -d '\n' < app/release.keystore.enc.b64 | sha256sum | cut -d' ' -f1)
+          if [ "$have" != "$want" ]; then
+            echo "app/release.keystore.enc.b64 is damaged (checksum $have)"
+            exit 1
+          fi
+          tr -d '\n' < app/release.keystore.enc.b64 | base64 -d > /tmp/release.enc
+          openssl enc -d -aes-256-cbc -pbkdf2 -in /tmp/release.enc -out app/release.keystore -pass env:RELEASE_PASSWORD
+
+      - name: Build the release APK
+        env:
+          RELEASE_PASSWORD: ${{ secrets.RELEASE_PASSWORD }}
+        run: |
+          gradle assembleRelease --stacktrace --no-daemon \
+            -PversionName="${GITHUB_REF_NAME#v}" \
+            -PversionCode="$((100 + GITHUB_RUN_NUMBER))"
+
+      - name: Name the files
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/browser-agent-${GITHUB_REF_NAME}.apk"
+          cd dist
+          sha256sum ./*.apk > SHA256SUMS.txt
+
+      - name: Show the GeckoView version
+        if: always()
+        continue-on-error: true
+        run: |
+          {
+            echo "### GeckoView version used by this build"
+            gradle :app:dependencies --configuration releaseRuntimeClasspath --no-daemon -q | grep -i geckoview | sort -u | head -5
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.apk
+            dist/SHA256SUMS.txt
+          generate_release_notes: true

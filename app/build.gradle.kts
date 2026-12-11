@@ -13,8 +13,9 @@ android {
         applicationId = "app.browseragent"
         minSdk = 26
         targetSdk = 34
-        versionCode = 6
-        versionName = "0.5.0-gecko"
+        // A release build gets these from its tag (see .github/workflows/release.yml).
+        versionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 6
+        versionName = (project.findProperty("versionName") as String?) ?: "0.5.0-gecko"
 
         // GeckoView's omni AAR bundles every ABI; keep the two ARM ones
         // (32-bit phones need armeabi-v7a, modern phones use arm64-v8a).
@@ -38,9 +39,23 @@ android {
         }
     }
 
+    // The release key (made by the release workflow from release.keystore.enc.b64). Its password is
+    // the secret RELEASE_PASSWORD. Without the key file the release APK stays unsigned.
+    val releaseKey = file("release.keystore")
+    if (releaseKey.exists()) {
+        signingConfigs.create("release") {
+            storeFile = releaseKey
+            storeType = "pkcs12"
+            storePassword = System.getenv("RELEASE_PASSWORD")
+            keyAlias = "release"
+            keyPassword = System.getenv("RELEASE_PASSWORD")
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            if (releaseKey.exists()) signingConfig = signingConfigs.getByName("release")
         }
     }
     compileOptions {
@@ -88,6 +103,7 @@ dependencies {
     // Draws the SVG icons (app/src/main/assets/icons/NAME.svg).
     implementation("com.caverock:androidsvg-aar:1.4")
 
-    // Firefox engine. Dynamic version = latest release; pin it once a build works.
+    // Firefox engine. Dynamic version = latest release; pin it once a build works (the workflow
+    // summary shows the version that was used).
     implementation("org.mozilla.geckoview:geckoview-omni:+")
 }

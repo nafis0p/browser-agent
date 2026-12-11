@@ -3,8 +3,6 @@ name: Build APK
 on:
   push:
     branches: ["**"]
-    paths-ignore:
-      - '**/*.svg'
   pull_request:
   workflow_dispatch:
 
@@ -36,8 +34,33 @@ jobs:
           fi
           tr -d '\n' < app/debug.keystore.b64 | base64 -d > app/debug.keystore
 
+      # The launcher icon of the app: the picture app_icon.png is put where Android looks for it.
+      - name: Prepare the launcher icon
+        run: |
+          src=""
+          for p in app/src/main/assets/icons/app_icon.png icons/app_icon.png; do
+            if [ -f "$p" ]; then src="$p"; break; fi
+          done
+          if [ -z "$src" ]; then
+            echo "app_icon.png was not found in app/src/main/assets/icons or icons"
+            exit 1
+          fi
+          mkdir -p app/src/main/res/drawable-nodpi
+          cp "$src" app/src/main/res/drawable-nodpi/ic_launcher_art.png
+
       - name: Build debug APK
         run: gradle assembleDebug --stacktrace --no-daemon
+
+      # The version of GeckoView that this build used (open the Summary of the run to read it),
+      # so that it can be fixed in the build file.
+      - name: Show the GeckoView version
+        if: always()
+        continue-on-error: true
+        run: |
+          {
+            echo "### GeckoView version used by this build"
+            gradle :app:dependencies --configuration debugRuntimeClasspath --no-daemon -q | grep -i geckoview | sort -u | head -5
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v7
         with:
