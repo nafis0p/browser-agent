@@ -14,6 +14,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import app.browseragent.agent.AgentViewModel
 import app.browseragent.browser.BrowserController
+import app.browseragent.browser.DownloadNotifications
 import app.browseragent.data.ACCENTS
 import app.browseragent.ui.AppRoot
 
@@ -66,6 +67,12 @@ class MainActivity : ComponentActivity() {
         browser.prompts.requestAndroid = { permissions, done ->
             androidPermissionDone = done
             androidPermissions.launch(permissions)
+        }
+
+        // Every download gets a notification with its progress (and Pause, Resume and Cancel).
+        browser.downloads.listener = DownloadNotifications(this, browser.downloads) { permissions, done ->
+            val ask = browser.prompts.requestAndroid
+            if (ask != null) ask(permissions, done) else done(false)
         }
 
         // A link from another app is opened. Otherwise the tabs of the last run are brought back, and

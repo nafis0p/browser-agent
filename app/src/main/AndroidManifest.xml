@@ -10,8 +10,12 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
 
-    <!-- Asked only when a site wants to show notifications and the user allows it (Android 13 and newer). -->
+    <!-- Notifications: of websites (when the user allows a site) and of downloads (Android 13 and newer asks once). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- Keeps a download going while the app is in the background. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
     <!-- Needed to find the apps that can open a link (Open in app). -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
@@ -38,6 +42,17 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+
+        <!-- Keeps the app alive while files are downloading. -->
+        <service
+            android:name=".DownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <!-- The buttons of the download notifications (Pause, Resume, Cancel, Retry). -->
+        <receiver
+            android:name=".DownloadActionReceiver"
+            android:exported="false" />
 
         <activity
             android:name=".MainActivity"
