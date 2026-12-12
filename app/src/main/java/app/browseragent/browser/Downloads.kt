@@ -68,6 +68,12 @@ data class DownloadItem(
 /** A question to the user: where should this download be saved. */
 class DownloadAsk(val id: String, val name: String, val total: Long, val host: String)
 
+/** Told about every change of a download (on the main thread): used for the notifications. */
+interface DownloadListener {
+    fun changed(item: DownloadItem)
+    fun removed(id: String)
+}
+
 /**
  * Saves the files that websites send as downloads. Firefox hands over the whole response, which
  * is copied to a temporary file while the progress is shown. When it is complete it is moved to
@@ -110,6 +116,9 @@ class Downloads(context: Context) {
 
     /** Downloads waiting for the user to choose where to save them (the first is shown). */
     val asks = mutableStateListOf<DownloadAsk>()
+
+    /** The notifications of the downloads (set by the activity). */
+    var listener: DownloadListener? = null
 
     // ---- settings (kept in the same preferences file as the other app settings)
 
@@ -205,6 +214,7 @@ class Downloads(context: Context) {
                 part = part.absolutePath,
             ),
         )
+        listener?.changed(items[0])
         if (shouldAsk) asks.add(DownloadAsk(id, name, total, uri.substringAfter("://").substringBefore('/')))
         save()
 
@@ -225,6 +235,7 @@ class Downloads(context: Context) {
         if (i < 0 || items[i].state != "running") return
         paused.add(id)
         items[i] = items[i].copy(state = "paused")
+        listener?.changed(items[i])
         save()
     }
 
@@ -239,6 +250,7 @@ class Downloads(context: Context) {
         if (item.state == "paused" && jobs.containsKey(id)) {
             paused.remove(id)
             items[i] = item.copy(state = "running")
+            listener?.changed(items[i])
             save()
             return
         }
@@ -249,15 +261,18 @@ class Downloads(context: Context) {
         if (have > 0L && item.total > 0L && have >= item.total) {
             // Everything was downloaded: only saving it to its place failed or was interrupted.
             items[i] = item.copy(state = "saving", error = "", part = part.absolutePath, done = have)
+            listener?.changed(items[i])
             afterTransfer(id)
             return
         }
         if (!item.url.startsWith("http")) {
             items[i] = item.copy(state = "failed", error = "This download cannot be resumed")
+            listener?.changed(items[i])
             return
         }
         paused.remove(id)
         items[i] = item.copy(state = "running", error = "", part = part.absolutePath, done = have)
+        listener?.changed(items[i])
         save()
         jobs[id] = scope.launch { guarded(id) { rangeTransfer(items.first { it.id == id }, part, have) } }
     }
@@ -273,6 +288,7 @@ class Downloads(context: Context) {
         if (item.state == "running" || item.state == "paused") {
             if (item.part.isNotBlank()) runCatching { File(item.part).delete() }
             items[i] = item.copy(state = "canceled", part = "", ask = false)
+            listener?.changed(items[i])
             save()
         }
     }
@@ -287,12 +303,15 @@ class Downloads(context: Context) {
         if (item.path.isNotBlank()) runCatching { File(item.path).delete() }
         if (item.uri.isNotBlank()) deleteContent(Uri.parse(item.uri))
         items.removeAll { it.id == id }
+        listener?.removed(id)
         save()
     }
 
     /** Removes the finished entries from the list. The files stay on the device. */
     fun clearList() {
-        items.removeAll { it.state != "running" && it.state != "paused" && it.state != "saving" }
+        val gone = items.filter { it.state != "running" && it.state != "paused" && it.state != "saving" }
+        items.removeAll(gone)
+        for (g in gone) listener?.removed(g.id)
         save()
     }
 
@@ -304,6 +323,7 @@ class Downloads(context: Context) {
         val place = effectiveWhere(where, tree)
         val clean = cleanName(name).ifBlank { items[i].name }
         items[i] = items[i].copy(name = clean, where = place, tree = if (place == "tree") tree else "", ask = false)
+        listener?.changed(items[i])
         save()
         // If everything is downloaded already, it can be saved right now.
         if (items[i].state == "saving") startSaving(items[i])
@@ -483,6 +503,7 @@ class Downloads(context: Context) {
             val i = items.indexOfFirst { it.id == id }
             if (i >= 0) {
                 items[i] = change(items[i])
+                listener?.changed(items[i])
                 if (items[i].state != "running") save()
             }
         }
