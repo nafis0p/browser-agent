@@ -30,6 +30,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -102,9 +104,10 @@ private class PickFiles : ActivityResultContract<Pair<Array<String>, Boolean>, L
 
 /**
  * Shows the questions that pages and the browser engine ask, one at a time: JavaScript alert,
- * confirm and prompt, dropdown lists, colour and date inputs, the leave-page question, the
- * permission to use the location, camera, microphone or notifications, and the file picker. A
- * file input with the capture attribute opens the camera (after the camera permission was given).
+ * confirm and prompt, dropdown lists, colour and date inputs, the leave-page question, the user
+ * name and password box of a site, the permission to use the location, camera, microphone or
+ * notifications, and the file picker. A file input with the capture attribute opens the camera
+ * (after the camera permission was given).
  */
 @Composable
 internal fun BrowserPromptHost(browser: BrowserController) {
@@ -208,6 +211,7 @@ internal fun BrowserPromptHost(browser: BrowserController) {
             dismissButton = { TextButton(onClick = { reply(PromptAnswer(false)) }) { Text("Cancel") } },
         )
         "text" -> TextPromptDialog(p) { reply(it) }
+        "auth" -> AuthDialog(p) { reply(it) }
         "choice" -> ChoicePromptDialog(p) { reply(it) }
         "color" -> ColorPromptDialog(p) { reply(it) }
         "datetime" -> DateTimeDialogHost(p) { reply(it) }
@@ -249,6 +253,48 @@ private fun TextPromptDialog(p: BrowserPrompt, reply: (PromptAnswer) -> Unit) {
             }
         },
         confirmButton = { TextButton(onClick = { reply(PromptAnswer(true, text = text)) }) { Text("OK") } },
+        dismissButton = { TextButton(onClick = { reply(PromptAnswer(false)) }) { Text("Cancel") } },
+    )
+}
+
+/**
+ * The user name and password box of a site (routers, intranets, test sites). The answer holds the
+ * user name in text and the password in ids. Nothing is saved: the password goes to the site only.
+ */
+@Composable
+private fun AuthDialog(p: BrowserPrompt, reply: (PromptAnswer) -> Unit) {
+    var user by remember(p) { mutableStateOf(p.defaultText) }
+    var pass by remember(p) { mutableStateOf("") }
+    var show by remember(p) { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = { reply(PromptAnswer(false)) },
+        title = { Text("Sign in to " + p.host) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (p.message.isNotBlank()) Text(p.message, style = MaterialTheme.typography.bodySmall)
+                if (!p.onlyPassword) {
+                    OutlinedTextField(
+                        value = user,
+                        onValueChange = { user = it },
+                        singleLine = true,
+                        label = { Text("User name") },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                OutlinedTextField(
+                    value = pass,
+                    onValueChange = { pass = it },
+                    singleLine = true,
+                    label = { Text("Password") },
+                    visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                TextButton(onClick = { show = !show }) { Text(if (show) "Hide password" else "Show password") }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { reply(PromptAnswer(true, text = user, ids = listOf(pass))) }) { Text("Sign in") }
+        },
         dismissButton = { TextButton(onClick = { reply(PromptAnswer(false)) }) { Text("Cancel") } },
     )
 }

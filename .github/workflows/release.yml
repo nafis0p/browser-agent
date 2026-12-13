@@ -1,7 +1,8 @@
 name: Release APK
 
 # Makes a signed APK and puts it on a GitHub release. It runs when a tag that starts with v is
-# created, for example v0.5.0 (on GitHub: Releases > Draft a new release > choose a new tag).
+# created, for example v1.0.0 (on GitHub: Releases > Draft a new release > choose a new tag, with
+# the target branch geckoview).
 
 on:
   push:
@@ -86,4 +87,5 @@ jobs:
           files: |
             dist/*.apk
             dist/SHA256SUMS.txt
+          body_path: .github/release-notes.md
           generate_release_notes: true
