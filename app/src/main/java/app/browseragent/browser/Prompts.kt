@@ -39,9 +39,12 @@ class PromptAnswer(
 
 /**
  * A question from a page or from the browser engine, in a form the screens can show.
- * The kind is alert, confirm, text, choice, file, color, datetime, repost, beforeunload,
+ * The kind is alert, confirm, text, choice, file, color, datetime, repost, beforeunload, auth,
  * permission or media. For datetime, dtType says which input it is: date, month, week, time or
  * datetime-local. For file, capture is true when the page wants a new photo (capture attribute).
+ * For auth (the user name and password box of a site), defaultText is the user name that is known,
+ * and onlyPassword is true when only a password is asked for; the answer holds the user name in text
+ * and the password in ids.
  */
 class BrowserPrompt(
     val kind: String,
@@ -55,6 +58,7 @@ class BrowserPrompt(
     val minValue: String = "",
     val maxValue: String = "",
     val capture: Boolean = false,
+    val onlyPassword: Boolean = false,
     val answer: (PromptAnswer) -> Unit,
 )
 
@@ -62,10 +66,10 @@ private typealias PromptResult = GeckoResult<GeckoSession.PromptDelegate.PromptR
 
 /**
  * The questions that pages ask: JavaScript alert, confirm and prompt, dropdown lists, file pickers,
- * colour and date inputs, the leave-page question, and the permission to use the location,
- * camera, microphone or notifications. Firefox shows none of these by itself; this class turns
- * them into BrowserPrompt objects that the screen shows one after the other. The answers to
- * permission questions are remembered per site (SitePermissions).
+ * colour and date inputs, the leave-page question, the user name and password box of a site, and
+ * the permission to use the location, camera, microphone or notifications. Firefox shows none of
+ * these by itself; this class turns them into BrowserPrompt objects that the screen shows one after
+ * the other. The answers to permission questions are remembered per site (SitePermissions).
  */
 class Prompts(
     private val context: Context,
@@ -196,6 +200,37 @@ class Prompts(
                 defaultText = prompt.defaultValue.orEmpty(),
             ) { a ->
                 runCatching { result.complete(if (a.ok) prompt.confirm(a.text) else prompt.dismiss()) }
+            }
+            track(bp, prompt)
+            return result
+        }
+
+        // The user name and password box of a site (HTTP authentication): routers, intranets and
+        // some test sites show it before the page loads.
+        override fun onAuthPrompt(
+            session: GeckoSession,
+            prompt: GeckoSession.PromptDelegate.AuthPrompt,
+        ): PromptResult? {
+            val result = PromptResult()
+            val options = prompt.authOptions
+            val onlyPassword =
+                (options.flags and GeckoSession.PromptDelegate.AuthPrompt.AuthOptions.Flags.ONLY_PASSWORD) != 0
+            val bp = BrowserPrompt(
+                kind = "auth",
+                host = host(session),
+                message = prompt.message.orEmpty(),
+                defaultText = options.username.orEmpty(),
+                onlyPassword = onlyPassword,
+            ) { a ->
+                runCatching {
+                    val password = a.ids.firstOrNull().orEmpty()
+                    val response = when {
+                        !a.ok -> prompt.dismiss()
+                        onlyPassword -> prompt.confirm(password)
+                        else -> prompt.confirm(a.text, password)
+                    }
+                    result.complete(response)
+                }
             }
             track(bp, prompt)
             return result
