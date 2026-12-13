@@ -1,10 +1,17 @@
 name: Release APK
 
-# Makes a signed APK and puts it on a GitHub release. It runs when a tag that starts with v is
-# created, for example v1.0.0 (on GitHub: Releases > Draft a new release > choose a new tag, with
-# the target branch geckoview).
+# Makes a signed APK and puts it on a GitHub release. Two ways to start it:
+#  - On GitHub: Actions > Release APK > Run workflow. Choose the branch geckoview and type the
+#    version (for example 1.0.0). The workflow creates the tag v1.0.0 and the release itself.
+#  - Or create a tag that starts with v (Releases > Draft a new release > new tag, target geckoview).
 
 on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version number without the v (for example 1.0.0)"
+        required: true
+        default: "1.0.0"
   push:
     tags: ["v*"]
 
@@ -14,6 +21,8 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', inputs.version) || github.ref_name }}
     steps:
       - uses: actions/checkout@v6
 
@@ -63,13 +72,13 @@ jobs:
           RELEASE_PASSWORD: ${{ secrets.RELEASE_PASSWORD }}
         run: |
           gradle assembleRelease --stacktrace --no-daemon \
-            -PversionName="${GITHUB_REF_NAME#v}" \
+            -PversionName="${TAG#v}" \
             -PversionCode="$((100 + GITHUB_RUN_NUMBER))"
 
       - name: Name the files
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/release/app-release.apk "dist/browser-agent-${GITHUB_REF_NAME}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "dist/browser-agent-${TAG}.apk"
           cd dist
           sha256sum ./*.apk > SHA256SUMS.txt
 
@@ -84,6 +93,9 @@ jobs:
 
       - uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ env.TAG }}
+          target_commitish: ${{ github.sha }}
+          name: Browser Agent ${{ env.TAG }}
           files: |
             dist/*.apk
             dist/SHA256SUMS.txt
