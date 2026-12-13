@@ -296,6 +296,43 @@ class BrowserController(context: Context) {
         Toast.makeText(appContext, "Downloading " + name, Toast.LENGTH_SHORT).show()
     }
 
+    // ---------------------------------------------------------------- popups (window.open)
+
+    /**
+     * A page opened a new window (a sign-in popup, for example). It becomes a new tab, which is shown
+     * as soon as Firefox has attached the session of the window. Returns null when there are too
+     * many tabs (the page is then told that the popup was blocked).
+     */
+    internal fun createPopupTab(parent: BrowserTab): BrowserTab? {
+        if (tabs.size >= MAX_TABS) return null
+        val tab = BrowserTab(nextTabId++, this, runtime, null, "", parent.isPrivate, true, parent.id)
+        tabs.add(tab)
+        showWhenAttached(tab, 0)
+        return tab
+    }
+
+    private fun showWhenAttached(tab: BrowserTab, tries: Int) {
+        if (tab.session.isOpen || tries >= 40) {
+            val i = tabs.indexOf(tab)
+            if (i >= 0) showTab(i)
+        } else {
+            sleepHandler.postDelayed({ showWhenAttached(tab, tries + 1) }, 50)
+        }
+    }
+
+    /** A page closes its own window (window.close). A popup returns to the page that opened it. */
+    internal fun closeRequested(tab: BrowserTab) {
+        val i = tabs.indexOf(tab)
+        if (i < 0) return
+        val wasShown = tab === current
+        val openerId = tab.openerId
+        closeTab(i)
+        if (wasShown && openerId >= 0) {
+            val o = tabs.indexOfFirst { it.id == openerId }
+            if (o >= 0) showTab(o)
+        }
+    }
+
     // ---------------------------------------------------------------- tab sleep
 
     /**

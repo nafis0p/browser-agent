@@ -50,6 +50,9 @@ private fun JsonObject.str(k: String): String = (this[k] as? JsonPrimitive)?.con
  * A private tab (isPrivate) uses a private Firefox session: its cookies, cache and site data
  * live in memory only and are gone when it closes. It is never added to the browsing history,
  * never saved for the next start and never put to sleep.
+ *
+ * A popup tab (isPopup) was opened by a page with window.open (for example a sign-in window). Its
+ * session is attached by Firefox itself, and the page that opened it (openerId) can close it again.
  */
 class BrowserTab internal constructor(
     val id: Int,
@@ -58,6 +61,8 @@ class BrowserTab internal constructor(
     restoredUrl: String? = null,
     restoredTitle: String = "",
     val isPrivate: Boolean = false,
+    isPopup: Boolean = false,
+    val openerId: Int = -1,
 ) {
     private fun newSession(): GeckoSession =
         if (isPrivate) {
@@ -129,6 +134,9 @@ class BrowserTab internal constructor(
     @Volatile
     private var loading = false
     private var opened = false
+
+    // A popup session is attached by Firefox itself, so it must not be opened a second time.
+    private var openedByEngine = isPopup
     private var pendingUrl: String? = null
 
     // When Firefox last reported that a page could not be loaded.
@@ -248,6 +256,11 @@ class BrowserTab internal constructor(
                     fullscreen = fullScreen
                 }
 
+                // The page closes its own window (window.close, for example after a sign-in popup is done).
+                override fun onCloseRequest(session: GeckoSession) {
+                    owner.closeRequested(this@BrowserTab)
+                }
+
                 // The process of the page crashed, or Android ended it to free memory: without a
                 // new session the page stays frozen for good.
                 override fun onCrash(session: GeckoSession) {
@@ -329,6 +342,12 @@ class BrowserTab internal constructor(
                     return if (handled) GeckoResult.fromValue(AllowOrDeny.DENY) else null
                 }
 
+                // A page opens a new window (window.open, a sign-in popup): it becomes a new tab.
+                override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession>? {
+                    val popup = owner.createPopupTab(this@BrowserTab)
+                    return GeckoResult.fromValue(popup?.session)
+                }
+
                 // The address of the page changed. This also reports redirects and pages that
                 // change their own address, so the address bar shows where the page really is.
                 override fun onLocationChange(
@@ -376,8 +395,11 @@ class BrowserTab internal constructor(
     init {
         wireSession(session)
 
-        // A tab restored from the last run: it shows its old address and loads when it is opened.
-        if (!restoredUrl.isNullOrBlank()) {
+        if (isPopup) {
+            // The engine loads the page of a popup by itself.
+            isHome = false
+        } else if (!restoredUrl.isNullOrBlank()) {
+            // A tab restored from the last run: it shows its old address and loads when it is opened.
             url = restoredUrl
             title = restoredTitle
             isHome = false
@@ -396,7 +418,11 @@ class BrowserTab internal constructor(
     internal fun ensureOpen(ext: WebExtension?) {
         if (opened) return
         opened = true
-        session.open(runtime)
+        if (openedByEngine) {
+            openedByEngine = false
+        } else {
+            session.open(runtime)
+        }
         if (ext != null) installBridge(ext)
         if (owner.extensionReady) onExtensionReady()
     }
@@ -414,6 +440,7 @@ class BrowserTab internal constructor(
         subFrames = emptyList()
         replies.clear()
         opened = false
+        openedByEngine = false
         loading = false
         session = newSession()
         wireSession(session)
@@ -428,7 +455,7 @@ class BrowserTab internal constructor(
         fullscreen = false
         hasVideo = false
         zoom = 1.0
-        pendingUrl = if (keep.isBlank()) null else keep
+        pendingUrl = if (keep.isBlank() || keep == "about:blank") null else keep
     }
 
     /**
