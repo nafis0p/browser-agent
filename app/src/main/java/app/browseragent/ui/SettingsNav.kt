@@ -30,14 +30,14 @@ import app.browseragent.agent.AgentViewModel
 import app.browseragent.data.AppPrefs
 
 private enum class SPage {
-    HUB, APPEARANCE, HOME, SEARCH, TABS, BPRIVACY,
+    HUB, APPEARANCE, HOME, SEARCH, TABS, BPRIVACY, BACKUP,
     AI, PROVIDERS, FRAMEWORK, PROMPT, MCP, PRIVACY,
 }
 
 /** Where Back goes: AI sub-pages return to "AI settings", the rest to the main list. */
 private fun parentOf(p: SPage): SPage = when (p) {
     SPage.HUB -> SPage.HUB
-    SPage.APPEARANCE, SPage.HOME, SPage.SEARCH, SPage.TABS, SPage.BPRIVACY, SPage.AI -> SPage.HUB
+    SPage.APPEARANCE, SPage.HOME, SPage.SEARCH, SPage.TABS, SPage.BPRIVACY, SPage.BACKUP, SPage.AI -> SPage.HUB
     else -> SPage.AI
 }
 
@@ -48,6 +48,7 @@ private fun parentOf(p: SPage): SPage = when (p) {
  *   AI settings
  *     Providers and models / Agent framework / Instructions and personal data / MCP servers /
  *     Behaviour and privacy
+ *   Backup and restore
  */
 @Composable
 fun SettingsNav(vm: AgentViewModel, prefs: AppPrefs, onExit: () -> Unit) {
@@ -61,6 +62,7 @@ fun SettingsNav(vm: AgentViewModel, prefs: AppPrefs, onExit: () -> Unit) {
         SPage.SEARCH -> "Search"
         SPage.TABS -> "Tabs & gestures"
         SPage.BPRIVACY -> "Privacy & security"
+        SPage.BACKUP -> "Backup & restore"
         SPage.AI -> "AI settings"
         SPage.PROVIDERS -> "AI settings \u203a Providers & models"
         SPage.FRAMEWORK -> "AI settings \u203a Agent framework"
@@ -87,6 +89,7 @@ fun SettingsNav(vm: AgentViewModel, prefs: AppPrefs, onExit: () -> Unit) {
                 SPage.SEARCH -> SearchSettings(vm, prefs)
                 SPage.TABS -> TabSettings(prefs)
                 SPage.BPRIVACY -> BrowserPrivacySettings(vm, prefs)
+                SPage.BACKUP -> BackupSettings(vm)
                 SPage.AI -> AiHub { page = it }
                 SPage.PROVIDERS -> ProvidersScreen(vm)
                 SPage.FRAMEWORK -> TeamSettingsScreen(vm)
@@ -148,6 +151,19 @@ private fun MainHub(go: (SPage) -> Unit) {
             "setting",
             "\u2699\ufe0f",
         ) { go(SPage.AI) }
+
+        Text(
+            "Data",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+        HubRow(
+            "Backup & restore",
+            "Save your AI providers, keys, models, settings, bookmarks and passwords in one encrypted file, and restore them",
+            "save",
+            "\ud83d\udcbe",
+        ) { go(SPage.BACKUP) }
     }
 }
 
@@ -187,6 +203,12 @@ private fun AiHub(go: (SPage) -> Unit) {
             "sheild",
             "\ud83d\udee1\ufe0f",
         ) { go(SPage.PRIVACY) }
+        HubRow(
+            "Backup & restore",
+            "Save providers, keys and models in an encrypted file, or restore them",
+            "save",
+            "\ud83d\udcbe",
+        ) { go(SPage.BACKUP) }
     }
 }
 
