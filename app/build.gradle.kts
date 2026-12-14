@@ -103,7 +103,6 @@ dependencies {
     // Draws the SVG icons (app/src/main/assets/icons/NAME.svg).
     implementation("com.caverock:androidsvg-aar:1.4")
 
-    // Firefox engine. Dynamic version = latest release; pin it once a build works (the workflow
-    // summary shows the version that was used).
-    implementation("org.mozilla.geckoview:geckoview-omni:+")
+    // Firefox engine, pinned to the known-working release.
+    implementation("org.mozilla.geckoview:geckoview-omni:162.0.20261204170453")
 }
