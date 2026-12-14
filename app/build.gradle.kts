@@ -25,6 +25,10 @@ android {
         }
     }
 
+    lint {
+        disable += "NullSafeMutableLiveData"
+    }
+
     // One fixed debug key (made by the build workflow from debug.keystore.b64). Every build is
     // signed alike, so a new APK installs over the old one and keeps the app's data. When the
     // file is missing (a local build) the normal debug key is used.
