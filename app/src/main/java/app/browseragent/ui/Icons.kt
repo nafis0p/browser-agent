@@ -35,6 +35,13 @@ object IconCache {
         if (cache.containsKey(key)) return cache[key]
         val bitmap = try {
             val svg = SVG.getFromAsset(context.assets, "icons/" + name + ".svg")
+
+            // The SVG files declare width="1em" height="1em", which AndroidSVG does not
+            // understand (it treats em as 1px), so the icons render tiny. Force the
+            // document size to the size we actually want before rendering.
+            svg.setDocumentWidth(px.toFloat())
+            svg.setDocumentHeight(px.toFloat())
+
             val picture = svg.renderToPicture(px, px)
             val b = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
             Canvas(b).drawPicture(picture)
