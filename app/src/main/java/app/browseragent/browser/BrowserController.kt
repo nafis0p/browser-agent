@@ -1,6 +1,7 @@
 package app.browseragent.browser
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -8,8 +9,11 @@ import android.view.ViewGroup
 import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import app.browseragent.data.SavedTab
 import app.browseragent.data.SavedTabs
@@ -33,6 +37,9 @@ private const val MAX_AWAKE_TABS = 5
 
 // Pull to refresh needs a long pull, so a quick scroll can never reload the page by accident.
 private const val REFRESH_PULL_DP = 240
+
+// Side of the small square picture kept for each tab (pixels).
+private const val THUMB_SIDE = 300
 
 // What the AI is told when it comes near a private tab.
 private const val PRIVATE_NOTE =
@@ -79,6 +86,12 @@ class BrowserController(context: Context) {
     val extensions = Extensions(runtime)
 
     val tabs = mutableStateListOf<BrowserTab>()
+
+    /**
+     * Small pictures of the pages, by tab id, for the tab grid. They live only in memory and are
+     * never taken for private tabs.
+     */
+    val thumbs = mutableStateMapOf<Int, ImageBitmap>()
 
     /** The questions pages ask: alert, confirm, dropdowns, file pickers, permissions. */
     val prompts = Prompts(appContext) { s -> tabs.firstOrNull { it.session === s }?.url }
@@ -288,6 +301,70 @@ class BrowserController(context: Context) {
 
     internal fun recordPage(url: String, title: String) {
         onPageLoaded?.invoke(url, title)
+        // A moment after a page has loaded, take its picture for the tab grid.
+        val t = shown
+        if (t != null && !t.isPrivate) {
+            sleepHandler.postDelayed({ if (shown === t) captureThumb() }, 1500)
+        }
+    }
+
+    // ---------------------------------------------------------------- tab pictures
+
+    /**
+     * Takes a small square picture (the top of the page) of the shown tab for the tab grid. Private
+     * tabs, the start page and a view that is not on the screen get none. done is always called,
+     * also when the picture failed, so a screen can wait for it without hanging.
+     */
+    fun captureThumb(done: () -> Unit = {}) {
+        val tab = shown
+        if (tab == null || tab.isPrivate || tab.isHome || tab.pageError != null || !attached || !container.isShown) {
+            done()
+            return
+        }
+        var finished = false
+        fun finish() {
+            if (!finished) {
+                finished = true
+                done()
+            }
+        }
+        // Never wait for long.
+        sleepHandler.postDelayed({ finish() }, 800)
+        try {
+            webView.capturePixels().accept(
+                { bmp ->
+                    try {
+                        // The user may have switched tabs while the picture was made.
+                        if (bmp != null && shown === tab && bmp.width > 0 && bmp.height > 0) {
+                            val side = minOf(bmp.width, bmp.height)
+                            val square = Bitmap.createBitmap(bmp, 0, 0, side, side)
+                            val small = Bitmap.createScaledBitmap(square, THUMB_SIDE, THUMB_SIDE, true)
+                            thumbs[tab.id] = small.asImageBitmap()
+                        }
+                    } catch (e: Throwable) {
+                        Log.w(TAG, "thumbnail failed", e)
+                    }
+                    finish()
+                },
+                { err ->
+                    Log.w(TAG, "thumbnail capture failed", err)
+                    finish()
+                },
+            )
+        } catch (e: Throwable) {
+            Log.w(TAG, "thumbnail capture failed", e)
+            finish()
+        }
+    }
+
+    /** Moves a tab to a new place in the list (the tab that is shown stays the shown one). */
+    fun moveTab(from: Int, to: Int) {
+        if (from !in tabs.indices || to !in tabs.indices || from == to) return
+        val cur = tabs[currentIndex.coerceIn(0, tabs.lastIndex)]
+        val moved = tabs.removeAt(from)
+        tabs.add(to, moved)
+        currentIndex = tabs.indexOf(cur).coerceAtLeast(0)
+        tabsChanged()
     }
 
     /** A tab received a file that Firefox cannot show: save it as a download. */
@@ -506,6 +583,7 @@ class BrowserController(context: Context) {
         val victim = tabs[index]
         val cur = tabs[currentIndex.coerceIn(0, tabs.lastIndex)]
         tabs.removeAt(index)
+        thumbs.remove(victim.id)
         if (victim === cur) {
             showTab(minOf(index, tabs.size - 1))
         } else {
@@ -522,6 +600,7 @@ class BrowserController(context: Context) {
         val old = tabs.toList()
         val fresh = BrowserTab(nextTabId++, this, runtime)
         tabs.clear()
+        thumbs.clear()
         tabs.add(fresh)
         currentIndex = 0
         attach(fresh)
