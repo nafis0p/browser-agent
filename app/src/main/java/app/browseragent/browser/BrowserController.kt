@@ -49,6 +49,14 @@ private const val PRIVATE_NOTE =
 /** What the user long-pressed on a page: a link, an image, or both (an image inside a link). */
 class ContextInfo(val linkUri: String?, val imageUri: String?, val label: String)
 
+/** A tab that was closed, kept so the user can undo it. An empty url means the start page. */
+class ClosedTab(
+    val url: String,
+    val title: String,
+    val index: Int,
+    val isPrivate: Boolean,
+)
+
 /**
  * Manages the browser tabs. One GeckoView shows the current tab; every tab has its own session.
  * The properties and functions below act on the current tab, so the rest of the app can treat
@@ -127,6 +135,15 @@ class BrowserController(context: Context) {
     private var shown: BrowserTab? = null
     private var nextTabId = 1
     private var lastRevive = 0L
+
+    /** The tab that was closed last, so it can be reopened (undo). */
+    private var lastClosed: ClosedTab? = null
+
+    /** The most tabs that can be open at once. */
+    val maxTabs: Int get() = MAX_TABS
+
+    /** True when a tab was closed and can be reopened. */
+    val canReopen: Boolean get() = lastClosed != null
 
     /** The tab of the last snapshot the AI took. Ids from a snapshot only work in that tab. */
     private var lastSnapTab = -1
@@ -581,6 +598,7 @@ class BrowserController(context: Context) {
             return
         }
         val victim = tabs[index]
+        lastClosed = ClosedTab(if (victim.isHome) "" else victim.url, victim.title, index, victim.isPrivate)
         val cur = tabs[currentIndex.coerceIn(0, tabs.lastIndex)]
         tabs.removeAt(index)
         thumbs.remove(victim.id)
@@ -597,6 +615,7 @@ class BrowserController(context: Context) {
     /** Closes every tab and leaves one fresh tab with the start page. */
     fun closeAllTabs() {
         findOpen = false
+        lastClosed = null
         val old = tabs.toList()
         val fresh = BrowserTab(nextTabId++, this, runtime)
         tabs.clear()
@@ -628,6 +647,78 @@ class BrowserController(context: Context) {
     }
 
     fun privateTabCount(): Int = tabs.count { it.isPrivate }
+
+    /** Reopens the tab that was closed last, at its old place. False when there is none. */
+    fun reopenClosedTab(): Boolean {
+        val closed = lastClosed ?: return false
+        if (tabs.size >= MAX_TABS) return false
+        val tab = BrowserTab(
+            nextTabId++, this, runtime,
+            closed.url.ifBlank { null }, closed.title, closed.isPrivate,
+        )
+        val at = closed.index.coerceIn(0, tabs.size)
+        tabs.add(at, tab)
+        showTab(at)
+        lastClosed = null
+        if (!closed.isPrivate) noteUser("reopened a closed tab")
+        return true
+    }
+
+    /** Opens a copy of the tab at index right after it and shows it. False at the tab limit. */
+    fun duplicateTab(index: Int): Boolean {
+        if (index !in tabs.indices || tabs.size >= MAX_TABS) return false
+        val src = tabs[index]
+        val tab = BrowserTab(
+            nextTabId++, this, runtime,
+            if (src.isHome) null else src.url, src.title, src.isPrivate,
+        )
+        val at = index + 1
+        tabs.add(at, tab)
+        showTab(at)
+        if (!src.isPrivate) noteUser("duplicated a tab")
+        return true
+    }
+
+    /** Closes every tab except the one at index. */
+    fun closeOtherTabs(index: Int) {
+        if (index !in tabs.indices || tabs.size <= 1) return
+        val kept = tabs[index]
+        val victims = tabs.filter { it !== kept }
+        val shownWasKept = shown === kept
+        for (v in victims) tabs.remove(v)
+        currentIndex = 0
+        if (!shownWasKept) {
+            closeFind()
+            attach(kept)
+        }
+        for (v in victims) {
+            thumbs.remove(v.id)
+            v.destroy()
+        }
+        tabsChanged()
+        if (!kept.isPrivate) noteUser("closed the other tabs")
+    }
+
+    /** Closes all tabs to the right of the one at index. */
+    fun closeTabsToRight(index: Int) {
+        if (index !in tabs.indices || index >= tabs.lastIndex) return
+        val victims = tabs.subList(index + 1, tabs.size).toList()
+        val currentTab = tabs[currentIndex.coerceIn(0, tabs.lastIndex)]
+        val shownIsVictim = shown != null && victims.any { it === shown }
+        for (v in victims) tabs.remove(v)
+        if (shownIsVictim) {
+            closeFind()
+            currentIndex = index
+            attach(tabs[index])
+        } else {
+            currentIndex = tabs.indexOf(currentTab).coerceAtLeast(0)
+        }
+        for (v in victims) {
+            thumbs.remove(v.id)
+            v.destroy()
+        }
+        tabsChanged()
+    }
 
     // ---------------------------------------------------------------- navigation (current tab)
 
