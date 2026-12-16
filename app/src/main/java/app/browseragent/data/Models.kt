@@ -28,4 +28,21 @@ data class McpServer(
     val headerName: String = "Authorization",
     val headerValue: String = "",
     val enabled: Boolean = true,
+    /** Per-tool permission: tool name -> "always", "ask" or "block". Missing means the default. */
+    val toolPolicies: Map<String, String> = emptyMap(),
 )
+
+/** The choices for a single MCP tool. */
+object ToolPolicy {
+    const val ALWAYS = "always"
+    const val ASK = "ask"
+    const val BLOCK = "block"
+
+    /** A tool without a choice runs at once if the server marks it read-only, else it asks. */
+    fun defaultFor(readOnly: Boolean): String = if (readOnly) ALWAYS else ASK
+}
+
+/** The user's choice for this tool, or the default when none was made. */
+fun McpServer.policyFor(tool: String, readOnly: Boolean): String =
+    toolPolicies[tool]?.takeIf { it == ToolPolicy.ALWAYS || it == ToolPolicy.ASK || it == ToolPolicy.BLOCK }
+        ?: ToolPolicy.defaultFor(readOnly)

@@ -13,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -21,6 +22,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,6 +37,7 @@ import app.browseragent.data.McpServer
 import app.browseragent.data.ModelAlias
 import app.browseragent.data.Provider
 import app.browseragent.data.Route
+import app.browseragent.data.ToolPolicy
 import java.util.UUID
 
 @Composable
@@ -182,8 +185,29 @@ internal fun ProvidersScreen(vm: AgentViewModel) {
 }
 
 @Composable
+private fun PolicyChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    FilterChip(selected = selected, onClick = onClick, label = { Text(label) })
+}
+
+@Composable
 internal fun McpScreen(vm: AgentViewModel) {
     var servers by remember { mutableStateOf(vm.store.mcpServers) }
+
+    fun persist() {
+        vm.store.mcpServers = servers.filter { it.name.isNotBlank() && it.url.isNotBlank() }
+    }
+
+    fun setPolicy(serverId: String, tool: String, policy: String) {
+        servers = servers.map {
+            if (it.id == serverId) it.copy(toolPolicies = it.toolPolicies + (tool to policy)) else it
+        }
+        persist()
+    }
+
+    // Load the tool lists of the enabled servers so their permissions can be edited.
+    LaunchedEffect(Unit) {
+        if (vm.mcpTools.isEmpty() && vm.store.mcpServers.any { it.enabled }) vm.testMcp()
+    }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
@@ -192,7 +216,7 @@ internal fun McpScreen(vm: AgentViewModel) {
         Text("MCP servers", style = MaterialTheme.typography.titleLarge)
         Text(
             "Remote servers only (a Streamable HTTP URL). Local stdio servers cannot run on a phone. " +
-                "Tools that are not marked read-only ask for your confirmation before they run.",
+                "Save and test to load a server's tools; then choose for each tool: Always allow, Ask, or Block.",
             style = MaterialTheme.typography.bodySmall,
         )
         for (s in servers) {
@@ -224,6 +248,38 @@ internal fun McpScreen(vm: AgentViewModel) {
                             Text("Delete")
                         }
                     }
+
+                    val tools = vm.mcpTools[s.id]
+                    if (tools != null) {
+                        HorizontalDivider()
+                        Text("Tools", style = MaterialTheme.typography.titleSmall)
+                        if (tools.isEmpty()) {
+                            Text("No tools were found.", style = MaterialTheme.typography.bodySmall)
+                        }
+                        for (t in tools) {
+                            val policy = s.toolPolicies[t.name] ?: ToolPolicy.defaultFor(t.readOnly)
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(t.name, style = MaterialTheme.typography.titleSmall)
+                                if (t.description.isNotBlank()) {
+                                    Text(
+                                        t.description.take(180),
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    PolicyChip("Always allow", policy == ToolPolicy.ALWAYS) {
+                                        setPolicy(s.id, t.name, ToolPolicy.ALWAYS)
+                                    }
+                                    PolicyChip("Ask", policy == ToolPolicy.ASK) {
+                                        setPolicy(s.id, t.name, ToolPolicy.ASK)
+                                    }
+                                    PolicyChip("Block", policy == ToolPolicy.BLOCK) {
+                                        setPolicy(s.id, t.name, ToolPolicy.BLOCK)
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -235,7 +291,7 @@ internal fun McpScreen(vm: AgentViewModel) {
 
         Button(
             onClick = {
-                vm.store.mcpServers = servers.filter { it.name.isNotBlank() && it.url.isNotBlank() }
+                persist()
                 vm.testMcp()
             },
             modifier = Modifier.fillMaxWidth(),

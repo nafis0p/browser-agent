@@ -6,6 +6,7 @@ import okhttp3.OkHttpClient
 
 data class McpEntry(
     val exposedName: String,
+    val serverId: String,
     val serverName: String,
     val client: McpClient,
     val tool: McpTool,
@@ -28,7 +29,7 @@ class McpHub(private val http: OkHttpClient) {
                 val fresh = !c.connected
                 val tools = if (fresh) c.connect() else c.tools
                 if (fresh || verbose) log("MCP " + s.name + ": " + tools.size + " tools")
-                for (t in tools) out.add(McpEntry(exposedName(s.name, t.name), s.name, c, t))
+                for (t in tools) out.add(McpEntry(exposedName(s.name, t.name), s.id, s.name, c, t))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

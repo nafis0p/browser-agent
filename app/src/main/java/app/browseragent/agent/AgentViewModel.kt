@@ -19,6 +19,7 @@ import app.browseragent.data.Shortcut
 import app.browseragent.data.Store
 import app.browseragent.llm.LlmRouter
 import app.browseragent.mcp.McpHub
+import app.browseragent.mcp.McpTool
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
@@ -75,6 +76,10 @@ class AgentViewModel(app: Application) : AndroidViewModel(app), AgentUi {
         private set
 
     var mcpStatus by mutableStateOf("")
+        private set
+
+    /** Tools discovered by the last connection test, per server id. */
+    var mcpTools by mutableStateOf<Map<String, List<McpTool>>>(emptyMap())
         private set
 
     // Appearance and browser settings (observable so the UI updates at once).
@@ -327,7 +332,10 @@ class AgentViewModel(app: Application) : AndroidViewModel(app), AgentUi {
         viewModelScope.launch {
             mcpStatus = "Connecting..."
             val lines = ArrayList<String>()
-            hub.load(store.mcpServers.filter { it.enabled }, verbose = true) { lines.add(it) }
+            val servers = store.mcpServers.filter { it.enabled }
+            val entries = hub.load(servers, verbose = true) { lines.add(it) }
+            val byServer = entries.groupBy { it.serverId }
+            mcpTools = servers.associate { s -> s.id to (byServer[s.id]?.map { it.tool } ?: emptyList()) }
             mcpStatus = if (lines.isEmpty()) "No enabled servers." else lines.joinToString("\n")
         }
     }

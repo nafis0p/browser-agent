@@ -4,6 +4,8 @@ import app.browseragent.browser.BrowserController
 import app.browseragent.browser.LoginHub
 import app.browseragent.data.AppPrefs
 import app.browseragent.data.Store
+import app.browseragent.data.ToolPolicy
+import app.browseragent.data.policyFor
 import app.browseragent.llm.LlmException
 import app.browseragent.llm.LlmRouter
 import app.browseragent.llm.ToolCall
@@ -383,7 +385,7 @@ class Agent(
         val entries = hub.load(store.mcpServers.filter { it.enabled }) { ui.log(Kind.INFO, it) }
         val tools = buildJsonArray {
             for (t in browserTools()) add(t)
-            for (e in entries) add(mcpToolJson(e))
+            for (e in entries) if (mcpPolicy(e) != ToolPolicy.BLOCK) add(mcpToolJson(e))
         }
         val alias = store.activeAlias ?: throw LlmException("Add a model in the Providers tab first.")
 
@@ -636,6 +638,12 @@ class Agent(
         return Pair(out, true)
     }
 
+    /** The user's choice for an MCP tool: always run, ask first, or block it. */
+    private fun mcpPolicy(e: McpEntry): String =
+        store.mcpServers.firstOrNull { it.id == e.serverId }
+            ?.policyFor(e.tool.name, e.tool.readOnly)
+            ?: ToolPolicy.defaultFor(e.tool.readOnly)
+
     private suspend fun executeMcp(
         name: String,
         args: JsonObject,
@@ -643,11 +651,15 @@ class Agent(
     ): Pair<String, Boolean> {
         val e = entries.firstOrNull { it.exposedName == name }
             ?: return Pair("ERROR: unknown tool " + name, false)
-        if (!e.tool.readOnly) {
-            val ok = ui.confirm(
-                "Allow " + e.tool.name + " on MCP server " + e.serverName + "?\n\n" + args.toString().take(400),
-            )
-            if (!ok) return Pair("User DENIED this tool call.", false)
+        when (mcpPolicy(e)) {
+            ToolPolicy.BLOCK ->
+                return Pair("ERROR: the user has blocked the tool " + e.tool.name + ". Do not call it.", false)
+            ToolPolicy.ASK -> {
+                val ok = ui.confirm(
+                    "Allow " + e.tool.name + " on MCP server " + e.serverName + "?\n\n" + args.toString().take(400),
+                )
+                if (!ok) return Pair("User DENIED this tool call.", false)
+            }
         }
         val out = e.client.callTool(e.tool.name, args)
         return Pair("<mcp_result untrusted>\n" + out.take(12000) + "\n</mcp_result>", false)
