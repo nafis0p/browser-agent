@@ -9,7 +9,8 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -40,6 +41,7 @@ import app.browseragent.browser.BrowserController
 import app.browseragent.data.AppPrefs
 import java.text.DateFormat
 import java.util.Date
+import kotlin.math.abs
 
 internal enum class Page {
     BROWSER, HISTORY, CHATS, SETTINGS, TABS, DOWNLOADS, EXTENSIONS, ADDONS, OFFLINE, BOOKMARKS, PASSWORDS,
@@ -197,6 +199,9 @@ private fun BrowserPage(
     val privateTab = tab.isPrivate
     val fullscreen = tab.fullscreen
     val showWeb = visible && !home && browser.pageError == null
+    // Read in composition (not only in the AndroidView update below) so switching the setting
+    // takes effect at once.
+    val pullOn = vm.prefs.pullToRefresh
     // The address bar: whether it is edited, and its text (the suggestions are built from it).
     val address = remember { AddressState() }
     // The toolbar hides while the page is scrolled down and comes back when scrolling up.
@@ -205,7 +210,6 @@ private fun BrowserPage(
             browser.pageError == null)
     val blockShots = privateTab && vm.prefs.blockPrivateScreenshots
     // Swiping left or right on the toolbar switches to the next or previous tab.
-    var barDrag by remember { mutableStateOf(0f) }
     val swipeTabs = vm.prefs.swipeTabs && !address.editing
 
     // Back leaves the address bar before anything else, and full screen before that.
@@ -241,20 +245,53 @@ private fun BrowserPage(
             MaterialTheme(colorScheme = barScheme) {
                 Column(
                     if (swipeTabs) {
+                        // The gesture takes the pointer even when the touch starts on the address
+                        // bar (its text field would otherwise swallow it) and only claims it when
+                        // the movement is clearly horizontal, so taps and vertical drags still
+                        // belong to the bar's own controls. The distance is in dp, so it feels the
+                        // same on every screen.
                         Modifier.pointerInput(Unit) {
-                            detectHorizontalDragGestures(
-                                onDragStart = { barDrag = 0f },
-                                onDragEnd = {
+                            val threshold = 64.dp.toPx()
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                val slop = viewConfiguration.touchSlop
+                                val startX = down.position.x
+                                var lastX = startX
+                                var drag = 0f
+                                var claimed = false
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                    if (!change.pressed) {
+                                        if (claimed) change.consume()
+                                        break
+                                    }
+                                    val x = change.position.x
+                                    if (!claimed) {
+                                        val dx = x - startX
+                                        val dy = change.position.y - down.position.y
+                                        if (abs(dx) > slop && abs(dx) > abs(dy)) {
+                                            claimed = true
+                                            drag = dx
+                                            change.consume()
+                                        } else if (abs(dy) > slop) {
+                                            break
+                                        }
+                                    } else {
+                                        drag += x - lastX
+                                        change.consume()
+                                    }
+                                    lastX = x
+                                }
+                                if (claimed) {
                                     val i = browser.currentIndex
-                                    if (barDrag < -120f && i < browser.tabs.lastIndex) {
+                                    if (drag < -threshold && i < browser.tabs.lastIndex) {
                                         browser.selectTab(i + 1)
-                                    } else if (barDrag > 120f && i > 0) {
+                                    } else if (drag > threshold && i > 0) {
                                         browser.selectTab(i - 1)
                                     }
-                                    barDrag = 0f
-                                },
-                                onDragCancel = { barDrag = 0f },
-                            ) { _, dx -> barDrag += dx }
+                                }
+                            }
                         }
                     } else {
                         Modifier
@@ -298,7 +335,7 @@ private fun BrowserPage(
                 factory = { browser.container },
                 update = { v ->
                     v.visibility = if (showWeb) View.VISIBLE else View.INVISIBLE
-                    v.isEnabled = showWeb && vm.prefs.pullToRefresh
+                    v.isEnabled = showWeb && pullOn
                 },
                 modifier = Modifier.fillMaxSize(),
             )
