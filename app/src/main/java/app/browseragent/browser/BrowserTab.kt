@@ -155,6 +155,7 @@ class BrowserTab internal constructor(
     private val frames = ArrayList<Frame>()
     private var subFrames: List<Frame> = emptyList()
     private val replies = HashMap<Int, CompletableDeferred<JSONObject>>()
+    private val replyFrames = HashMap<Int, Frame>()
     private var nextRid = 1
 
     private val portDelegate = object : WebExtension.PortDelegate {
@@ -231,7 +232,16 @@ class BrowserTab internal constructor(
         }
 
         override fun onDisconnect(port: WebExtension.Port) {
+            val gone = frames.filter { it.port === port }
             frames.removeAll { it.port === port }
+            // A question this page was asked will never be answered now: fail it at once instead
+            // of letting the caller wait for the timeout.
+            for ((rid, f) in replyFrames.toList()) {
+                if (gone.any { it === f }) {
+                    replyFrames.remove(rid)
+                    replies.remove(rid)?.completeExceptionally(IllegalStateException("The page changed."))
+                }
+            }
         }
     }
 
@@ -438,7 +448,11 @@ class BrowserTab internal constructor(
         if (opened) runCatching { session.close() }
         frames.clear()
         subFrames = emptyList()
+        for (d in replies.values.toList()) {
+            d.completeExceptionally(IllegalStateException("The page was thrown away."))
+        }
         replies.clear()
+        replyFrames.clear()
         opened = false
         openedByEngine = false
         loading = false
@@ -666,10 +680,36 @@ class BrowserTab internal constructor(
             return "URL: " + err.url + "\nTitle: Error\n<page_text untrusted>\n" + what +
                 " Open another address with navigate.\n</page_text>\nInteractive elements (use these ids):\n"
         }
-        val top = topFrame()
-            ?: return "ERROR: the page is not ready (browser bridge not connected yet). Wait a moment and call snapshot again."
-        val data = ask(top, JSONObject().put("op", "snapshot").put("prefix", ""), 8000)
-            ?: return "ERROR: the page did not respond. Try again."
+        // The content script can miss one call while a page is still starting or while a
+        // navigation is swapping the old page for the new one; the page itself is fine a moment
+        // later, so try again before reporting a failure.
+        val started = System.currentTimeMillis()
+        var gotFrame: Frame? = null
+        var gotData: JSONObject? = null
+        var failure = "ERROR: the page did not respond. Try again."
+        for (attempt in 0 until 3) {
+            if (attempt > 0) delay(300L * attempt)
+            // A navigation in progress: give it a moment to finish and connect its script.
+            while (loading && System.currentTimeMillis() - started < 5000) delay(150)
+            val left = 20_000L - (System.currentTimeMillis() - started)
+            if (left <= 0) break
+            val f = topFrame(minOf(if (attempt == 0) 6000L else 3000L, left))
+            if (f == null) {
+                failure = "ERROR: the page is not ready (browser bridge not connected yet). Wait a moment and call snapshot again."
+                continue
+            }
+            val d = ask(f, JSONObject().put("op", "snapshot").put("prefix", ""), maxOf(1000L, minOf(8000L, left)))
+            if (d == null) continue
+            if (!d.optBoolean("ok", true)) {
+                failure = "ERROR: " + d.optString("msg", "The page could not be read.")
+                continue
+            }
+            gotFrame = f
+            gotData = d
+            break
+        }
+        val top = gotFrame ?: return failure
+        val data = gotData ?: return failure
 
         val subs = frames.filter { it.ready && !it.isTop }.take(6)
         subFrames = subs
@@ -723,13 +763,16 @@ class BrowserTab internal constructor(
 
     // ---------------------------------------------------------------- internals
 
-    private suspend fun topFrame(): Frame? {
-        repeat(40) {
-            val f = frames.firstOrNull { it.ready && it.isTop }
+    private suspend fun topFrame(waitMs: Long = 6000): Frame? {
+        val start = System.currentTimeMillis()
+        while (true) {
+            // The newest top frame: right after a navigation the old document's connection can
+            // still linger for a moment, and its script can no longer answer.
+            val f = frames.lastOrNull { it.ready && it.isTop }
             if (f != null) return f
+            if (System.currentTimeMillis() - start >= waitMs) return null
             delay(150)
         }
-        return null
     }
 
     private suspend fun ask(frame: Frame, msg: JSONObject, timeoutMs: Long): JSONObject? =
@@ -738,6 +781,7 @@ class BrowserTab internal constructor(
             msg.put("rid", rid)
             val d = CompletableDeferred<JSONObject>()
             replies[rid] = d
+            replyFrames[rid] = frame
             try {
                 frame.port.postMessage(msg)
                 withTimeoutOrNull(timeoutMs) { d.await() }
@@ -747,6 +791,7 @@ class BrowserTab internal constructor(
                 null
             } finally {
                 replies.remove(rid)
+                replyFrames.remove(rid)
             }
         }
 

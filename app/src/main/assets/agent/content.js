@@ -113,7 +113,7 @@
       var body = document.body;
       out.title = document.title;
       out.scrollY = Math.round(window.scrollY);
-      out.scrollMax = Math.max(0, Math.round(document.documentElement.scrollHeight - window.innerHeight));
+      out.scrollMax = Math.max(0, Math.round((document.documentElement ? document.documentElement.scrollHeight : 0) - window.innerHeight));
       out.text = clean(body ? body.innerText : '', 3500);
     }
     return out;
