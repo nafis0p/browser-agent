@@ -34,7 +34,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /** The host of [url], lowercase and without a port or a path. */
-private fun hostOf(url: String): String {
+private fun faviconHostOf(url: String): String {
     var host = url.substringAfter("://", url)
     host = host.substringBefore('/').substringBefore('?').substringAfterLast('@')
     return host.substringBefore(':').lowercase()
@@ -49,7 +49,7 @@ private fun hostOf(url: String): String {
 internal fun Favicon(url: String, title: String, size: Dp, modifier: Modifier = Modifier) {
     var bitmap by remember(url) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(url) { bitmap = FaviconStore.load(url) }
-    val name = title.trim().ifBlank { hostOf(url) }
+    val name = title.trim().ifBlank { faviconHostOf(url) }
     Box(
         modifier.size(size).clip(CircleShape).background(Color.White),
         contentAlignment = Alignment.Center,
@@ -79,7 +79,7 @@ private object FaviconStore {
     private val lock = Any()
 
     suspend fun load(url: String): Bitmap? {
-        val host = hostOf(url)
+        val host = faviconHostOf(url)
         if (host.isEmpty()) return null
         synchronized(lock) { if (icons.containsKey(host)) return icons[host] }
         val bitmap = withContext(Dispatchers.IO) { download(host) }
