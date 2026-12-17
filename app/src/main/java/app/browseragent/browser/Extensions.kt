@@ -297,7 +297,7 @@ class Extensions(private val runtime: GeckoRuntime) {
                 installed.addAll(items)
                 val ids = items.map { it.id }.toSet()
                 for (id in actions.keys.filter { it !in ids }) actions.remove(id)
-                for (k in tabActions.keys.filter { k.substringAfter(':') !in ids }) tabActions.remove(k)
+                for (k in tabActions.keys.filter { it.substringAfter(':') !in ids }) tabActions.remove(k)
                 openTabs?.invoke()?.forEach { watchTab(it.id, it.session) }
             },
             { },
