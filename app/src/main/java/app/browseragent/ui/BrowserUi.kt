@@ -42,6 +42,7 @@ import app.browseragent.data.AppPrefs
 import java.text.DateFormat
 import java.util.Date
 import kotlin.math.abs
+import kotlinx.coroutines.delay
 
 internal enum class Page {
     BROWSER, HISTORY, CHATS, SETTINGS, TABS, DOWNLOADS, EXTENSIONS, ADDONS, OFFLINE, BOOKMARKS, PASSWORDS,
@@ -204,9 +205,20 @@ private fun BrowserPage(
     val pullOn = vm.prefs.pullToRefresh
     // The address bar: whether it is edited, and its text (the suggestions are built from it).
     val address = remember { AddressState() }
-    // The toolbar hides while the page is scrolled down and comes back when scrolling up.
+    // The toolbar hides while the page is scrolled down and comes back when scrolling up. Moving
+    // the bar resizes the page and can produce one more scroll event, so a flip is only believed
+    // once it has held for a moment; otherwise the bar would flash on every toggle.
+    var smoothDown by remember(tab) { mutableStateOf(tab.scrollingDown) }
+    LaunchedEffect(tab) {
+        snapshotFlow { tab.scrollingDown }.collect { raw ->
+            if (raw != smoothDown) {
+                delay(200)
+                if (tab.scrollingDown == raw) smoothDown = raw
+            }
+        }
+    }
     val hideBar = fullscreen ||
-        (vm.prefs.hideBarOnScroll && tab.scrollingDown && !address.editing && !browser.findOpen && !home &&
+        (vm.prefs.hideBarOnScroll && smoothDown && !address.editing && !browser.findOpen && !home &&
             browser.pageError == null)
     val blockShots = privateTab && vm.prefs.blockPrivateScreenshots
     // Swiping left or right on the toolbar switches to the next or previous tab.

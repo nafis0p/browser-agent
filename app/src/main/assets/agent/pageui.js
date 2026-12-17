@@ -18,6 +18,7 @@ window.__pageUiInit = function (env) {
   var barHidden = false;
   var anchorY = 0;
   var quietUntil = 0;
+  var lastTouch = 0;
 
   function rootY() {
     return window.scrollY || (document.documentElement && document.documentElement.scrollTop) || 0;
@@ -40,10 +41,11 @@ window.__pageUiInit = function (env) {
 
   // The toolbar hides after a long scroll down and comes back after a short scroll up. Hiding it
   // changes the size of the page, which looks like a scroll too, so for a moment after every change
-  // (and after every resize) the direction is not looked at.
+  // (and after every resize) the direction is not looked at. Scrolls that no finger caused (the
+  // page resizing itself, sites restoring their position) never flip the bar either.
   function reportDirection(y) {
     var now = Date.now();
-    if (now < quietUntil) {
+    if (now < quietUntil || now - lastTouch > 1500) {
       anchorY = y;
       return;
     }
@@ -53,7 +55,7 @@ window.__pageUiInit = function (env) {
       } else if (y - anchorY > 96 && y > 200) {
         barHidden = true;
         anchorY = y;
-        quietUntil = now + 600;
+        quietUntil = now + 800;
         port.postMessage({ type: 'scrolldir', down: true });
       }
     } else if (y > anchorY) {
@@ -61,12 +63,16 @@ window.__pageUiInit = function (env) {
     } else if (anchorY - y > 48 || y <= 2) {
       barHidden = false;
       anchorY = y;
-      quietUntil = now + 600;
+      quietUntil = now + 800;
       port.postMessage({ type: 'scrolldir', down: false });
     }
   }
 
   if (isTop) {
+    function noteTouch() { lastTouch = Date.now(); }
+    window.addEventListener('touchstart', noteTouch, { capture: true, passive: true });
+    window.addEventListener('touchmove', noteTouch, { capture: true, passive: true });
+    window.addEventListener('touchend', noteTouch, { capture: true, passive: true });
     document.addEventListener('scroll', function (e) {
       var t = e.target;
       if (t && t.nodeType === 1 && t !== document.documentElement && t !== document.body) {
@@ -79,7 +85,7 @@ window.__pageUiInit = function (env) {
       reportDirection(rootY());
     }, { capture: true, passive: true });
     window.addEventListener('resize', function () {
-      quietUntil = Date.now() + 500;
+      quietUntil = Date.now() + 700;
       anchorY = rootY();
     });
   }
