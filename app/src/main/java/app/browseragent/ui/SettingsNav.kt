@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -78,8 +79,8 @@ fun SettingsNav(vm: AgentViewModel, prefs: AppPrefs, onExit: () -> Unit) {
             Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TextButton(onClick = { if (page == SPage.HUB) onExit() else page = parentOf(page) }) {
-                Text("\u2190 Back")
+            IconButton(onClick = { if (page == SPage.HUB) onExit() else page = parentOf(page) }) {
+                AppIcon("arrow-back", size = 22.dp, fallback = "\u2190")
             }
             Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -113,7 +114,7 @@ private fun MainHub(go: (SPage) -> Unit) {
         Text("Browser", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         HubRow(
             "Appearance",
-            "Theme, accent colour and the size of the text",
+            "Theme, accent colour, start-page background and the size of the text",
             "pallet",
             "\ud83c\udfa8",
         ) { go(SPage.APPEARANCE) }

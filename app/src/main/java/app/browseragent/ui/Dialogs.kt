@@ -1,8 +1,12 @@
 package app.browseragent.ui
 
+import android.widget.Toast
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -15,6 +19,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -23,6 +29,7 @@ import app.browseragent.agent.Transcript
 import app.browseragent.agent.VideoHub
 import app.browseragent.browser.AppLinkHub
 import app.browseragent.browser.BrowserController
+import app.browseragent.browser.Login
 import app.browseragent.browser.LoginHub
 import kotlinx.coroutines.launch
 
@@ -288,78 +295,167 @@ private fun OpenInAppDialog() {
 @Composable
 private fun SavePasswordDialog() {
     val sp = LoginHub.savePrompt ?: return
-    AlertDialog(
-        onDismissRequest = { LoginHub.declineSave(false) },
-        title = { Text(if (sp.update) "Update the saved password?" else "Save this password?") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(hostOf(sp.origin), style = MaterialTheme.typography.titleSmall)
-                Text("User: " + sp.user.ifBlank { "(none)" })
-                Text("Password: \u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022")
-                Text(
-                    "It is kept encrypted on this phone. You can see it later under Passwords in the menu.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+    val cs = MaterialTheme.colorScheme
+    // A banner at the top of the screen, like Chrome's save-password prompt, instead of a dialog
+    // that covers the page.
+    Box(Modifier.fillMaxSize().padding(10.dp), contentAlignment = Alignment.TopCenter) {
+        Surface(
+            Modifier.fillMaxWidth().pointerInput(Unit) { detectTapGestures { } },
+            shape = RoundedCornerShape(22.dp),
+            color = cs.surfaceContainerHigh,
+            tonalElevation = 6.dp,
+            shadowElevation = 10.dp,
+        ) {
+            Column(Modifier.padding(start = 14.dp, end = 8.dp, top = 10.dp, bottom = 6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.size(38.dp).clip(CircleShape).background(cs.primaryContainer),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        AppIcon("key", size = 19.dp, tint = cs.onPrimaryContainer, fallback = "\ud83d\udd11")
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            if (sp.update) "Update saved password?" else "Save password?",
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            hostOf(sp.origin),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            sp.user.ifBlank { "(no user name)" } + "  \u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Box(
+                        Modifier.size(36.dp).clip(CircleShape).clickable { LoginHub.declineSave(false) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        AppIcon("close", size = 18.dp, tint = cs.onSurfaceVariant, fallback = "\u2715")
+                    }
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(
+                        onClick = { LoginHub.declineSave(true) },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                    ) {
+                        Text("Never for this site", style = MaterialTheme.typography.labelMedium)
+                    }
+                    Spacer(Modifier.weight(1f))
+                    TextButton(
+                        onClick = { LoginHub.declineSave(false) },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    ) {
+                        Text("Not now")
+                    }
+                    Spacer(Modifier.width(4.dp))
+                    Button(
+                        onClick = { LoginHub.acceptSave() },
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                    ) {
+                        Text(if (sp.update) "Update" else "Save")
+                    }
+                }
             }
-        },
-        confirmButton = { TextButton(onClick = { LoginHub.acceptSave() }) { Text(if (sp.update) "Update" else "Save") } },
-        dismissButton = {
-            Row {
-                TextButton(onClick = { LoginHub.declineSave(false) }) { Text("Not now") }
-                TextButton(onClick = { LoginHub.declineSave(true) }) { Text("Never") }
-            }
-        },
-    )
+        }
+    }
 }
 
-/** A small bar at the bottom: fill the saved login of this site (only the shown tab gets it). */
+/** A bar at the bottom: fill the saved login of this site (only the shown tab gets it). */
 @Composable
 private fun FillOfferBar(browser: BrowserController) {
     val offer = LoginHub.fillOffer ?: return
     if (offer.tab !== browser.current) return
+    val cs = MaterialTheme.colorScheme
+    val ctx = LocalContext.current
     var menu by remember(offer) { mutableStateOf(false) }
+    val single = offer.logins.size == 1
+
+    fun fill(login: Login) {
+        LoginHub.fill(offer.tab, login)
+        Toast.makeText(ctx, "Login filled", Toast.LENGTH_SHORT).show()
+    }
 
     Box(Modifier.fillMaxSize()) {
         Surface(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(12.dp),
-            shape = RoundedCornerShape(16.dp),
-            tonalElevation = 8.dp,
-            shadowElevation = 8.dp,
+            shape = RoundedCornerShape(22.dp),
+            color = cs.surfaceContainerHigh,
+            tonalElevation = 6.dp,
+            shadowElevation = 10.dp,
         ) {
-            Row(
-                Modifier.padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("\ud83d\udd11", Modifier.padding(end = 10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("Fill your saved login?", style = MaterialTheme.typography.labelSmall)
-                    Text(
-                        if (offer.logins.size == 1) {
-                            offer.logins[0].username.ifBlank { hostOf(offer.origin) }
-                        } else {
-                            offer.logins.size.toString() + " logins saved"
-                        },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+            Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.size(40.dp).clip(CircleShape).background(cs.primaryContainer),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        AppIcon("key", size = 20.dp, tint = cs.onPrimaryContainer, fallback = "\ud83d\udd11")
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Fill your saved login?", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            hostOf(offer.origin),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Box(
+                        Modifier.size(40.dp).clip(CircleShape).clickable { LoginHub.dismissOffer() },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        AppIcon("close", size = 20.dp, tint = cs.onSurfaceVariant, fallback = "\u2715")
+                    }
                 }
-                if (offer.logins.size == 1) {
-                    TextButton(onClick = { LoginHub.fill(offer.tab, offer.logins[0]) }) { Text("Fill") }
-                } else {
-                    Box {
-                        TextButton(onClick = { menu = true }) { Text("Choose") }
-                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            for (l in offer.logins) {
-                                MenuRow(l.username.ifBlank { hostOf(l.origin) }) {
-                                    menu = false
-                                    LoginHub.fill(offer.tab, l)
+                Row(
+                    Modifier.fillMaxWidth().padding(end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (single) {
+                        Text(
+                            offer.logins[0].username.ifBlank { "(no user name)" },
+                            Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Button(onClick = { fill(offer.logins[0]) }) { Text("Fill") }
+                    } else {
+                        Text(
+                            offer.logins.size.toString() + " logins saved for this site",
+                            Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Box {
+                            Button(onClick = { menu = true }) { Text("Choose login") }
+                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                for (l in offer.logins) {
+                                    MenuRow(l.username.ifBlank { "(no user name)" }) {
+                                        menu = false
+                                        fill(l)
+                                    }
                                 }
                             }
                         }
                     }
                 }
-                TextButton(onClick = { LoginHub.dismissOffer() }) { Text("\u2715") }
             }
         }
     }

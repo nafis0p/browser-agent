@@ -209,13 +209,19 @@ private fun AiButton(open: Boolean, busy: Boolean, size: Dp, onClick: () -> Unit
         contentAlignment = Alignment.Center,
     ) {
         if (busy) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(size - 10.dp),
-                color = cs.onPrimary,
-                strokeWidth = 2.dp,
-            )
-        }
-        if (open) {
+            // While the AI works the spinner is the only content, so it stays clear on the
+            // resized button: a thick arc on top of a faint full ring.
+            Box(
+                Modifier.size(size - 10.dp).border(2.5.dp, cs.onPrimary.copy(alpha = 0.25f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.fillMaxSize(),
+                    color = cs.onPrimary,
+                    strokeWidth = 2.5.dp,
+                )
+            }
+        } else if (open) {
             AppIcon("close", size = 20.dp, tint = cs.onPrimary, fallback = "\u2715")
         } else {
             // The text AI is shown until the sparkles icon exists.

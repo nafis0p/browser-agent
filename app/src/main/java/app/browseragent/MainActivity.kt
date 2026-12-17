@@ -1,6 +1,7 @@
 package app.browseragent
 
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
@@ -50,6 +51,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         browser = BrowserController(this)
+        // A page that locks orientation (for example a video in fullscreen) rotates the activity.
+        browser.onOrientationLock = { orientation -> requestedOrientation = orientation }
+        browser.onOrientationUnlock = { requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
         vm.attach(browser)
         // The time after which unused tabs go to sleep is the one set under Settings > Tabs.
         browser.sleepAfterMinutes = { vm.prefs.sleepMinutes }

@@ -77,14 +77,19 @@ object AppLinkHub {
         val scheme = uri.substringBefore(':', "").lowercase()
         if (scheme.isEmpty()) return false
 
+        // The site the link comes from may have its own choice (Site panel > App redirects).
+        val sourceSite = SitePermissions.siteOf(tab.url).ifBlank { SitePermissions.siteOf(uri) }
+        val siteMode = tab.siteSettings.appRedirect(sourceSite)
+
         if (scheme == "http" || scheme == "https") {
             // Typed addresses, private tabs and moves inside the same site stay in the browser.
             if (direct || tab.isPrivate) return false
-            if (prefs()?.getBoolean("open_web_in_apps", false) != true) return false
+            if (siteMode == "stop") return false
+            if (siteMode.isEmpty() && prefs()?.getBoolean("open_web_in_apps", false) != true) return false
             if (!userGesture && !isRedirect) return false
             if (SitePermissions.siteOf(uri) == SitePermissions.siteOf(tab.url)) return false
             val target = webTarget(ctx, uri) ?: return false
-            launch(tab, target, uri, web = true, noQuestion = false)
+            launch(tab, target, uri, web = true, noQuestion = siteMode == "open", forceQuestion = siteMode == "ask")
             return true
         }
 
@@ -99,12 +104,35 @@ object AppLinkHub {
             }
             return true
         }
-        launch(tab, target, uri, web = false, noQuestion = scheme in quiet)
+        if (siteMode == "stop") {
+            val fb = target.fallbackUrl
+            if (fb != null) {
+                tab.load(fb)
+            } else {
+                Toast.makeText(ctx, "App redirect stopped for this site", Toast.LENGTH_SHORT).show()
+            }
+            return true
+        }
+        launch(
+            tab,
+            target,
+            uri,
+            web = false,
+            noQuestion = siteMode == "open" || (siteMode.isEmpty() && scheme in quiet),
+            forceQuestion = siteMode == "ask",
+        )
         return true
     }
 
-    private fun launch(tab: BrowserTab, t: AppTarget, uri: String, web: Boolean, noQuestion: Boolean) {
-        if (noQuestion || !askFirst()) {
+    private fun launch(
+        tab: BrowserTab,
+        t: AppTarget,
+        uri: String,
+        web: Boolean,
+        noQuestion: Boolean,
+        forceQuestion: Boolean = false,
+    ) {
+        if (!forceQuestion && (noQuestion || !askFirst())) {
             start(t.intent)
             return
         }

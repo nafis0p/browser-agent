@@ -1,22 +1,22 @@
 package app.browseragent.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.browseragent.agent.AgentViewModel
@@ -37,103 +37,119 @@ internal fun StartPage(
     onAskAi: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    var query by remember { mutableStateOf("") }
     val recent = vm.history.entries.distinctBy { it.url }.take(5)
-    val suggestions = suggestionList(vm, query, true)
+    val bg = rememberHomeBackground(vm.prefs)
+    val onBg = if (!bg.custom) cs.onSurface else if (bg.dark) Color.White else Color(0xFF15171A)
+    val onBgMuted = if (!bg.custom) cs.onSurfaceVariant else onBg.copy(alpha = 0.78f)
 
-    Column(
-        Modifier.fillMaxSize().background(cs.background).verticalScroll(rememberScrollState()).padding(20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Spacer(Modifier.height(24.dp))
-        Text(greeting(), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(16.dp))
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            singleLine = true,
-            shape = RoundedCornerShape(28.dp),
-            placeholder = { Text("Search or type URL") },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go, keyboardType = KeyboardType.Uri),
-            keyboardActions = KeyboardActions(onGo = { if (query.isNotBlank()) browser.load(query) }),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        if (suggestions.isNotEmpty()) {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                tonalElevation = 3.dp,
-                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-            ) {
-                SuggestionRows(suggestions) { value -> browser.load(value) }
-            }
+    val bgImage = bg.image
+    Box(Modifier.fillMaxSize().background(bg.brush ?: SolidColor(cs.background))) {
+        if (bgImage != null) {
+            Image(
+                bitmap = bgImage,
+                contentDescription = null,
+                modifier = Modifier.matchParentSize(),
+                contentScale = ContentScale.Crop,
+            )
+            // A light scrim keeps the text readable on any photo.
+            Box(
+                Modifier.matchParentSize().background(
+                    if (bg.dark) Color.Black.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.38f),
+                ),
+            )
         }
-        Spacer(Modifier.height(20.dp))
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Spacer(Modifier.height(24.dp))
+            Text(
+                greeting(),
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                color = onBg,
+            )
+            Spacer(Modifier.height(20.dp))
 
-        for (row in vm.shortcuts.chunked(3)) {
-            Row(Modifier.fillMaxWidth()) {
-                for (s in row) {
-                    ShortcutTile(s, Modifier.weight(1f)) { browser.load(s.url) }
-                }
-                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
-            }
-        }
-        Spacer(Modifier.height(20.dp))
-
-        if (showAi) {
-            Card(Modifier.fillMaxWidth().clickable(onClick = onAskAi)) {
-                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier.size(40.dp).clip(CircleShape).background(cs.primary),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text("AI", color = cs.onPrimary, fontWeight = FontWeight.Bold)
+            for (row in vm.shortcuts.chunked(3)) {
+                Row(Modifier.fillMaxWidth()) {
+                    for (s in row) {
+                        ShortcutTile(s, onBg, Modifier.weight(1f)) { browser.load(s.url) }
                     }
-                    Spacer(Modifier.width(12.dp))
-                    Column {
-                        Text("Ask AI to browse for you", style = MaterialTheme.typography.titleSmall)
+                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+            Spacer(Modifier.height(20.dp))
+
+            if (showAi) {
+                Card(Modifier.fillMaxWidth().clickable(onClick = onAskAi)) {
+                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier.size(40.dp).clip(CircleShape).background(cs.primary),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("AI", color = cs.onPrimary, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text("Ask AI to browse for you", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "Search, read pages and fill forms. You stay in control.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (recent.isNotEmpty()) {
+                Spacer(Modifier.height(20.dp))
+                Text(
+                    "Recently visited",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = onBg,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                for (h in recent) {
+                    Column(
+                        Modifier.fillMaxWidth().clickable { browser.load(h.url) }.padding(vertical = 8.dp),
+                    ) {
                         Text(
-                            "Search, read pages and fill forms. You stay in control.",
+                            h.title,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            fontWeight = FontWeight.Medium,
+                            color = onBg,
+                        )
+                        Text(
+                            hostOf(h.url),
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = onBgMuted,
+                            maxLines = 1,
                         )
                     }
                 }
             }
+            Spacer(Modifier.height(24.dp))
         }
-
-        if (recent.isNotEmpty()) {
-            Spacer(Modifier.height(20.dp))
-            Text(
-                "Recently visited",
-                style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            for (h in recent) {
-                Column(
-                    Modifier.fillMaxWidth().clickable { browser.load(h.url) }.padding(vertical = 8.dp),
-                ) {
-                    Text(h.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
-                    Text(
-                        hostOf(h.url),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                }
-            }
-        }
-        Spacer(Modifier.height(24.dp))
     }
 }
 
 @Composable
-private fun ShortcutTile(s: Shortcut, modifier: Modifier, onClick: () -> Unit) {
+private fun ShortcutTile(s: Shortcut, textColor: Color, modifier: Modifier, onClick: () -> Unit) {
     Column(
         modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Favicon(s.url, s.title, 52.dp)
         Spacer(Modifier.height(6.dp))
-        Text(s.title, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            s.title,
+            style = MaterialTheme.typography.labelMedium,
+            color = textColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }

@@ -11,15 +11,18 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -151,11 +154,20 @@ private fun Page(content: @Composable ColumnScope.() -> Unit) {
 
 // ==================================================================== Appearance
 
-/** Theme, accent colour and the size of the text of web pages. */
+/** Theme, accent colour, start-page background and the size of the text of web pages. */
 @Composable
 internal fun AppearanceSettings(vm: AgentViewModel, prefs: AppPrefs) {
     val cs = MaterialTheme.colorScheme
     var size by remember { mutableStateOf(prefs.textSize.toFloat()) }
+    val ctx = LocalContext.current
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching {
+                ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            prefs.chooseHomeBgImage(uri.toString())
+        }
+    }
     Page {
         Text("Theme", style = MaterialTheme.typography.titleLarge)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -182,6 +194,108 @@ internal fun AppearanceSettings(vm: AgentViewModel, prefs: AppPrefs) {
                             },
                         )
                         .clickable { vm.chooseAccent(a.key) },
+                )
+            }
+        }
+
+        HorizontalDivider(Modifier.padding(vertical = 4.dp))
+
+        HelpTitle(
+            "Home page background",
+            "What the start page shows behind the greeting and shortcuts. Default follows the theme. " +
+                "You can pick a plain colour, a gradient, a radial glow, or a photo from your phone. " +
+                "The private-tab start page stays dark.",
+        )
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            for ((key, label) in listOf(
+                "default" to "Default",
+                "color" to "Colour",
+                "gradient" to "Gradient",
+                "radial" to "Radial",
+                "image" to "Image",
+            )) {
+                Choice(prefs.homeBgKind == key, label) { prefs.chooseHomeBgKind(key) }
+            }
+        }
+        when (prefs.homeBgKind) {
+            "color" -> Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                for (argb in HOME_COLOR_PRESETS) {
+                    val selected = prefs.homeBgColor == argb
+                    val shape = CircleShape
+                    Box(
+                        Modifier
+                            .size(40.dp)
+                            .clip(shape)
+                            .background(Color(argb))
+                            .then(
+                                if (selected) {
+                                    Modifier.border(3.dp, cs.onBackground, shape)
+                                } else {
+                                    Modifier.border(1.dp, cs.outlineVariant, shape)
+                                },
+                            )
+                            .clickable { prefs.chooseHomeBgColor(argb) },
+                    )
+                }
+            }
+            "gradient", "radial" -> {
+                val radial = prefs.homeBgKind == "radial"
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    for ((first, second) in HOME_GRADIENT_PRESETS) {
+                        val selected = prefs.homeBgColor == first && prefs.homeBgColor2 == second
+                        val brush = if (radial) {
+                            Brush.radialGradient(listOf(Color(first), Color(second)))
+                        } else {
+                            Brush.linearGradient(listOf(Color(first), Color(second)))
+                        }
+                        val shape = RoundedCornerShape(10.dp)
+                        Box(
+                            Modifier
+                                .size(width = 64.dp, height = 40.dp)
+                                .clip(shape)
+                                .background(brush)
+                                .then(
+                                    if (selected) {
+                                        Modifier.border(3.dp, cs.onBackground, shape)
+                                    } else {
+                                        Modifier.border(1.dp, cs.outlineVariant, shape)
+                                    },
+                                )
+                                .clickable { prefs.chooseHomeBgGradient(first, second, radial) },
+                        )
+                    }
+                }
+            }
+            "image" -> {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedButton(
+                        onClick = { runCatching { imagePicker.launch(arrayOf("image/*")) } },
+                    ) { Text(if (prefs.homeBgImage.isEmpty()) "Choose image" else "Change image") }
+                    if (prefs.homeBgImage.isNotEmpty()) {
+                        TextButton(onClick = { prefs.chooseHomeBgImage("") }) { Text("Remove") }
+                    }
+                }
+                Text(
+                    if (prefs.homeBgImage.isEmpty()) {
+                        "Pick a photo stored on your phone. The app only reads it to show the start page; it stays on the device."
+                    } else {
+                        "Photo selected. It stays on your phone and is only read to show the start page."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
                 )
             }
         }

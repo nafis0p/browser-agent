@@ -21,8 +21,11 @@ import app.browseragent.data.SavedTabs
 import app.browseragent.data.TabStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.mozilla.geckoview.AllowOrDeny
+import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoRuntimeSettings
+import org.mozilla.geckoview.OrientationController
 import org.mozilla.geckoview.GeckoView
 import org.mozilla.geckoview.WebExtension
 import java.io.InputStream
@@ -102,6 +105,13 @@ class BrowserController(context: Context) {
 
     /** Add-ons (extensions) such as an ad blocker. */
     val extensions = Extensions(runtime)
+
+    /** Choices that apply to one site only (app redirects, blocking cookies). */
+    val siteSettings = SiteSettings(appContext)
+
+    /** Called when the page asks to lock the screen orientation (or unlock it). Set by MainActivity. */
+    var onOrientationLock: ((Int) -> Unit)? = null
+    var onOrientationUnlock: (() -> Unit)? = null
 
     // The normal tabs and the private tabs are two separate windows, each with its own list.
     private val normalTabs = mutableStateListOf<BrowserTab>()
@@ -237,6 +247,23 @@ class BrowserController(context: Context) {
         }
 
     init {
+        // Pages may ask for an orientation (a video player locks landscape, a shorts player locks
+        // portrait). The tab's page decides; the app does not force one orientation on every site.
+        runCatching {
+            runtime.orientationController.setDelegate(
+                object : OrientationController.OrientationDelegate {
+                    override fun onOrientationLock(aOrientation: Int): GeckoResult<AllowOrDeny> {
+                        onOrientationLock?.invoke(aOrientation)
+                        return GeckoResult.fromValue(AllowOrDeny.ALLOW)
+                    }
+
+                    override fun onOrientationUnlock() {
+                        onOrientationUnlock?.invoke()
+                    }
+                },
+            )
+        }
+
         // Bring back the tabs of the last run. They stay asleep until they are shown.
         val saved = tabStore.load()
         val list = saved.tabs.take(MAX_TABS)

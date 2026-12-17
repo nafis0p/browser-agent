@@ -138,6 +138,7 @@ class BrowserTab internal constructor(
     // A popup session is attached by Firefox itself, so it must not be opened a second time.
     private var openedByEngine = isPopup
     private var pendingUrl: String? = null
+    private var cookieSite = ""
 
     // When Firefox last reported that a page could not be loaded.
     private var lastErrorAt = 0L
@@ -321,6 +322,9 @@ class BrowserTab internal constructor(
                     zoom = 1.0
                     lastLoadAt = System.currentTimeMillis()
                     this@BrowserTab.url = url
+                    val newCookieSite = SitePermissions.siteOf(url)
+                    if (newCookieSite != cookieSite) clearIfCookiesBlocked(cookieSite)
+                    cookieSite = newCookieSite
                     LoginHub.tabNavigated(this@BrowserTab)
                     if (owner.current === this@BrowserTab && !isPrivate) owner.noteUser("opened " + url.take(100))
                 }
@@ -330,6 +334,7 @@ class BrowserTab internal constructor(
                     isLoading = false
                     progress = 100
                     lastLoadAt = System.currentTimeMillis()
+                    if (success) clearIfCookiesBlocked(SitePermissions.siteOf(this@BrowserTab.url).ifBlank { cookieSite })
                     owner.tabsChanged()
                 }
 
@@ -449,6 +454,7 @@ class BrowserTab internal constructor(
      */
     internal fun resetSession() {
         val keep = if (isHome) "" else url
+        clearBlockedCookies()
         handler.removeCallbacksAndMessages(null)
         if (opened) runCatching { session.close() }
         frames.clear()
@@ -581,9 +587,23 @@ class BrowserTab internal constructor(
     }
 
     fun destroy() {
+        clearBlockedCookies()
         handler.removeCallbacksAndMessages(null)
         owner.extensions.forget(id)
         if (opened) session.close()
+    }
+
+    internal val siteSettings get() = owner.siteSettings
+
+    /** Removes the cookies and stored data of the site when the user chose to block them there. */
+    private fun clearIfCookiesBlocked(site: String) {
+        if (site.isNotBlank() && owner.siteSettings.blockCookies(site)) {
+            owner.extensions.siteData.clearCookiesAndData(site) {}
+        }
+    }
+
+    internal fun clearBlockedCookies() {
+        clearIfCookiesBlocked(cookieSite)
     }
 
     // ---------------------------------------------------------------- page zoom

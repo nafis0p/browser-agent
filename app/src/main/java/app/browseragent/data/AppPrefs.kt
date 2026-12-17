@@ -230,6 +230,53 @@ class AppPrefs(context: Context) {
         sp.edit().putString("pw_autofill", mode).apply()
     }
 
+    // ---------------------------------------------------------------- homepage background
+
+    /** default, color, gradient, radial or image: what is drawn behind the start page. */
+    var homeBgKind by mutableStateOf(sp.getString("home_bg_kind", "default") ?: "default")
+        private set
+
+    /** Solid colour (ARGB) of the start page background, also the first gradient colour. */
+    var homeBgColor by mutableStateOf(sp.getInt("home_bg_color", 0xFFFFFFFF.toInt()))
+        private set
+
+    /** Second colour (ARGB) of a gradient or radial start page background. */
+    var homeBgColor2 by mutableStateOf(sp.getInt("home_bg_color2", 0xFFE0E7FF.toInt()))
+        private set
+
+    /** Content URI of the start page background image, or empty when none is chosen. */
+    var homeBgImage by mutableStateOf(sp.getString("home_bg_image", "") ?: "")
+        private set
+
+    fun chooseHomeBgKind(kind: String) {
+        homeBgKind = kind
+        sp.edit().putString("home_bg_kind", kind).apply()
+    }
+
+    fun chooseHomeBgColor(argb: Int) {
+        homeBgColor = argb
+        homeBgKind = "color"
+        sp.edit().putInt("home_bg_color", argb).putString("home_bg_kind", "color").apply()
+    }
+
+    fun chooseHomeBgGradient(first: Int, second: Int, radial: Boolean) {
+        homeBgColor = first
+        homeBgColor2 = second
+        homeBgKind = if (radial) "radial" else "gradient"
+        sp.edit()
+            .putInt("home_bg_color", first)
+            .putInt("home_bg_color2", second)
+            .putString("home_bg_kind", homeBgKind)
+            .apply()
+    }
+
+    /** Pass an empty uri to remove the image and go back to the theme background. */
+    fun chooseHomeBgImage(uri: String) {
+        homeBgImage = uri
+        homeBgKind = if (uri.isEmpty()) "default" else "image"
+        sp.edit().putString("home_bg_image", uri).putString("home_bg_kind", homeBgKind).apply()
+    }
+
     fun saveEngines(list: List<CustomEngine>) {
         customEngines = list
         sp.edit().putString("engines", json.encodeToString(engineSer, list)).apply()

@@ -19,6 +19,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
@@ -103,16 +104,36 @@ internal fun PasswordsScreen(prefs: AppPrefs, browser: BrowserController, onOpen
                         Spacer(Modifier.width(8.dp))
                         Switch(checked = prefs.offerToSavePasswords, onCheckedChange = { prefs.chooseOfferToSave(it) })
                     }
-                    Text("Fill saved logins", style = MaterialTheme.typography.titleSmall)
-                    for ((mode, label) in listOf("ask" to "Ask me first", "auto" to "Fill at once", "off" to "Never")) {
+                    HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                    Text("Autofill", style = MaterialTheme.typography.titleMedium)
+                    for ((mode, title, sub) in listOf(
+                        Triple("ask", "Ask me first", "A small bar appears when a page has a login form with a saved login."),
+                        Triple("auto", "Fill at once", "When one login is saved for the site, it is filled without asking."),
+                        Triple("off", "Never", "Saved logins are not offered on pages; you can still open the site from this list."),
+                    )) {
                         Row(
-                            Modifier.fillMaxWidth().clickable { prefs.chooseAutofillMode(mode) },
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { prefs.chooseAutofillMode(mode) }
+                                .padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            RadioButton(selected = prefs.autofillMode == mode, onClick = { prefs.chooseAutofillMode(mode) })
-                            Text(label)
+                            RadioButton(
+                                selected = prefs.autofillMode == mode,
+                                onClick = { prefs.chooseAutofillMode(mode) },
+                            )
+                            Column(Modifier.weight(1f)) {
+                                Text(title, style = MaterialTheme.typography.bodyLarge)
+                                Text(
+                                    sub,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
+                    HorizontalDivider(Modifier.padding(vertical = 4.dp))
                     Button(onClick = { creating = true }, modifier = Modifier.fillMaxWidth()) { Text("Add a password") }
                     OutlinedTextField(
                         value = query,
@@ -181,10 +202,10 @@ internal fun PasswordsScreen(prefs: AppPrefs, browser: BrowserController, onOpen
                     Text(if (reveal) v.password else "\u2022".repeat(v.password.length.coerceIn(6, 24)))
                     Row {
                         TextButton(onClick = { reveal = !reveal }) { Text(if (reveal) "Hide" else "Show") }
-                        TextButton(onClick = { copySecret(v.username, "User name") }) { Text("Copy user") }
                         TextButton(onClick = { copySecret(v.password, "Password") }) { Text("Copy password") }
                     }
                     Row {
+                        TextButton(onClick = { copySecret(v.username, "User name") }) { Text("Copy user") }
                         TextButton(
                             onClick = {
                                 viewing = null
@@ -192,6 +213,8 @@ internal fun PasswordsScreen(prefs: AppPrefs, browser: BrowserController, onOpen
                                 onOpenSite()
                             },
                         ) { Text("Open site") }
+                    }
+                    Row {
                         TextButton(
                             onClick = {
                                 editing = v
@@ -203,6 +226,9 @@ internal fun PasswordsScreen(prefs: AppPrefs, browser: BrowserController, onOpen
                                 store.remove(v.id)
                                 viewing = null
                             },
+                            colors = ButtonDefaults.textButtonColors(
+                                contentColor = MaterialTheme.colorScheme.error,
+                            ),
                         ) { Text("Delete") }
                     }
                 }

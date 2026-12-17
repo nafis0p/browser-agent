@@ -168,7 +168,9 @@ private fun SubBar(title: String, info: String? = null, onBack: () -> Unit) {
         Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TextButton(onClick = onBack) { Text("\u2190 Back") }
+        IconButton(onClick = onBack) {
+            AppIcon("arrow-back", size = 22.dp, fallback = "\u2190")
+        }
         Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (info != null) {
             Spacer(Modifier.width(4.dp))
@@ -354,7 +356,7 @@ private fun BrowserPage(
             val err = browser.pageError
             if (home) {
                 if (privateTab) {
-                    PrivateStartPage(vm, browser)
+                    PrivateStartPage()
                 } else {
                     StartPage(
                         vm,

@@ -1,17 +1,25 @@
 package app.browseragent.ui
 
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.browseragent.browser.BrowserController
 import app.browseragent.browser.SitePermissions
+import app.browseragent.browser.SiteSettings
 
 /** Whether the site panel (the shield in the address bar) is open. */
 object SiteInfoState {
@@ -31,9 +39,9 @@ internal fun PermissionRow(label: String, value: String, onPick: (String) -> Uni
 }
 
 /**
- * What the shield in the address bar opens: whether the connection is encrypted, what the site may
- * use (location, camera, microphone, notifications), and a button that removes the cookies and
- * stored data of the site.
+ * What the shield in the address bar opens: whether the connection is encrypted, and site-specific
+ * settings, each on its own page: permissions (location, camera, microphone, notifications),
+ * cookies and site data, and app redirects.
  */
 @Composable
 internal fun SiteInfoDialog(browser: BrowserController) {
@@ -43,7 +51,11 @@ internal fun SiteInfoDialog(browser: BrowserController) {
     val url = tab.url
     val site = SitePermissions.siteOf(url)
     val perms = remember { SitePermissions.get(ctx) }
+    val settings = browser.siteSettings
+    var page by remember(site) { mutableStateOf("root") }
     var confirmClear by remember { mutableStateOf(false) }
+    val blocked = settings.blockCookies(site)
+    val redirect = settings.appRedirect(site)
 
     fun close() {
         SiteInfoState.open = false
@@ -55,54 +67,91 @@ internal fun SiteInfoDialog(browser: BrowserController) {
         browser.extensions.siteData.forgetFirefoxPermissions(site)
     }
 
+    fun setBlocked(block: Boolean) {
+        settings.chooseBlockCookies(site, block)
+        if (!block) {
+            Toast.makeText(ctx, "Cookies allowed on this site", Toast.LENGTH_SHORT).show()
+            return
+        }
+        browser.extensions.siteData.clearCookiesAndData(site) { ok ->
+            Toast.makeText(
+                ctx,
+                if (ok) "Cookies blocked; site data cleared" else "Cookies blocked on this site",
+                Toast.LENGTH_SHORT,
+            ).show()
+            if (ok) browser.reload()
+        }
+    }
+
+    if (page != "root") {
+        BackHandler { page = "root" }
+    }
+
+    val title = when (page) {
+        "permissions" -> "Site permissions"
+        "cookies" -> "Cookies and site data"
+        "redirects" -> "App redirects"
+        else -> site.ifBlank { "This page" }
+    }
+
     AlertDialog(
-        onDismissRequest = { close() },
-        title = { Text(site.ifBlank { "This page" }) },
+        onDismissRequest = { if (page != "root") page = "root" else close() },
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (page != "root") {
+                    IconButton(onClick = { page = "root" }) {
+                        AppIcon("arrow-back", size = 22.dp, fallback = "\u2190")
+                    }
+                    Spacer(Modifier.width(2.dp))
+                }
+                Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    when {
-                        url.startsWith("https") -> "The connection to this site is encrypted (https)."
-                        url.startsWith("http") -> "Not secure: this connection is not encrypted. Do not enter passwords or card numbers here."
-                        else -> "This page does not come from the internet (for example a saved page)."
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                if (tab.isPrivate) {
-                    Text(
-                        "This is a private tab: its cookies and data are deleted when the private tabs are closed.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                if (site.isNotBlank()) {
-                    HorizontalDivider()
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                when (page) {
+                    "permissions" -> {
                         Text(
-                            "Permissions for this site",
-                            Modifier.weight(1f),
-                            style = MaterialTheme.typography.titleMedium,
+                            "What this site may use on your phone. These choices apply only to " + site + ".",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        InfoButton(
-                            "Every site you answered is listed in Settings > Permissions.",
-                            alignToEnd = true,
+                        PermissionRow("Location", perms.get(site, "location")) { choose("location", it) }
+                        PermissionRow("Camera", perms.get(site, "camera")) { choose("camera", it) }
+                        PermissionRow("Microphone", perms.get(site, "microphone")) { choose("microphone", it) }
+                        PermissionRow("Notifications", perms.get(site, "notifications")) { choose("notifications", it) }
+                        TextButton(
+                            onClick = {
+                                perms.reset(site)
+                                browser.extensions.siteData.forgetFirefoxPermissions(site)
+                                Toast.makeText(ctx, "Permissions reset", Toast.LENGTH_SHORT).show()
+                            },
+                        ) { Text("Reset all permissions") }
+                    }
+                    "cookies" -> {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("Block cookies on this site", style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    "Cookies and stored data of this site are removed after each load and when you leave it.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Switch(checked = blocked, onCheckedChange = { setBlocked(it) })
+                        }
+                        OutlinedButton(onClick = { confirmClear = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Clear cookies and site data")
+                        }
+                        Text(
+                            "Clearing removes the cookies, stored data and cached files of this site. You will be logged out. Saved passwords stay.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    PermissionRow("Location", perms.get(site, "location")) { choose("location", it) }
-                    PermissionRow("Camera", perms.get(site, "camera")) { choose("camera", it) }
-                    PermissionRow("Microphone", perms.get(site, "microphone")) { choose("microphone", it) }
-                    PermissionRow("Notifications", perms.get(site, "notifications")) { choose("notifications", it) }
-                    TextButton(
-                        onClick = {
-                            perms.reset(site)
-                            browser.extensions.siteData.forgetFirefoxPermissions(site)
-                            Toast.makeText(ctx, "Permissions reset", Toast.LENGTH_SHORT).show()
-                        },
-                    ) { Text("Reset all permissions") }
-                    HorizontalDivider()
-                    OutlinedButton(onClick = { confirmClear = true }, modifier = Modifier.fillMaxWidth()) {
-                        Text("Clear cookies and site data")
-                    }
+                    "redirects" -> RedirectsPage(site, redirect, settings)
+                    else -> RootPage(tab.isPrivate, url, site, blocked, redirect) { page = it }
                 }
             }
         },
@@ -137,4 +186,138 @@ internal fun SiteInfoDialog(browser: BrowserController) {
             dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } },
         )
     }
+}
+
+@Composable
+private fun RootPage(
+    privateTab: Boolean,
+    url: String,
+    site: String,
+    blocked: Boolean,
+    redirect: String,
+    onOpen: (String) -> Unit,
+) {
+    Text(
+        when {
+            url.startsWith("https") -> "The connection to this site is encrypted (https)."
+            url.startsWith("http") -> "Not secure: this connection is not encrypted. Do not enter passwords or card numbers here."
+            else -> "This page does not come from the internet (for example a saved page)."
+        },
+        style = MaterialTheme.typography.bodyMedium,
+    )
+    if (privateTab) {
+        Text(
+            "This is a private tab: its cookies and data are deleted when the private tabs are closed.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    if (site.isNotBlank()) {
+        HorizontalDivider()
+        InfoRow(
+            icon = "sheild",
+            fallback = "\ud83d\udee1",
+            title = "Site permissions",
+            summary = "Location, camera, microphone and notifications",
+        ) { onOpen("permissions") }
+        InfoRow(
+            icon = "save",
+            fallback = "\ud83c\udf6a",
+            title = "Cookies and site data",
+            summary = if (blocked) "Blocked on this site" else "Uses the global cookie setting",
+        ) { onOpen("cookies") }
+        InfoRow(
+            icon = "open_in_app",
+            fallback = "\u2197",
+            title = "App redirects",
+            summary = redirectSummary(redirect),
+        ) { onOpen("redirects") }
+    }
+}
+
+@Composable
+private fun InfoRow(
+    icon: String,
+    fallback: String,
+    title: String,
+    summary: String,
+    onClick: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = cs.surfaceContainerHighest,
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+    ) {
+        Row(
+            Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.size(36.dp).clip(CircleShape).background(cs.primaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                AppIcon(icon, size = 18.dp, tint = cs.onPrimaryContainer, fallback = fallback)
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text(
+                    summary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            AppIcon("arrow-forward", size = 18.dp, tint = cs.onSurfaceVariant, fallback = "\u203a")
+        }
+    }
+}
+
+@Composable
+private fun RedirectsPage(site: String, mode: String, settings: SiteSettings) {
+    val cs = MaterialTheme.colorScheme
+    val options = listOf(
+        Triple("", "Use the global setting", "Follows Settings > Privacy & security > Opening links in apps."),
+        Triple(
+            "stop",
+            "Stop app redirects",
+            "Keep links on this site in the browser. If a link can only open in an app, its web page is opened instead.",
+        ),
+        Triple("ask", "Ask each time", "Ask before a link on this site opens another app."),
+        Triple("open", "Open apps automatically", "Open links of this site in their app without asking."),
+    )
+    Text(
+        "Links from this site that try to open another app. These choices apply only to " + site + ".",
+        style = MaterialTheme.typography.bodySmall,
+        color = cs.onSurfaceVariant,
+    )
+    for ((value, label, desc) in options) {
+        val selected = mode == value
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = if (selected) cs.secondaryContainer else cs.surfaceContainerHighest,
+            modifier = Modifier.fillMaxWidth().clickable { settings.chooseAppRedirect(site, value) },
+        ) {
+            Row(
+                Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(selected = selected, onClick = { settings.chooseAppRedirect(site, value) })
+                Spacer(Modifier.width(6.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(label, style = MaterialTheme.typography.titleSmall)
+                    Text(desc, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+private fun redirectSummary(mode: String): String = when (mode) {
+    "stop" -> "App redirects stopped on this site"
+    "ask" -> "Ask before opening apps"
+    "open" -> "Open links in apps automatically"
+    else -> "Uses the global setting"
 }
