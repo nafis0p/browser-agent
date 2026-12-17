@@ -36,15 +36,20 @@ import app.browseragent.browser.PageError
 import kotlinx.coroutines.launch
 
 /**
- * The open tabs as a grid of square cards with a small picture of the page. Tap a card to switch
- * to it, the cross closes it, and a long press followed by a drag moves it to another place.
- * The menu of a card duplicates it or closes the others. Private tabs are dark and show no title
- * and no picture.
+ * The open tabs of the shown window as a grid of square cards with a small picture of the page.
+ * Tap a card to switch to it, the cross closes it, and a long press followed by a drag moves it
+ * to another place. The menu of a card duplicates it or closes the others. Private tabs are dark
+ * and show no title and no picture.
+ *
+ * Normal tabs and private tabs are two separate windows; the buttons at the top switch between
+ * them and the actions below only act on the tabs of the window that is shown.
  */
 @Composable
 internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
     val ctx = LocalContext.current
+    val privateWindow = browser.privateWindow
     val privateCount = browser.privateTabCount()
+    val normalCount = browser.normalTabCount()
     val gridState = rememberLazyGridState()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -69,11 +74,12 @@ internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
         }
     }
 
-    // Closes one tab and offers to undo it.
+    // Closes one tab and offers to undo it. Closing the only normal tab starts a fresh one, so
+    // there is nothing to bring back; the last private tab can be reopened (in the private window).
     fun closeAt(index: Int) {
-        val wasLast = browser.tabs.size <= 1
+        val lastNormal = browser.tabs.size <= 1 && !privateWindow
         browser.closeTab(index)
-        if (!wasLast && browser.canReopen) {
+        if (!lastNormal && browser.canReopen) {
             scope.launch {
                 val result = snackbar.showSnackbar(
                     "Tab closed",
@@ -87,44 +93,73 @@ internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+            // Normal tabs and private tabs are two separate windows. This picks the one shown.
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = {
-                        if (browser.newTab()) {
-                            onDone()
-                        } else {
-                            Toast.makeText(ctx, "Tab limit reached", Toast.LENGTH_SHORT).show()
-                        }
-                    },
-                ) { Text("+ New tab") }
-                FilledTonalButton(
-                    onClick = {
-                        if (browser.newPrivateTab()) {
-                            onDone()
-                        } else {
-                            Toast.makeText(ctx, "Tab limit reached", Toast.LENGTH_SHORT).show()
-                        }
-                    },
-                ) { Text("\ud83d\udd76\ufe0f Private") }
+                if (privateWindow) {
+                    OutlinedButton(
+                        onClick = { browser.showWindow(false) },
+                        modifier = Modifier.weight(1f),
+                    ) { Text("Tabs (" + normalCount + ")") }
+                    Button(
+                        onClick = { browser.showWindow(true) },
+                        modifier = Modifier.weight(1f),
+                    ) { Text("\ud83d\udd76\ufe0f Private (" + privateCount + ")") }
+                } else {
+                    Button(
+                        onClick = { browser.showWindow(false) },
+                        modifier = Modifier.weight(1f),
+                    ) { Text("Tabs (" + normalCount + ")") }
+                    OutlinedButton(
+                        onClick = { browser.showWindow(true) },
+                        modifier = Modifier.weight(1f),
+                    ) { Text("\ud83d\udd76\ufe0f Private (" + privateCount + ")") }
+                }
             }
+            Spacer(Modifier.height(4.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
-                    onClick = {
-                        browser.closeAllTabs()
-                        onDone()
-                    },
-                ) { Text("Close all") }
-                if (privateCount > 0) {
-                    OutlinedButton(onClick = { browser.closeAllPrivateTabs() }) {
-                        Text("Close private tabs (" + privateCount + ")")
-                    }
+                if (privateWindow) {
+                    FilledTonalButton(
+                        onClick = {
+                            if (browser.newPrivateTab()) {
+                                onDone()
+                            } else {
+                                Toast.makeText(ctx, "Tab limit reached", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                    ) { Text("+ Private tab") }
+                    OutlinedButton(
+                        onClick = {
+                            browser.closeAllPrivateTabs()
+                            onDone()
+                        },
+                    ) { Text("Close private tabs (" + privateCount + ")") }
+                } else {
+                    Button(
+                        onClick = {
+                            if (browser.newTab()) {
+                                onDone()
+                            } else {
+                                Toast.makeText(ctx, "Tab limit reached", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                    ) { Text("+ New tab") }
+                    OutlinedButton(
+                        onClick = {
+                            browser.closeAllTabs()
+                            onDone()
+                        },
+                    ) { Text("Close all") }
                 }
             }
             Text(
                 buildString {
                     append(browser.tabs.size)
                     append(if (browser.tabs.size == 1) " tab" else " tabs")
-                    if (privateCount > 0) append(" (").append(privateCount).append(" private)")
+                    if (privateWindow) {
+                        append(" in the private window")
+                    } else if (privateCount > 0) {
+                        append(" \u00b7 ").append(privateCount).append(" private in a separate window")
+                    }
                     append(" \u00b7 limit ").append(browser.maxTabs)
                     if (!filtering) append(" \u00b7 hold a tab and drag it to move it")
                 },

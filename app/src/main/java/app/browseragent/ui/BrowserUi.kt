@@ -367,6 +367,12 @@ private fun BrowserPage(
                 ErrorPage(browser, err)
             }
 
+            // While another tab's page is swapped in, cover the Firefox view until the new page
+            // has painted, so the picture of the old tab is never seen.
+            if (!home && err == null && browser.pageCovered) {
+                Box(Modifier.fillMaxSize().background(cs.background))
+            }
+
             // While the address bar is edited: the page you are on (with a copy button), then
             // bookmarks, pages from the history and ideas from the search engine. The arrow of a
             // row puts its text into the address bar so it can be extended. Under them a row of search

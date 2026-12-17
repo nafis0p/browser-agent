@@ -256,6 +256,11 @@ class BrowserTab internal constructor(
     private fun wireSession(s: GeckoSession) {
         s.setContentDelegate(
             object : GeckoSession.ContentDelegate {
+                // The page painted its first frame: the cover over the old page can go.
+                override fun onFirstComposite(session: GeckoSession) {
+                    owner.pagePainted(this@BrowserTab)
+                }
+
                 // A response Firefox cannot show (a ZIP, an APK, an attachment) is a download.
                 override fun onExternalResponse(session: GeckoSession, response: WebResponse) {
                     owner.startDownload(response.uri, response.headers, response.body)
