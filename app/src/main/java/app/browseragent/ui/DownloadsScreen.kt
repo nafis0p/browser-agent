@@ -274,12 +274,17 @@ private fun DownloadRow(
     val active = item.state == "running" || item.state == "paused"
 
     Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
-        Text(item.name, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
-        Text(
-            sub,
-            style = MaterialTheme.typography.bodySmall,
-            color = if (item.state == "failed") cs.error else cs.onSurfaceVariant,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Favicon(item.url, item.name, 36.dp, Modifier.padding(end = 12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(item.name, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
+                Text(
+                    sub,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (item.state == "failed") cs.error else cs.onSurfaceVariant,
+                )
+            }
+        }
         if (active || item.state == "saving") {
             if (item.total > 0 && item.state != "saving") {
                 LinearProgressIndicator(

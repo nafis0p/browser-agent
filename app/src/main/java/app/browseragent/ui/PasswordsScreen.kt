@@ -84,11 +84,6 @@ internal fun PasswordsScreen(prefs: AppPrefs, browser: BrowserController, onOpen
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "Saved on this phone only, encrypted with a key of the Android Keystore. Nothing is sent anywhere, and the AI never sees these passwords.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                     if (!store.available) {
                         Text(
                             "The secure storage of this phone is not available, so passwords cannot be saved.",
@@ -96,14 +91,16 @@ internal fun PasswordsScreen(prefs: AppPrefs, browser: BrowserController, onOpen
                         )
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Offer to save passwords", style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                "After you log in on a site, the browser asks whether to keep the password.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                        Text(
+                            "Offer to save passwords",
+                            Modifier.weight(1f),
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        InfoButton(
+                            "After you log in on a site, the browser asks whether to keep the password.",
+                            alignToEnd = true,
+                        )
+                        Spacer(Modifier.width(8.dp))
                         Switch(checked = prefs.offerToSavePasswords, onCheckedChange = { prefs.chooseOfferToSave(it) })
                     }
                     Text("Fill saved logins", style = MaterialTheme.typography.titleSmall)

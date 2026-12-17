@@ -1,11 +1,16 @@
 package app.browseragent.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -17,10 +22,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.browseragent.agent.AgentViewModel
 import app.browseragent.browser.Bookmarks
 import kotlinx.coroutines.CancellationException
@@ -52,7 +57,12 @@ internal val BUILTIN_SUGGEST: Map<String, String> = mapOf(
 )
 
 /** One row in the suggestion list. The label is shown, the value is what is opened or searched. */
-internal class Suggestion(val label: String, val value: String, val glyph: String)
+internal class Suggestion(
+    val label: String,
+    val value: String,
+    val icon: String,
+    val iconFallback: String,
+)
 
 private val client: OkHttpClient = OkHttpClient.Builder()
     .callTimeout(4, TimeUnit.SECONDS)
@@ -129,18 +139,18 @@ internal fun suggestionList(vm: AgentViewModel, query: String, active: Boolean):
     val fromBookmarks = Bookmarks.get(ctx).items
         .filter { it.title.contains(q, ignoreCase = true) || it.url.contains(q, ignoreCase = true) }
         .take(3)
-        .map { Suggestion(it.title.ifBlank { it.url }, it.url, "\u2605") }
+        .map { Suggestion(it.title.ifBlank { it.url }, it.url, "star", "\u2605") }
     val marked = fromBookmarks.map { it.value }.toSet()
     val fromHistory = vm.history.entries
         .filter { it.title.contains(q, ignoreCase = true) || it.url.contains(q, ignoreCase = true) }
         .distinctBy { it.url }
         .filter { it.url !in marked }
         .take(3)
-        .map { Suggestion(it.title.ifBlank { it.url }, it.url, "\u21ba") }
+        .map { Suggestion(it.title.ifBlank { it.url }, it.url, "history", "\u21ba") }
     val fromEngine = remote
         .filter { !it.equals(q, ignoreCase = true) }
         .take(6)
-        .map { Suggestion(it, it, "\ud83d\udd0d") }
+        .map { Suggestion(it, it, "search", "\ud83d\udd0d") }
     return fromBookmarks + fromHistory + fromEngine
 }
 
@@ -162,26 +172,35 @@ internal fun SuggestionRows(
                 Modifier
                     .fillMaxWidth()
                     .clickable { onPick(s.value) }
-                    .padding(start = 16.dp),
+                    .padding(start = 12.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(s.glyph, Modifier.width(30.dp))
+                Box(
+                    Modifier.size(32.dp).clip(CircleShape).background(cs.surfaceVariant),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AppIcon(s.icon, size = 18.dp, tint = cs.onSurfaceVariant, fallback = s.iconFallback)
+                }
+                Spacer(Modifier.width(12.dp))
                 Text(
                     s.label,
-                    Modifier.weight(1f).padding(vertical = 13.dp),
+                    Modifier.weight(1f).padding(vertical = 14.dp),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     color = cs.onSurface,
                 )
                 if (onFill != null) {
-                    Text(
-                        "\u2196",
-                        fontSize = 22.sp,
-                        color = cs.onSurfaceVariant,
-                        modifier = Modifier
-                            .clickable { onFill(s.value) }
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                    )
+                    Box(
+                        Modifier.size(44.dp).clip(CircleShape).clickable { onFill(s.value) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        AppIcon(
+                            "arrow_up_left",
+                            size = 20.dp,
+                            tint = cs.onSurfaceVariant,
+                            fallback = "\u2196",
+                        )
+                    }
                 }
             }
         }
@@ -196,13 +215,19 @@ internal fun CurrentUrlRow(url: String, onOpen: () -> Unit, onCopy: () -> Unit) 
         Modifier
             .fillMaxWidth()
             .clickable { onOpen() }
-            .padding(start = 16.dp, end = 4.dp),
+            .padding(start = 12.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("\ud83c\udf10", Modifier.width(30.dp))
+        Box(
+            Modifier.size(32.dp).clip(CircleShape).background(cs.primaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            AppIcon("globe", size = 18.dp, tint = cs.onPrimaryContainer, fallback = "\ud83c\udf10")
+        }
+        Spacer(Modifier.width(12.dp))
         Text(
             shortUrl(url),
-            Modifier.weight(1f).padding(vertical = 13.dp),
+            Modifier.weight(1f).padding(vertical = 14.dp),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             color = cs.primary,

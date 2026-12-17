@@ -233,7 +233,7 @@ internal fun BrowserPromptHost(browser: BrowserController) {
             // permission and media: a site wants to use the location, camera, microphone or notifications
             onDismissRequest = { reply(PromptAnswer(false)) },
             title = { Text(p.host) },
-            text = { Text("This site " + p.message + ". Your choice is remembered; you can change it with the lock in the address bar.") },
+            text = { Text("This site " + p.message + ". Your choice is remembered; you can change it with the shield in the address bar.") },
             confirmButton = { TextButton(onClick = { reply(PromptAnswer(true)) }) { Text("Allow") } },
             dismissButton = { TextButton(onClick = { reply(PromptAnswer(false)) }) { Text("Block") } },
         )

@@ -64,7 +64,7 @@ internal fun GlobalDialogs(vm: AgentViewModel, browser: BrowserController, onOpe
     // Questions from pages: alert, confirm, dropdown lists, file picker, permissions.
     BrowserPromptHost(browser)
 
-    // The lock in the address bar: site permissions and clearing the data of the site.
+    // The shield in the address bar: site permissions and clearing the data of the site.
     SiteInfoDialog(browser)
 
     // A link that belongs to another app: open it there?

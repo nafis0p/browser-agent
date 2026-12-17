@@ -9,7 +9,7 @@ import org.mozilla.geckoview.StorageController
 /**
  * Cookies and stored data of sites, Firefox's own memory of what a site may do, and the settings of
  * the Firefox engine that the user can choose (cookie policy, https-only mode, privacy signal,
- * text size).
+ * fingerprinting protection, text size).
  */
 class SiteData(private val runtime: GeckoRuntime) {
     /** The part of the host that cookies are shared by (example.com for www.example.com). */
@@ -88,6 +88,7 @@ class SiteData(private val runtime: GeckoRuntime) {
             settings.setAllowInsecureConnections(level)
         }
         runCatching { settings.setGlobalPrivacyControl(sp.getBoolean("gpc", false)) }
+        runCatching { settings.setFingerprintingProtection(sp.getBoolean("resist_fp", false)) }
         runCatching {
             settings.setAutomaticFontSizeAdjustment(false)
             settings.setFontSizeFactor(sp.getInt("text_size", 100) / 100f)

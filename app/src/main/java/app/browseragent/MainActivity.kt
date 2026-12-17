@@ -59,6 +59,9 @@ class MainActivity : ComponentActivity() {
         browser.extensions.siteData.applySettings(this)
         vm.prefs.onRuntimeChanged = { browser.extensions.siteData.applySettings(this) }
         vm.prefs.onClearData = { done -> browser.extensions.siteData.clearEverything(done) }
+        vm.prefs.onForgetPermissions = { site ->
+            browser.extensions.siteData.forgetFirefoxPermissions(site)
+        }
         if (savedInstanceState == null && clearOnExitWanted()) {
             // The app was closed before: what it kept is removed now.
             browser.extensions.siteData.clearEverything { }

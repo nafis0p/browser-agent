@@ -3,9 +3,11 @@ package app.browseragent.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
@@ -22,14 +24,9 @@ import app.browseragent.agent.AgentViewModel
 private fun SwitchRow(title: String, sub: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Card(Modifier.fillMaxWidth()) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleMedium)
-                Text(
-                    sub,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            if (sub.isNotEmpty()) InfoButton(sub, alignToEnd = true)
+            Spacer(Modifier.width(8.dp))
             Switch(checked = checked, onCheckedChange = onChange)
         }
     }
@@ -43,7 +40,11 @@ fun AiPrivacyScreen(vm: AgentViewModel) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text("Behaviour & privacy", style = MaterialTheme.typography.titleLarge)
+        HelpTitle(
+            "Behaviour & privacy",
+            "You can pause a running agent with the Pause button in the AI panel, and switch activity " +
+                "sharing from its \u22ee menu.",
+        )
         SwitchRow(
             "AI assistant",
             "Off: the AI chat stops working and nothing is sent to any AI provider. The browser works as usual.",
@@ -56,10 +57,5 @@ fun AiPrivacyScreen(vm: AgentViewModel) {
                 "fields for personal data are never shared in either case.",
             p.shareActivity,
         ) { p.chooseShareActivity(it) }
-        Text(
-            "You can also pause a running agent with the Pause button in the AI panel, and switch activity " +
-                "sharing from its \u22ee menu.",
-            style = MaterialTheme.typography.bodySmall,
-        )
     }
 }

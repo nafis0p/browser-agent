@@ -2,6 +2,7 @@ package app.browseragent.ui
 
 import android.app.role.RoleManager
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
@@ -23,6 +24,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import app.browseragent.agent.AgentViewModel
+import app.browseragent.browser.SitePermissions
 import app.browseragent.data.ACCENTS
 import app.browseragent.data.AppPrefs
 import app.browseragent.data.CustomEngine
@@ -110,23 +112,18 @@ private fun EngineRow(name: String, selected: Boolean, modifier: Modifier, onCli
     }
 }
 
-/** A title with a short explanation and a switch. */
+/** A title with a short explanation behind an "i" button, and a switch. */
 @Composable
 private fun SwitchLine(title: String, sub: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(
-                sub,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+        if (sub.isNotEmpty()) InfoButton(sub, alignToEnd = true)
+        Spacer(Modifier.width(8.dp))
         Switch(checked = checked, onCheckedChange = onChange)
     }
 }
 
-/** A choice with a title and a short explanation (one of several, like a radio button). */
+/** A choice with a title and a short explanation behind an "i" button (one of several, like a radio button). */
 @Composable
 private fun ChoiceLine(title: String, sub: String, selected: Boolean, onClick: () -> Unit) {
     Row(
@@ -134,16 +131,12 @@ private fun ChoiceLine(title: String, sub: String, selected: Boolean, onClick: (
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RadioButton(selected = selected, onClick = onClick)
-        Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            if (sub.isNotEmpty()) {
-                Text(
-                    sub,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
+        Text(
+            title,
+            Modifier.weight(1f).padding(vertical = 12.dp),
+            style = MaterialTheme.typography.titleSmall,
+        )
+        if (sub.isNotEmpty()) InfoButton(sub, alignToEnd = true)
     }
 }
 
@@ -195,10 +188,9 @@ internal fun AppearanceSettings(vm: AgentViewModel, prefs: AppPrefs) {
 
         HorizontalDivider(Modifier.padding(vertical = 4.dp))
 
-        Text("Text size", style = MaterialTheme.typography.titleLarge)
-        Text(
+        HelpTitle(
+            "Text size",
             "Makes the text of every web page bigger or smaller. Page zoom in the menu works for one site only.",
-            style = MaterialTheme.typography.bodySmall,
         )
         Text(size.roundToInt().toString() + "%", style = MaterialTheme.typography.titleMedium)
         Slider(
@@ -229,10 +221,9 @@ internal fun HomeSettings(vm: AgentViewModel) {
     var note by remember { mutableStateOf("") }
 
     Page {
-        Text("Homepage", style = MaterialTheme.typography.titleLarge)
-        Text(
+        HelpTitle(
+            "Homepage",
             "The page that opens when you start the app and have no open tabs. Leave it empty to show the built-in start page.",
-            style = MaterialTheme.typography.bodySmall,
         )
         OutlinedTextField(
             value = homepage,
@@ -250,10 +241,9 @@ internal fun HomeSettings(vm: AgentViewModel) {
 
         HorizontalDivider(Modifier.padding(vertical = 4.dp))
 
-        Text("Start-page shortcuts", style = MaterialTheme.typography.titleLarge)
-        Text(
+        HelpTitle(
+            "Start-page shortcuts",
             "You can also pin the open page from the menu in the browser.",
-            style = MaterialTheme.typography.bodySmall,
         )
         for (r in rows) {
             Card(Modifier.fillMaxWidth()) {
@@ -318,10 +308,9 @@ internal fun SearchSettings(vm: AgentViewModel, prefs: AppPrefs) {
     }
 
     Page {
-        Text("Search engine", style = MaterialTheme.typography.titleLarge)
-        Text(
+        HelpTitle(
+            "Search engine",
             "While you type in the address bar, a row under the suggestions lets you search with another engine for one search only.",
-            style = MaterialTheme.typography.bodySmall,
         )
         for (e in SEARCH_ENGINES) {
             EngineRow(e.name, vm.searchEngine == e.key, Modifier.fillMaxWidth()) {
@@ -355,12 +344,13 @@ internal fun SearchSettings(vm: AgentViewModel, prefs: AppPrefs) {
 
         HorizontalDivider(Modifier.padding(vertical = 4.dp))
 
-        Text("Add a search engine", style = MaterialTheme.typography.titleMedium)
-        Text(
+        HelpTitle(
+            "Add a search engine",
             "Search for the word test on that site, copy the address of the results page and paste it " +
                 "below. The app finds the search word and replaces it with %s for you. You can also paste " +
-                "an address that already contains %s.",
-            style = MaterialTheme.typography.bodySmall,
+                "an address that already contains %s. The suggestions address returns ideas while you type " +
+                "(it must answer in the common OpenSearch format); leave it empty for no suggestions.",
+            style = MaterialTheme.typography.titleMedium,
         )
         OutlinedTextField(
             value = newName,
@@ -396,11 +386,6 @@ internal fun SearchSettings(vm: AgentViewModel, prefs: AppPrefs) {
             label = { Text("Suggestions address (optional)") },
             placeholder = { Text("https://example.com/suggest?q=%s") },
             modifier = Modifier.fillMaxWidth(),
-        )
-        Text(
-            "The address that returns ideas while you type, with %s for the typed text. It must answer in " +
-                "the common OpenSearch format. Leave it empty for no suggestions.",
-            style = MaterialTheme.typography.bodySmall,
         )
         Button(
             onClick = {
@@ -457,12 +442,11 @@ internal fun TabSettings(prefs: AppPrefs) {
 
         HorizontalDivider(Modifier.padding(vertical = 4.dp))
 
-        Text("Put unused tabs to sleep", style = MaterialTheme.typography.titleLarge)
-        Text(
+        HelpTitle(
+            "Put unused tabs to sleep",
             "A tab you are not looking at frees its memory after this time. It keeps its address and " +
                 "loads again when you open it. This helps a lot when many tabs are open. Private tabs and the tab the AI " +
                 "works in never sleep. At most five tabs stay awake at the same time.",
-            style = MaterialTheme.typography.bodySmall,
         )
         for ((minutes, label) in SLEEP_CHOICES) {
             Row(
@@ -477,6 +461,98 @@ internal fun TabSettings(prefs: AppPrefs) {
     }
 }
 
+// ==================================================================== Permissions
+
+private fun permissionLabel(kind: String): String = when (kind) {
+    "location" -> "Location"
+    "camera" -> "Camera"
+    "microphone" -> "Microphone"
+    "notifications" -> "Notifications"
+    else -> kind
+}
+
+/** What sites may use, and the Android permissions the app itself needs. */
+@Composable
+internal fun PermissionsSettings(prefs: AppPrefs) {
+    val ctx = LocalContext.current
+    val perms = remember { SitePermissions.get(ctx) }
+    var note by remember { mutableStateOf("") }
+
+    fun resetSite(site: String) {
+        perms.reset(site)
+        prefs.onForgetPermissions?.invoke(site)
+        note = "The site asks again next time."
+    }
+
+    Page {
+        HelpTitle(
+            "Site permissions",
+            "Sites ask before they use your location, camera or microphone, or send notifications. " +
+                "Your answer is remembered for that site. Clear it here to make the site ask again.",
+        )
+
+        val sites = perms.sites()
+        if (sites.isEmpty()) {
+            Text(
+                "No site has asked yet.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        for (site in sites) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(site, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                        TextButton(onClick = { resetSite(site) }) { Text("Reset") }
+                    }
+                    for (kind in SitePermissions.KINDS) {
+                        PermissionRow(permissionLabel(kind), perms.get(site, kind)) { value ->
+                            perms.set(site, kind, value)
+                            prefs.onForgetPermissions?.invoke(site)
+                        }
+                    }
+                }
+            }
+        }
+        if (sites.isNotEmpty()) {
+            OutlinedButton(
+                onClick = {
+                    for (site in sites) prefs.onForgetPermissions?.invoke(site)
+                    perms.resetAll()
+                    note = "All site permissions were cleared."
+                },
+            ) { Text("Reset all site permissions") }
+        }
+
+        HorizontalDivider(Modifier.padding(vertical = 4.dp))
+
+        HelpTitle(
+            "Android permissions",
+            "Android also asks for location, camera, microphone and notifications the first time a " +
+                "site needs them. If a site is allowed here but Android has not given the app the " +
+                "permission, the system asks then. You can change these in Android's settings.",
+        )
+        Button(
+            onClick = {
+                try {
+                    ctx.startActivity(
+                        Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.fromParts("package", ctx.packageName, null),
+                        ),
+                    )
+                } catch (e: Exception) {
+                    Toast.makeText(ctx, "Open Android Settings > Apps > Browser Agent", Toast.LENGTH_LONG).show()
+                }
+            },
+        ) { Text("Open Android app settings") }
+
+        if (note.isNotEmpty()) Text(note, color = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
 // ==================================================================== Privacy & security
 
 private val AI_LINK_CHOICES = listOf(
@@ -486,7 +562,7 @@ private val AI_LINK_CHOICES = listOf(
     "private" to "Open in a private tab",
 )
 
-/** Default browser, cookies, secure connections, opening other apps, private tabs, and clearing data. */
+/** Default browser, cookies, secure connections, fingerprinting, opening other apps, private tabs, and clearing data. */
 @Composable
 internal fun BrowserPrivacySettings(vm: AgentViewModel, prefs: AppPrefs) {
     val cs = MaterialTheme.colorScheme
@@ -495,10 +571,9 @@ internal fun BrowserPrivacySettings(vm: AgentViewModel, prefs: AppPrefs) {
     val roleAnswer = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { }
 
     Page {
-        Text("Default browser", style = MaterialTheme.typography.titleLarge)
-        Text(
+        HelpTitle(
+            "Default browser",
             "Make this app open the web links you tap in other apps.",
-            style = MaterialTheme.typography.bodySmall,
         )
         Button(
             onClick = {
@@ -530,7 +605,11 @@ internal fun BrowserPrivacySettings(vm: AgentViewModel, prefs: AppPrefs) {
 
         HorizontalDivider(Modifier.padding(vertical = 4.dp))
 
-        Text("Cookies", style = MaterialTheme.typography.titleLarge)
+        HelpTitle(
+            "Cookies",
+            "Ads and trackers are blocked by the uBlock Origin extension (Extensions in the side menu). " +
+                "The options here cover cookies, connections and fingerprinting, not a second block list.",
+        )
         ChoiceLine(
             "Accept all cookies",
             "Sites can remember you (logins, carts). This is how most browsers work.",
@@ -586,6 +665,17 @@ internal fun BrowserPrivacySettings(vm: AgentViewModel, prefs: AppPrefs) {
 
         HorizontalDivider(Modifier.padding(vertical = 4.dp))
 
+        Text("Fingerprinting", style = MaterialTheme.typography.titleLarge)
+        SwitchLine(
+            "Resist fingerprinting",
+            "Sites combine details of your phone and browser to recognise you across visits. " +
+                "This makes the browser look like other browsers, so you are harder to tell apart. " +
+                "Some sites may ask you to solve a captcha or show a simpler page.",
+            prefs.resistFingerprinting,
+        ) { prefs.chooseResistFingerprinting(it) }
+
+        HorizontalDivider(Modifier.padding(vertical = 4.dp))
+
         Text("Opening other apps", style = MaterialTheme.typography.titleLarge)
         SwitchLine(
             "Ask before opening in app",
@@ -600,10 +690,9 @@ internal fun BrowserPrivacySettings(vm: AgentViewModel, prefs: AppPrefs) {
 
         HorizontalDivider(Modifier.padding(vertical = 4.dp))
 
-        Text("Links in AI answers", style = MaterialTheme.typography.titleLarge)
-        Text(
+        HelpTitle(
+            "Links in AI answers",
             "What happens when you tap a link in an answer of the AI.",
-            style = MaterialTheme.typography.bodySmall,
         )
         for ((value, label) in AI_LINK_CHOICES) {
             Row(

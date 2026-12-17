@@ -30,21 +30,22 @@ import app.browseragent.agent.AgentViewModel
 import app.browseragent.data.AppPrefs
 
 private enum class SPage {
-    HUB, APPEARANCE, HOME, SEARCH, TABS, BPRIVACY, BACKUP,
+    HUB, APPEARANCE, HOME, SEARCH, TABS, PERMISSIONS, BPRIVACY, BACKUP,
     AI, PROVIDERS, FRAMEWORK, PROMPT, MCP, PRIVACY,
 }
 
 /** Where Back goes: AI sub-pages return to "AI settings", the rest to the main list. */
 private fun parentOf(p: SPage): SPage = when (p) {
     SPage.HUB -> SPage.HUB
-    SPage.APPEARANCE, SPage.HOME, SPage.SEARCH, SPage.TABS, SPage.BPRIVACY, SPage.BACKUP, SPage.AI -> SPage.HUB
+    SPage.APPEARANCE, SPage.HOME, SPage.SEARCH, SPage.TABS, SPage.PERMISSIONS, SPage.BPRIVACY, SPage.BACKUP, SPage.AI -> SPage.HUB
     else -> SPage.AI
 }
 
 /**
  * All settings pages live here.
  * Settings
- *   Appearance / Home page and shortcuts / Search / Tabs (gestures, sleep) / Privacy and security
+ *   Appearance / Home page and shortcuts / Search / Tabs (gestures, sleep) / Permissions /
+ *   Privacy and security
  *   AI settings
  *     Providers and models / Agent framework / Instructions and personal data / MCP servers /
  *     Behaviour and privacy
@@ -61,6 +62,7 @@ fun SettingsNav(vm: AgentViewModel, prefs: AppPrefs, onExit: () -> Unit) {
         SPage.HOME -> "Home page & shortcuts"
         SPage.SEARCH -> "Search"
         SPage.TABS -> "Tabs & gestures"
+        SPage.PERMISSIONS -> "Permissions"
         SPage.BPRIVACY -> "Privacy & security"
         SPage.BACKUP -> "Backup & restore"
         SPage.AI -> "AI settings"
@@ -88,6 +90,7 @@ fun SettingsNav(vm: AgentViewModel, prefs: AppPrefs, onExit: () -> Unit) {
                 SPage.HOME -> HomeSettings(vm)
                 SPage.SEARCH -> SearchSettings(vm, prefs)
                 SPage.TABS -> TabSettings(prefs)
+                SPage.PERMISSIONS -> PermissionsSettings(prefs)
                 SPage.BPRIVACY -> BrowserPrivacySettings(vm, prefs)
                 SPage.BACKUP -> BackupSettings(vm)
                 SPage.AI -> AiHub { page = it }
@@ -133,8 +136,14 @@ private fun MainHub(go: (SPage) -> Unit) {
             "\u25a2",
         ) { go(SPage.TABS) }
         HubRow(
+            "Permissions",
+            "Location, camera, microphone and notifications: the sites you answered, and Android's own permissions",
+            "pin",
+            "\u270b",
+        ) { go(SPage.PERMISSIONS) }
+        HubRow(
             "Privacy & security",
-            "Default browser, cookies, secure connections, other apps, private tabs, clearing data",
+            "Fingerprinting, cookies, secure connections, other apps, private tabs, clearing data",
             "sheild",
             "\ud83d\udee1\ufe0f",
         ) { go(SPage.BPRIVACY) }

@@ -6,7 +6,7 @@ import androidx.compose.runtime.mutableStateMapOf
 /**
  * What the user decided for each site: location, camera, microphone and notifications. A value is
  * allow or block; no value means ask. The decisions are kept on the phone and can be changed in the
- * site panel (the lock in the address bar).
+ * site panel (the shield in the address bar) or in Settings > Permissions.
  */
 class SitePermissions private constructor(context: Context) {
     private val sp = context.getSharedPreferences("site_permissions", Context.MODE_PRIVATE)
@@ -35,6 +35,15 @@ class SitePermissions private constructor(context: Context) {
     /** Every decision for the site is forgotten, so the site asks again. */
     fun reset(site: String) {
         for (kind in KINDS) set(site, kind, "")
+    }
+
+    /** Every site that has at least one decision, alphabetically. */
+    fun sites(): List<String> =
+        map.keys.map { it.substringBefore('|') }.distinct().sorted()
+
+    /** Forgets every decision, so every site asks again. */
+    fun resetAll() {
+        for (site in sites()) reset(site)
     }
 
     companion object {

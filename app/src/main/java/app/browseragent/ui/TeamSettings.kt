@@ -47,8 +47,7 @@ private fun RoleCard(
 
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(help, style = MaterialTheme.typography.bodySmall)
+            HelpTitle(title, help, style = MaterialTheme.typography.titleMedium)
             Box {
                 OutlinedButton(onClick = { menu = true }) {
                     Text("Model: " + alias.ifBlank { "active model" })
@@ -117,13 +116,12 @@ fun TeamSettingsScreen(vm: AgentViewModel) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text("Agent team", style = MaterialTheme.typography.titleLarge)
-        Text(
+        HelpTitle(
+            "Agent team",
             "Single agent: one AI does everything. Planner + executor + checker: a planner writes the " +
                 "steps, the executor does them in the browser, and a checker verifies the result and sends " +
                 "the executor back to fix problems. It uses more model calls, but catches mistakes and " +
                 "repeated actions. Each role can use a different model.",
-            style = MaterialTheme.typography.bodySmall,
         )
 
         if (mode == "single") {

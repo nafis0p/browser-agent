@@ -18,7 +18,7 @@ data class CustomEngine(val name: String, val template: String, val suggest: Str
 /**
  * Interface, tab, gesture and privacy preferences that the screens can observe. The browser engine
  * reads a few of them straight from the same file (ask_before_app, open_web_in_apps, pw_offer,
- * pw_autofill, cookie_mode, https_mode, gpc, text_size, clear_on_exit).
+ * pw_autofill, cookie_mode, https_mode, gpc, resist_fp, text_size, clear_on_exit).
  */
 class AppPrefs(context: Context) {
     private val sp = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
@@ -30,6 +30,9 @@ class AppPrefs(context: Context) {
 
     /** Set by the activity: removes the cookies, site data and caches of every site. */
     var onClearData: (((Boolean) -> Unit) -> Unit)? = null
+
+    /** Set by the activity: makes Firefox forget the remembered answers for a site. */
+    var onForgetPermissions: ((String) -> Unit)? = null
 
     // No longer used by the screens (the navigation bar is always at the top), kept so that
     // older saved settings still load.
@@ -102,6 +105,10 @@ class AppPrefs(context: Context) {
 
     /** True: sites are told with the Global Privacy Control signal not to sell or share the data. */
     var privacySignal by mutableStateOf(sp.getBoolean("gpc", false))
+        private set
+
+    /** True: fingerprinting protection makes the browser look like other browsers. */
+    var resistFingerprinting by mutableStateOf(sp.getBoolean("resist_fp", false))
         private set
 
     /** Size of the text of web pages in percent (100 is normal). */
@@ -198,6 +205,12 @@ class AppPrefs(context: Context) {
     fun choosePrivacySignal(on: Boolean) {
         privacySignal = on
         sp.edit().putBoolean("gpc", on).apply()
+        onRuntimeChanged?.invoke()
+    }
+
+    fun chooseResistFingerprinting(on: Boolean) {
+        resistFingerprinting = on
+        sp.edit().putBoolean("resist_fp", on).apply()
         onRuntimeChanged?.invoke()
     }
 

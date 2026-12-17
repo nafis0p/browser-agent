@@ -103,11 +103,10 @@ internal fun BackupSettings(vm: AgentViewModel) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text("Back up", style = MaterialTheme.typography.titleLarge)
-        Text(
+        HelpTitle(
+            "Back up",
             "Saves your AI providers and keys, models, MCP servers, personal data, instructions, browser settings and bookmarks in one file. " +
                 "The file is encrypted with a passphrase that you choose now: without it nobody can open the file, not even you.",
-            style = MaterialTheme.typography.bodySmall,
         )
         OutlinedTextField(
             value = exportPass,
@@ -127,14 +126,15 @@ internal fun BackupSettings(vm: AgentViewModel) {
         )
         TextButton(onClick = { showExportPass = !showExportPass }) { Text(if (showExportPass) "Hide passphrase" else "Show passphrase") }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                Text("Include saved passwords", style = MaterialTheme.typography.titleSmall)
-                Text(
-                    "The logins of the password manager are put in the file too (encrypted like the rest).",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                )
-            }
+            Text(
+                "Include saved passwords",
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            InfoButton(
+                "The logins of the password manager are put in the file too (encrypted like the rest).",
+                alignToEnd = true,
+            )
             Switch(checked = withPasswords, onCheckedChange = { withPasswords = it })
         }
         Button(
@@ -174,10 +174,9 @@ internal fun BackupSettings(vm: AgentViewModel) {
 
         HorizontalDivider(Modifier.padding(vertical = 8.dp))
 
-        Text("Restore", style = MaterialTheme.typography.titleLarge)
-        Text(
+        HelpTitle(
+            "Restore",
             "Choose a backup file and type its passphrase. The AI data and the settings are replaced by the ones in the file; bookmarks and passwords are added to what you already have.",
-            style = MaterialTheme.typography.bodySmall,
         )
         OutlinedTextField(
             value = restorePass,
@@ -198,15 +197,6 @@ internal fun BackupSettings(vm: AgentViewModel) {
             Text(note, color = if (noteIsError) cs.error else cs.primary)
         }
 
-        HorizontalDivider(Modifier.padding(vertical = 8.dp))
-        Text("Switching from a test build to a release", style = MaterialTheme.typography.titleMedium)
-        Text(
-            "Android does not let an app be replaced by a version signed with another key. So: 1) save a backup here, " +
-                "2) copy the file somewhere safe (it must not stay only in this app), 3) uninstall the test build, 4) install the release, " +
-                "5) open this page again and restore the file. After that updates install over each other and nothing is lost.",
-            style = MaterialTheme.typography.bodySmall,
-            color = cs.onSurfaceVariant,
-        )
         Spacer(Modifier.height(24.dp))
     }
 

@@ -19,7 +19,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.browseragent.agent.AgentViewModel
 import app.browseragent.browser.BrowserController
 import app.browseragent.data.Shortcut
@@ -129,22 +128,11 @@ internal fun StartPage(
 
 @Composable
 private fun ShortcutTile(s: Shortcut, modifier: Modifier, onClick: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
     Column(
         modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(
-            Modifier.size(52.dp).clip(CircleShape).background(cs.primaryContainer),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                s.title.take(1).uppercase(),
-                color = cs.onPrimaryContainer,
-                fontWeight = FontWeight.Bold,
-                fontSize = 20.sp,
-            )
-        }
+        Favicon(s.url, s.title, 52.dp)
         Spacer(Modifier.height(6.dp))
         Text(s.title, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }

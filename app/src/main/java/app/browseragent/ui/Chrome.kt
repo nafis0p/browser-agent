@@ -1,5 +1,6 @@
 package app.browseragent.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,6 +19,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.TextRange
@@ -70,7 +72,7 @@ class AddressState {
 /**
  * The rounded address field. The caller decides how wide it is through the modifier. While it is
  * edited it shows the whole address (selected, so typing replaces it); otherwise a short form.
- * The lock (or warning) in front of the address opens the site panel.
+ * The shield (or warning) in front of the address opens the site panel.
  */
 @Composable
 internal fun AddressBar(
@@ -85,29 +87,23 @@ internal fun AddressBar(
 
     Surface(
         shape = RoundedCornerShape(26.dp),
-        color = cs.surfaceVariant,
+        color = cs.surfaceContainerHighest,
+        border = if (editing) BorderStroke(1.5.dp, cs.primary) else null,
         modifier = modifier.padding(horizontal = 4.dp, vertical = 6.dp).height(46.dp),
     ) {
-        Row(Modifier.padding(start = 4.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(start = 2.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             if (!editing && !browser.isHome) {
                 val u = browser.url
                 val secure = u.startsWith("https")
                 val insecure = !secure && u.startsWith("http")
-                Box(
-                    Modifier
-                        .clip(CircleShape)
-                        .clickable { SiteInfoState.open = true }
-                        .padding(horizontal = 8.dp, vertical = 10.dp),
-                ) {
-                    AppIcon(
-                        name = if (secure) "lock" else if (insecure) "warning" else "info",
-                        size = 18.dp,
-                        tint = cs.onSurfaceVariant,
-                        fallback = if (secure) "\ud83d\udd12" else if (insecure) "\u26a0\ufe0f" else "\u24d8",
-                    )
-                }
+                BarIcon(
+                    icon = if (secure) "sheild" else if (insecure) "warning" else "info",
+                    fallback = if (secure) "\ud83d\udee1\ufe0f" else if (insecure) "\u26a0\ufe0f" else "\u24d8",
+                    tint = if (insecure) cs.error else cs.onSurfaceVariant,
+                    onClick = { SiteInfoState.open = true },
+                )
             } else {
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(10.dp))
             }
             BasicTextField(
                 value = shown,
@@ -147,29 +143,29 @@ internal fun AddressBar(
             )
             if (editing) {
                 if (state.field.text.isNotEmpty()) {
-                    Box(
-                        Modifier
-                            .clip(CircleShape)
-                            .clickable { state.field = TextFieldValue("") }
-                            .padding(8.dp),
-                    ) { AppIcon("close", size = 20.dp, tint = cs.onSurface, fallback = "\u2715") }
+                    BarIcon("close", "\u2715", cs.onSurfaceVariant) { state.field = TextFieldValue("") }
                 }
             } else if (!browser.isHome) {
-                Box(
-                    Modifier
-                        .clip(CircleShape)
-                        .clickable { if (browser.isLoading) browser.stopLoading() else browser.reload() }
-                        .padding(8.dp),
+                BarIcon(
+                    icon = if (browser.isLoading) "close" else "refresh",
+                    fallback = if (browser.isLoading) "\u2715" else "\u27f3",
+                    tint = cs.onSurfaceVariant,
                 ) {
-                    AppIcon(
-                        name = if (browser.isLoading) "close" else "refresh",
-                        size = 20.dp,
-                        tint = cs.onSurface,
-                        fallback = if (browser.isLoading) "\u2715" else "\u27f3",
-                    )
+                    if (browser.isLoading) browser.stopLoading() else browser.reload()
                 }
             }
         }
+    }
+}
+
+/** A round, comfortably tappable icon in the bar (shield, clear, reload). */
+@Composable
+private fun BarIcon(icon: String, fallback: String, tint: Color, onClick: () -> Unit) {
+    Box(
+        Modifier.size(38.dp).clip(CircleShape).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        AppIcon(icon, size = 20.dp, tint = tint, fallback = fallback)
     }
 }
 
@@ -233,16 +229,44 @@ private fun AiButton(open: Boolean, busy: Boolean, size: Dp, onClick: () -> Unit
     }
 }
 
+/** A small checkbox at the end of a row. The row itself is the tap target; the box only shows state. */
 @Composable
-internal fun MenuRow(label: String, onClick: () -> Unit) {
-    DropdownMenuItem(text = { Text(label) }, onClick = onClick)
+internal fun RowCheckbox(checked: Boolean, enabled: Boolean = true) {
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+        Checkbox(
+            checked = checked,
+            onCheckedChange = null,
+            enabled = enabled,
+            modifier = Modifier.padding(start = 10.dp).size(22.dp),
+        )
+    }
 }
 
 /**
- * The one bar of the browser, at the top: home, address bar, AI button, tabs, menu.
- * While the address bar is edited it takes the whole width: a back arrow replaces the home
- * button and the other buttons are hidden. The menu opens the side panel (which also has back,
- * forward and reload).
+ * A menu entry. With [checked] not null it shows a checkbox at the end (the entry toggles it), which
+ * is used for on/off actions such as sharing the activity with the AI.
+ */
+@Composable
+internal fun MenuRow(label: String, checked: Boolean? = null, onClick: () -> Unit) {
+    DropdownMenuItem(
+        text = {
+            if (checked == null) {
+                Text(label)
+            } else {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(label, Modifier.weight(1f))
+                    RowCheckbox(checked)
+                }
+            }
+        },
+        onClick = onClick,
+    )
+}
+
+/**
+ * The one bar of the browser, at the top: address bar, AI button, tabs, menu.
+ * While the address bar is edited it takes the whole width: a back arrow appears and the other
+ * buttons are hidden. The menu opens the side panel (which also has back, forward and reload).
  */
 @Composable
 internal fun TopBar(
@@ -262,14 +286,8 @@ internal fun TopBar(
         ) {
             if (address.editing) {
                 NavButton("arrow-back", "\u2190", true, 38.dp) { focus.clearFocus() }
-            } else {
-                NavButton("home", "\u2302", !browser.isHome, 38.dp) { browser.showHome() }
             }
-            if (browser.isHome) {
-                Spacer(Modifier.weight(1f))
-            } else {
-                AddressBar(browser, address, Modifier.weight(1f))
-            }
+            AddressBar(browser, address, Modifier.weight(1f))
             if (!address.editing) {
                 if (vm.prefs.agentEnabled) AiButton(aiOpen, vm.running, 42.dp, onToggleAi)
                 TabButton(browser.tabs.size, 38.dp) { go(Page.TABS) }

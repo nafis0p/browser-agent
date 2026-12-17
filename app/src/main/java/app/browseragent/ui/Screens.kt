@@ -79,11 +79,10 @@ internal fun ProvidersScreen(vm: AgentViewModel) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text("Providers", style = MaterialTheme.typography.titleLarge)
-        Text(
+        HelpTitle(
+            "Providers",
             "Any OpenAI-compatible API. Keys are stored encrypted on this device. " +
                 "Use models that support tool calling.",
-            style = MaterialTheme.typography.bodySmall,
         )
         for (p in providers) {
             Card(Modifier.fillMaxWidth()) {
@@ -118,11 +117,10 @@ internal fun ProvidersScreen(vm: AgentViewModel) {
 
         HorizontalDivider()
 
-        Text("Models", style = MaterialTheme.typography.titleLarge)
-        Text(
+        HelpTitle(
+            "Models",
             "Each model is tried route by route until one works (429 or errors fall through to the next). " +
                 "One route per line, written as  Provider: model-id",
-            style = MaterialTheme.typography.bodySmall,
         )
         for (e in aliasEdits) {
             Card(Modifier.fillMaxWidth()) {
@@ -213,11 +211,10 @@ internal fun McpScreen(vm: AgentViewModel) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text("MCP servers", style = MaterialTheme.typography.titleLarge)
-        Text(
+        HelpTitle(
+            "MCP servers",
             "Remote servers only (a Streamable HTTP URL). Local stdio servers cannot run on a phone. " +
                 "Save and test to load a server's tools; then choose for each tool: Always allow, Ask, or Block.",
-            style = MaterialTheme.typography.bodySmall,
         )
         for (s in servers) {
             Card(Modifier.fillMaxWidth()) {

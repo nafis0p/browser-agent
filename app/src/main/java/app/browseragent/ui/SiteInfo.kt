@@ -13,13 +13,13 @@ import androidx.compose.ui.unit.dp
 import app.browseragent.browser.BrowserController
 import app.browseragent.browser.SitePermissions
 
-/** Whether the site panel (the lock in the address bar) is open. */
+/** Whether the site panel (the shield in the address bar) is open. */
 object SiteInfoState {
     var open by mutableStateOf(false)
 }
 
 @Composable
-private fun PermissionRow(label: String, value: String, onPick: (String) -> Unit) {
+internal fun PermissionRow(label: String, value: String, onPick: (String) -> Unit) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(label, style = MaterialTheme.typography.titleSmall)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -31,7 +31,7 @@ private fun PermissionRow(label: String, value: String, onPick: (String) -> Unit
 }
 
 /**
- * What the lock in the address bar opens: whether the connection is encrypted, what the site may
+ * What the shield in the address bar opens: whether the connection is encrypted, what the site may
  * use (location, camera, microphone, notifications), and a button that removes the cookies and
  * stored data of the site.
  */
@@ -62,8 +62,8 @@ internal fun SiteInfoDialog(browser: BrowserController) {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     when {
-                        url.startsWith("https") -> "\ud83d\udd12 The connection to this site is encrypted (https)."
-                        url.startsWith("http") -> "\u26a0\ufe0f Not secure: this connection is not encrypted. Do not enter passwords or card numbers here."
+                        url.startsWith("https") -> "The connection to this site is encrypted (https)."
+                        url.startsWith("http") -> "Not secure: this connection is not encrypted. Do not enter passwords or card numbers here."
                         else -> "This page does not come from the internet (for example a saved page)."
                     },
                     style = MaterialTheme.typography.bodyMedium,
@@ -77,7 +77,17 @@ internal fun SiteInfoDialog(browser: BrowserController) {
                 }
                 if (site.isNotBlank()) {
                     HorizontalDivider()
-                    Text("Permissions for this site", style = MaterialTheme.typography.titleMedium)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Permissions for this site",
+                            Modifier.weight(1f),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        InfoButton(
+                            "Every site you answered is listed in Settings > Permissions.",
+                            alignToEnd = true,
+                        )
+                    }
                     PermissionRow("Location", perms.get(site, "location")) { choose("location", it) }
                     PermissionRow("Camera", perms.get(site, "camera")) { choose("camera", it) }
                     PermissionRow("Microphone", perms.get(site, "microphone")) { choose("microphone", it) }

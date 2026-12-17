@@ -13,7 +13,9 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -101,7 +103,15 @@ fun AppRoot(vm: AgentViewModel, browser: BrowserController, prefs: AppPrefs) {
                 when (page) {
                     Page.SETTINGS -> SettingsNav(vm, prefs) { page = Page.BROWSER }
                     else -> Column(Modifier.fillMaxSize()) {
-                        SubBar(titleOf(page)) { page = backTo }
+                        SubBar(
+                            titleOf(page),
+                            info = if (page == Page.PASSWORDS) {
+                                "Saved on this phone only, encrypted with a key of the Android Keystore. " +
+                                    "Nothing is sent anywhere, and the AI never sees these passwords."
+                            } else {
+                                null
+                            },
+                        ) { page = backTo }
                         Box(Modifier.weight(1f)) {
                             when (page) {
                                 Page.HISTORY -> HistoryScreen(vm, browser) { page = Page.BROWSER }
@@ -150,13 +160,17 @@ fun AppRoot(vm: AgentViewModel, browser: BrowserController, prefs: AppPrefs) {
 }
 
 @Composable
-private fun SubBar(title: String, onBack: () -> Unit) {
+private fun SubBar(title: String, info: String? = null, onBack: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TextButton(onClick = onBack) { Text("\u2190 Back") }
         Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (info != null) {
+            Spacer(Modifier.width(4.dp))
+            InfoButton(info)
+        }
     }
 }
 
@@ -222,7 +236,7 @@ private fun BrowserPage(
 
     Column(Modifier.fillMaxSize()) {
         if (!hideBar) {
-            // The only bar: home, address bar, AI, tabs, menu. A private tab has a dark bar.
+            // The only bar: address bar, AI, tabs, menu. A private tab has a dark bar.
             val barScheme = if (privateTab) darkColorScheme(primary = Color(0xFFB39DFF)) else cs
             MaterialTheme(colorScheme = barScheme) {
                 Column(
@@ -316,11 +330,16 @@ private fun BrowserPage(
                 val showEngines = typed.isNotBlank() && !showCurrent
                 if (showCurrent || suggestions.isNotEmpty() || showEngines) {
                     Surface(
-                        Modifier.fillMaxWidth().align(Alignment.TopStart),
+                        Modifier
+                            .fillMaxWidth()
+                            .align(Alignment.TopStart)
+                            .padding(horizontal = 8.dp)
+                            .padding(top = 2.dp),
+                        shape = RoundedCornerShape(16.dp),
                         tonalElevation = 6.dp,
-                        shadowElevation = 6.dp,
+                        shadowElevation = 8.dp,
                     ) {
-                        Column {
+                        Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                             if (showCurrent) {
                                 CurrentUrlRow(
                                     url = pageUrl,
@@ -334,12 +353,16 @@ private fun BrowserPage(
                                         focus.clearFocus()
                                     },
                                 )
+                                if (suggestions.isNotEmpty() || showEngines) {
+                                    HorizontalDivider(Modifier.padding(horizontal = 12.dp))
+                                }
                             }
                             SuggestionRows(suggestions, onFill = { address.fill(it) }) { value ->
                                 browser.load(value)
                                 focus.clearFocus()
                             }
                             if (showEngines) {
+                                HorizontalDivider(Modifier.padding(horizontal = 12.dp))
                                 OneOffEngines(vm) { template ->
                                     browser.load(searchUrl(template, typed))
                                     focus.clearFocus()
@@ -414,6 +437,7 @@ private fun HistoryScreen(vm: AgentViewModel, browser: BrowserController, onOpen
                         .padding(vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    Favicon(h.url, h.title, 36.dp, Modifier.padding(end = 12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(h.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
                         Text(

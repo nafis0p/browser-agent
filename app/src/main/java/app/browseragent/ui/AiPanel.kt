@@ -77,9 +77,7 @@ internal fun AiPanel(vm: AgentViewModel, modifier: Modifier, onClose: () -> Unit
                             editing = -1
                             vm.newChat()
                         }
-                        MenuRow(
-                            if (vm.prefs.shareActivity) "\u2713 Share my activity with AI" else "Share my activity with AI",
-                        ) {
+                        MenuRow("Share my activity with AI", checked = vm.prefs.shareActivity) {
                             moreOpen = false
                             vm.prefs.chooseShareActivity(!vm.prefs.shareActivity)
                         }

@@ -442,6 +442,7 @@ class BrowserTab internal constructor(
         opened = false
         openedByEngine = false
         loading = false
+        owner.extensions.forget(id)
         session = newSession()
         wireSession(session)
         canBack = false
@@ -562,6 +563,7 @@ class BrowserTab internal constructor(
 
     fun destroy() {
         handler.removeCallbacksAndMessages(null)
+        owner.extensions.forget(id)
         if (opened) session.close()
     }
 

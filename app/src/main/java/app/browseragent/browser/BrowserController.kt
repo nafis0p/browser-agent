@@ -226,6 +226,8 @@ class BrowserController(context: Context) {
         }
 
         sleepHandler.postDelayed(sleepCheck, 60_000)
+        // When the list of add-ons changes, the buttons in the open tabs are updated too.
+        extensions.openTabs = { tabs.filter { it.isOpened() } }
         extensions.refresh()
 
         // Pages are loaded only after the extension is installed, so its content script
@@ -268,6 +270,8 @@ class BrowserController(context: Context) {
     private fun wire(tab: BrowserTab) {
         tab.session.setPromptDelegate(prompts.promptDelegate)
         tab.session.setPermissionDelegate(prompts.permissionDelegate)
+        // Add-on buttons show this tab's badge and title, so their session needs the delegates.
+        extensions.watch(tab)
     }
 
     /**

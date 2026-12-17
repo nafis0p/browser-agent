@@ -8,9 +8,11 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoSession
+import org.mozilla.geckoview.Image
 import org.mozilla.geckoview.WebExtension
 import org.mozilla.geckoview.WebExtensionController
 
@@ -23,23 +25,37 @@ class ExtItem(
     val version: String,
     val enabled: Boolean,
     val optionsUrl: String?,
-)
-
-/** A question to the user: this add-on wants to be installed with these permissions. */
-class ExtPrompt(
-    val name: String,
+    val homepageUrl: String?,
+    val amoUrl: String?,
+    val creator: String,
     val permissions: List<String>,
     val origins: List<String>,
-    val result: GeckoResult<WebExtension.PermissionPromptResponse>,
+    val allowedInPrivate: Boolean,
+    val blocklisted: Boolean,
+    val icon: Image?,
+)
+
+/** A question to the user: this add-on wants to be installed, updated or given more access. */
+class ExtPrompt(
+    val title: String,
+    val icon: Image?,
+    val permissions: List<String>,
+    val origins: List<String>,
+    val allowLabel: String,
+    val answer: (Boolean) -> Unit,
 )
 
 /** The page of an add-on's toolbar button (for example the uBlock Origin panel) while it is open. */
-class PopupInfo(val name: String, val session: GeckoSession)
+class PopupInfo(val name: String, val icon: Image?, val session: GeckoSession)
 
 /**
  * The add-ons (extensions) of the browser: install from the Mozilla add-on site, turn on and off,
- * remove, and use their toolbar button. Firefox on Android runs them, so ad blockers such as
- * uBlock Origin work. Add-ons also run in private tabs, so an ad blocker protects those too.
+ * remove, update, and use their toolbar button. Firefox on Android runs them, so ad blockers such
+ * as uBlock Origin work. Add-ons also run in private tabs, so an ad blocker protects those too.
+ *
+ * Each toolbar button has this tab's own state, such as the number uBlock Origin shows for what it
+ * blocked on the page, and a title that the add-on may change while it works. That is why the
+ * actions of a button are kept per tab and not only once for the browser.
  *
  * It also holds the site tools that need the Firefox runtime: clearing the data of a site and
  * showing web notifications.
@@ -55,20 +71,64 @@ class Extensions(private val runtime: GeckoRuntime) {
     /** The add-ons the user installed (the app's own helper add-on is not listed). */
     val installed = mutableStateListOf<ExtItem>()
 
-    /** The toolbar button of each add-on that has one, by add-on id. */
+    /** The default toolbar button of each add-on, by add-on id. */
     val actions = mutableStateMapOf<String, WebExtension.Action>()
 
-    /** Set while Firefox waits for the user to allow an installation. */
+    /** This tab's version of a toolbar button (badge, title, icon), by tab id and add-on id. */
+    private val tabActions = mutableStateMapOf<String, WebExtension.Action>()
+
+    /** The tabs whose sessions get the add-on button delegates. Set by the browser. */
+    internal var openTabs: (() -> List<BrowserTab>)? = null
+
+    /** Set while Firefox waits for the user to allow an installation or an update. */
     var prompt by mutableStateOf<ExtPrompt?>(null)
         private set
 
-    /** The name of the add-on that is being installed right now. */
+    /** What the app is doing with an add-on right now ("Adding...", "Updating..."). */
     var busy by mutableStateOf<String?>(null)
         private set
 
     /** Set while the panel of an add-on's button is shown. */
     var popup by mutableStateOf<PopupInfo?>(null)
         private set
+
+    private fun key(tabId: Int, id: String): String = tabId.toString() + ":" + id
+
+    /**
+     * The button of an add-on on one tab. A tab's action may only carry the fields that tab
+     * changed (say the blocked count), so the parts it left out come from the add-on's default
+     * button.
+     */
+    fun actionFor(tabId: Int, id: String): WebExtension.Action? {
+        val tab = tabActions[key(tabId, id)]
+        val default = actions[id]
+        if (tab == null) return default
+        if (default == null || tab === default) return tab
+        return runCatching { tab.withDefault(default) }.getOrDefault(tab)
+    }
+
+    private fun promptFor(
+        extension: WebExtension,
+        permissions: Array<String>,
+        origins: Array<String>,
+        title: String,
+        allowLabel: String,
+        answer: (Boolean) -> Unit,
+    ): ExtPrompt {
+        val p = ExtPrompt(
+            title = title,
+            icon = extension.metaData?.icon,
+            permissions = permissions.toList(),
+            origins = origins.toList(),
+            allowLabel = allowLabel,
+            answer = answer,
+        )
+        prompt = p
+        return p
+    }
+
+    private fun nameOf(extension: WebExtension): String =
+        extension.metaData?.name?.takeIf { it.isNotBlank() } ?: extension.id
 
     private val promptDelegate = object : WebExtensionController.PromptDelegate {
         override fun onInstallPromptRequest(
@@ -78,14 +138,51 @@ class Extensions(private val runtime: GeckoRuntime) {
             dataCollectionPermissions: Array<String>,
         ): GeckoResult<WebExtension.PermissionPromptResponse>? {
             val result = GeckoResult<WebExtension.PermissionPromptResponse>()
-            val name = extension.metaData?.name?.takeIf { it.isNotBlank() } ?: extension.id
-            prompt = ExtPrompt(name, permissions.toList(), origins.toList(), result)
+            promptFor(extension, permissions, origins, "Add " + nameOf(extension) + "?", "Add") { allow ->
+                result.complete(WebExtension.PermissionPromptResponse(allow, allow, allow))
+            }
+            return result
+        }
+
+        override fun onUpdatePrompt(
+            extension: WebExtension,
+            newPermissions: Array<String>,
+            newOrigins: Array<String>,
+            newDataCollectionPermissions: Array<String>,
+        ): GeckoResult<AllowOrDeny>? {
+            val result = GeckoResult<AllowOrDeny>()
+            promptFor(extension, newPermissions, newOrigins, "Update " + nameOf(extension) + "?", "Update") { allow ->
+                result.complete(if (allow) AllowOrDeny.ALLOW else AllowOrDeny.DENY)
+            }
+            return result
+        }
+
+        override fun onOptionalPrompt(
+            extension: WebExtension,
+            permissions: Array<String>,
+            origins: Array<String>,
+            dataCollectionPermissions: Array<String>,
+        ): GeckoResult<AllowOrDeny>? {
+            val result = GeckoResult<AllowOrDeny>()
+            promptFor(
+                extension,
+                permissions,
+                origins,
+                "Allow " + nameOf(extension) + " more access?",
+                "Allow",
+            ) { allow ->
+                result.complete(if (allow) AllowOrDeny.ALLOW else AllowOrDeny.DENY)
+            }
             return result
         }
     }
 
     private val actionDelegate = object : WebExtension.ActionDelegate {
         override fun onBrowserAction(extension: WebExtension, session: GeckoSession?, action: WebExtension.Action) {
+            if (session == null) actions[extension.id] = action
+        }
+
+        override fun onPageAction(extension: WebExtension, session: GeckoSession?, action: WebExtension.Action) {
             if (session == null) actions[extension.id] = action
         }
 
@@ -96,8 +193,20 @@ class Extensions(private val runtime: GeckoRuntime) {
             showPopup(extension)
     }
 
+    // Firefox tells us when an add-on is ready, installed, removed or switched on and off. The
+    // pages are kept in step with it (for example the options page exists only once it is ready).
+    private val addonDelegate = object : WebExtensionController.AddonManagerDelegate {
+        override fun onReady(extension: WebExtension) { refresh() }
+        override fun onInstalled(extension: WebExtension) { refresh() }
+        override fun onUninstalled(extension: WebExtension) { refresh() }
+        override fun onEnabled(extension: WebExtension) { refresh() }
+        override fun onDisabled(extension: WebExtension) { refresh() }
+        override fun onOptionalPermissionsChanged(extension: WebExtension) { refresh() }
+    }
+
     init {
         controller.setPromptDelegate(promptDelegate)
+        controller.setAddonManagerDelegate(addonDelegate)
     }
 
     /**
@@ -117,16 +226,18 @@ class Extensions(private val runtime: GeckoRuntime) {
         closePopup()
         val session = GeckoSession()
         session.open(runtime)
-        val name = extension.metaData?.name?.takeIf { it.isNotBlank() } ?: extension.id
-        popup = PopupInfo(name, session)
+        popup = PopupInfo(nameOf(extension), extension.metaData?.icon, session)
         return GeckoResult.fromValue(session)
     }
 
-    /** Presses the toolbar button of an add-on. Returns false when it has no button. */
-    fun openAction(id: String): Boolean {
-        val a = actions[id] ?: return false
-        a.click()
-        return true
+    /** Presses the toolbar button of an add-on on a tab. False when it has no button there. */
+    fun openAction(tabId: Int, id: String): Boolean {
+        val a = actionFor(tabId, id) ?: return false
+        if (a.enabled == false) return false
+        return runCatching {
+            a.click()
+            true
+        }.getOrDefault(false)
     }
 
     /** Hides the panel. The session is closed a moment later, after the screen let go of it. */
@@ -136,27 +247,40 @@ class Extensions(private val runtime: GeckoRuntime) {
         main.postDelayed({ runCatching { p.session.close() } }, 600)
     }
 
-    /** The user's answer to the installation question (an allowed add-on also runs in private tabs). */
+    /** The user's answer to the installation, update or access question. */
     fun answerPrompt(allow: Boolean) {
         val p = prompt ?: return
         prompt = null
-        p.result.complete(WebExtension.PermissionPromptResponse(allow, allow, allow))
+        runCatching { p.answer(allow) }
     }
 
     private fun toItem(e: WebExtension): ExtItem {
         val m = e.metaData
+        val permissions = m?.requiredPermissions?.toList().orEmpty() +
+            m?.grantedOptionalPermissions?.toList().orEmpty()
+        val origins = m?.requiredOrigins?.toList().orEmpty() +
+            m?.grantedOptionalOrigins?.toList().orEmpty()
         return ExtItem(
             ext = e,
             id = e.id,
-            name = m?.name?.takeIf { it.isNotBlank() } ?: e.id,
+            name = nameOf(e),
             description = m?.description.orEmpty(),
             version = m?.version.orEmpty(),
             enabled = m?.enabled ?: true,
             optionsUrl = m?.optionsPageUrl,
+            homepageUrl = m?.homepageUrl,
+            amoUrl = m?.amoListingUrl,
+            creator = m?.creatorName.orEmpty(),
+            permissions = permissions.distinct(),
+            origins = origins.distinct(),
+            allowedInPrivate = m?.allowedInPrivateBrowsing ?: false,
+            blocklisted = m?.blocklistState == WebExtension.BlocklistStateFlags.BLOCKED ||
+                m?.blocklistState == WebExtension.BlocklistStateFlags.SOFTBLOCKED,
+            icon = m?.icon,
         )
     }
 
-    /** Reads the list of installed add-ons again. */
+    /** Reads the list of installed add-ons again and updates their buttons in the open tabs. */
     fun refresh() {
         controller.list().accept(
             { list ->
@@ -164,21 +288,73 @@ class Extensions(private val runtime: GeckoRuntime) {
                 for (e in exts) {
                     e.setActionDelegate(actionDelegate)
                     // The add-ons work in private tabs too (an ad blocker should protect them).
-                    runCatching { controller.setAllowedInPrivateBrowsing(e, true) }
+                    if (e.metaData?.allowedInPrivateBrowsing != true) {
+                        runCatching { controller.setAllowedInPrivateBrowsing(e, true) }
+                    }
                 }
                 val items = exts.map { toItem(it) }
                 installed.clear()
                 installed.addAll(items)
-                val gone = actions.keys.filter { id -> items.none { it.id == id } }
-                for (id in gone) actions.remove(id)
+                val ids = items.map { it.id }.toSet()
+                for (id in actions.keys.filter { it !in ids }) actions.remove(id)
+                for (k in tabActions.keys.filter { k.substringAfter(':') !in ids }) tabActions.remove(k)
+                openTabs?.invoke()?.forEach { watchTab(it.id, it.session) }
             },
             { },
         )
     }
 
+    /** Lets the add-ons put this tab's badge, title and icon on their buttons. */
+    internal fun watch(tab: BrowserTab) {
+        watchTab(tab.id, tab.session)
+    }
+
+    /** The tab is gone: its buttons' state goes with it. */
+    internal fun forget(tabId: Int) {
+        val prefix = tabId.toString() + ":"
+        for (k in tabActions.keys.filter { it.startsWith(prefix) }) tabActions.remove(k)
+    }
+
+    private fun watchTab(tabId: Int, session: GeckoSession) {
+        for (item in installed) {
+            val delegate = object : WebExtension.ActionDelegate {
+                override fun onBrowserAction(
+                    extension: WebExtension,
+                    s: GeckoSession?,
+                    action: WebExtension.Action,
+                ) {
+                    tabActions[key(tabId, extension.id)] = action
+                }
+
+                override fun onPageAction(
+                    extension: WebExtension,
+                    s: GeckoSession?,
+                    action: WebExtension.Action,
+                ) {
+                    tabActions[key(tabId, extension.id)] = action
+                }
+
+                override fun onTogglePopup(
+                    extension: WebExtension,
+                    action: WebExtension.Action,
+                ): GeckoResult<GeckoSession>? = showPopup(extension)
+
+                override fun onOpenPopup(
+                    extension: WebExtension,
+                    action: WebExtension.Action,
+                ): GeckoResult<GeckoSession>? = showPopup(extension)
+            }
+            runCatching { session.webExtensionController.setActionDelegate(item.ext, delegate) }
+        }
+    }
+
     /** Installs the add-on file at the address. onDone gets null on success, or a short reason. */
     fun install(xpiUrl: String, label: String, onDone: (String?) -> Unit) {
-        busy = label
+        if (busy != null) {
+            onDone("Wait for the other add-on to finish")
+            return
+        }
+        busy = "Adding " + label + "\u2026"
         controller.install(xpiUrl).accept(
             { _ ->
                 busy = null
@@ -188,6 +364,26 @@ class Extensions(private val runtime: GeckoRuntime) {
             { err ->
                 busy = null
                 onDone(err?.message ?: "Could not install it")
+            },
+        )
+    }
+
+    /** Asks the add-on's own update address for a newer version. onDone gets a message. */
+    fun update(item: ExtItem, onDone: (String) -> Unit) {
+        if (busy != null) {
+            onDone("Wait for the other add-on to finish")
+            return
+        }
+        busy = "Updating " + item.name + "\u2026"
+        controller.update(item.ext).accept(
+            { updated ->
+                busy = null
+                refresh()
+                onDone(if (updated == null) item.name + " is up to date" else item.name + " updated")
+            },
+            { err ->
+                busy = null
+                onDone("Could not update it: " + (err?.message ?: "unknown error"))
             },
         )
     }

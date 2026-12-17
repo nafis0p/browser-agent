@@ -44,6 +44,7 @@ internal fun OneOffEngines(vm: AgentViewModel, onPick: (String) -> Unit) {
                     selected = vm.searchEngine == e.key,
                     onClick = { onPick(e.template) },
                     label = { Text(e.name) },
+                    leadingIcon = { Favicon(e.template, e.name, 20.dp) },
                 )
             }
             for (c in vm.prefs.customEngines) {
@@ -51,6 +52,7 @@ internal fun OneOffEngines(vm: AgentViewModel, onPick: (String) -> Unit) {
                     selected = vm.searchEngine == "custom" && vm.store.customSearchUrl == c.template,
                     onClick = { onPick(c.template) },
                     label = { Text(c.name) },
+                    leadingIcon = { Favicon(c.template, c.name, 20.dp) },
                 )
             }
         }

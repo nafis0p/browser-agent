@@ -71,7 +71,13 @@ internal fun ExtensionPromptDialog(browser: BrowserController) {
     val lines = (p.origins.map { describeOrigin(it) } + p.permissions.map { describePermission(it) }).distinct()
     AlertDialog(
         onDismissRequest = { browser.extensions.answerPrompt(false) },
-        title = { Text("Add " + p.name + "?") },
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ExtensionIcon(p.icon, 32.dp)
+                Spacer(Modifier.width(10.dp))
+                Text(p.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (lines.isEmpty()) {
@@ -87,7 +93,9 @@ internal fun ExtensionPromptDialog(browser: BrowserController) {
                 )
             }
         },
-        confirmButton = { TextButton(onClick = { browser.extensions.answerPrompt(true) }) { Text("Add") } },
+        confirmButton = {
+            TextButton(onClick = { browser.extensions.answerPrompt(true) }) { Text(p.allowLabel) }
+        },
         dismissButton = { TextButton(onClick = { browser.extensions.answerPrompt(false) }) { Text("Cancel") } },
     )
 }
@@ -107,6 +115,8 @@ internal fun ExtensionPopupScreen(browser: BrowserController) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 TextButton(onClick = { browser.extensions.closePopup() }) { Text("\u2715 Close") }
+                ExtensionIcon(popup.icon, 24.dp)
+                Spacer(Modifier.width(8.dp))
                 Text(
                     popup.name,
                     style = MaterialTheme.typography.titleMedium,
@@ -130,20 +140,49 @@ internal fun ExtensionPopupScreen(browser: BrowserController) {
 @Composable
 private fun InstalledRow(item: ExtItem, browser: BrowserController, onOpenTab: () -> Unit) {
     var confirmRemove by remember { mutableStateOf(false) }
+    var details by remember { mutableStateOf(false) }
+    val ctx = LocalContext.current
+    val action = browser.extensions.actionFor(browser.current.id, item.id)
+    val actionTitle = action?.title?.trim()?.takeIf { it.isNotEmpty() }
     Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp)) {
+        Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                ExtensionActionIcon(action?.icon ?: item.icon, action, 42.dp)
+                Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text(item.name, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    if (item.version.isNotBlank()) {
+                    val meta = listOf(
+                        if (item.version.isNotBlank()) "Version " + item.version else "",
+                        item.creator,
+                    ).filter { it.isNotBlank() }.joinToString("  \u00b7  ")
+                    if (meta.isNotBlank()) {
                         Text(
-                            "Version " + item.version,
+                            meta,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (actionTitle != null && actionTitle != item.name) {
+                        Text(
+                            actionTitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
                 Switch(checked = item.enabled, onCheckedChange = { browser.extensions.setEnabled(item, it) })
+            }
+            if (item.blocklisted) {
+                Text(
+                    "Mozilla has blocked this add-on. Remove it.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
             }
             if (item.description.isNotBlank()) {
                 Text(
@@ -154,7 +193,7 @@ private fun InstalledRow(item: ExtItem, browser: BrowserController, onOpenTab: (
                     modifier = Modifier.padding(top = 4.dp),
                 )
             }
-            Row {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 val options = item.optionsUrl
                 if (options != null && options.isNotBlank()) {
                     TextButton(
@@ -164,6 +203,15 @@ private fun InstalledRow(item: ExtItem, browser: BrowserController, onOpenTab: (
                         },
                     ) { Text("Settings") }
                 }
+                TextButton(onClick = { details = true }) { Text("Details") }
+                TextButton(
+                    enabled = browser.extensions.busy == null,
+                    onClick = {
+                        browser.extensions.update(item) { message ->
+                            Toast.makeText(ctx, message, Toast.LENGTH_LONG).show()
+                        }
+                    },
+                ) { Text("Update") }
                 TextButton(onClick = { confirmRemove = true }) { Text("Remove") }
             }
         }
@@ -184,6 +232,77 @@ private fun InstalledRow(item: ExtItem, browser: BrowserController, onOpenTab: (
             dismissButton = { TextButton(onClick = { confirmRemove = false }) { Text("Cancel") } },
         )
     }
+    if (details) {
+        ExtensionDetailsDialog(item, browser, onOpenTab) { details = false }
+    }
+}
+
+/** The version, who made it, what it may do and the links of an add-on. */
+@Composable
+private fun ExtensionDetailsDialog(
+    item: ExtItem,
+    browser: BrowserController,
+    onOpenTab: () -> Unit,
+    onClose: () -> Unit,
+) {
+    val lines = (item.origins.map { describeOrigin(it) } + item.permissions.map { describePermission(it) })
+        .distinct()
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ExtensionIcon(item.icon, 34.dp)
+                Spacer(Modifier.width(10.dp))
+                Text(item.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                val meta = listOf(
+                    if (item.version.isNotBlank()) "Version " + item.version else "",
+                    item.creator,
+                ).filter { it.isNotBlank() }.joinToString("  \u00b7  ")
+                if (meta.isNotBlank()) {
+                    Text(
+                        meta,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (item.description.isNotBlank()) {
+                    Text(item.description)
+                }
+                if (lines.isNotEmpty()) {
+                    Text(
+                        "Permissions",
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                    for (line in lines) {
+                        Text("\u2022 " + line, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                Text(
+                    if (item.allowedInPrivate) "Also runs in private tabs." else "Does not run in private tabs.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                val home = item.homepageUrl
+                if (!home.isNullOrBlank()) {
+                    TextButton(onClick = { onClose(); browser.newTab(home); onOpenTab() }) {
+                        Text("Open homepage")
+                    }
+                }
+                val amo = item.amoUrl
+                if (!amo.isNullOrBlank()) {
+                    TextButton(onClick = { onClose(); browser.newTab(amo); onOpenTab() }) {
+                        Text("Open add-on page")
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
+    )
 }
 
 /** Manage extensions: the installed ones, and two ways to add more. */
@@ -201,6 +320,11 @@ internal fun ExtensionsScreen(browser: BrowserController, onGetMore: () -> Unit,
             },
             modifier = Modifier.fillMaxWidth(),
         ) { Text("Open addons.mozilla.org") }
+        val busy = ext.busy
+        if (busy != null) {
+            Text(busy, color = MaterialTheme.colorScheme.primary)
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
         if (ext.installed.isEmpty()) {
             Text(
                 "No extensions yet. An ad blocker such as uBlock Origin is a good first choice.",
@@ -247,7 +371,7 @@ internal fun ExtensionStoreScreen(browser: BrowserController) {
         )
         val busy = ext.busy
         if (busy != null) {
-            Text("Adding " + busy + "...", Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.primary)
+            Text(busy, Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.primary)
             LinearProgressIndicator(Modifier.fillMaxWidth())
         }
         if (loading) {

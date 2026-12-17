@@ -75,12 +75,11 @@ fun SettingsScreen(vm: AgentViewModel) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         // ---------------------------------------------------------------- system prompt
-        Text("AI instructions", style = MaterialTheme.typography.titleLarge)
-        Text(
+        HelpTitle(
+            "AI instructions",
             "This is the system prompt: it tells the AI how to behave. The tool rules, your personal-data " +
                 "placeholders and the list of finished actions are always added after it automatically. " +
                 "Changes apply from your next message.",
-            style = MaterialTheme.typography.bodySmall,
         )
         OutlinedTextField(
             value = prompt,
@@ -115,13 +114,12 @@ fun SettingsScreen(vm: AgentViewModel) {
         HorizontalDivider(Modifier.padding(vertical = 8.dp))
 
         // ---------------------------------------------------------------- personal data
-        Text("Personal data", style = MaterialTheme.typography.titleLarge)
-        Text(
+        HelpTitle(
+            "Personal data",
             "The AI never sees these values. It writes placeholders such as \$email or \$password and the " +
                 "app fills in the real value. Passwords and card details ask for your approval every time. " +
                 "Stored values are also replaced by their placeholder in everything the AI reads. " +
                 "Values are stored encrypted on this device.",
-            style = MaterialTheme.typography.bodySmall,
         )
         for (r in rows) {
             Card(Modifier.fillMaxWidth()) {

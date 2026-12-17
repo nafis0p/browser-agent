@@ -57,7 +57,8 @@ private fun TopAction(
 
 /**
  * A menu entry with its icon (the file icons/NAME.svg; the fallback sign is shown until the file
- * exists). A disabled entry is greyed out and can show a short hint.
+ * exists). A disabled entry is greyed out and can show a short hint. With [checked] not null it
+ * shows a checkbox at the end (used for on/off actions such as the desktop site).
  */
 @Composable
 private fun SideRow(
@@ -65,6 +66,7 @@ private fun SideRow(
     icon: String = "",
     fallback: String = "",
     enabled: Boolean = true,
+    checked: Boolean? = null,
     hint: String = "",
     onClick: () -> Unit = {},
 ) {
@@ -85,6 +87,7 @@ private fun SideRow(
         if (hint.isNotEmpty()) {
             Text(hint, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant.copy(alpha = 0.7f))
         }
+        if (checked != null) RowCheckbox(checked = checked, enabled = enabled)
     }
 }
 
@@ -204,6 +207,10 @@ internal fun SideMenu(
                     }
                     HorizontalDivider()
 
+                    SideRow("Start page", icon = "home", fallback = "\u2302", enabled = !browser.isHome) {
+                        onClose()
+                        browser.showHome()
+                    }
                     SideRow("New tab", icon = "new_tab", fallback = "+") {
                         onClose()
                         if (!browser.newTab()) {
@@ -331,10 +338,11 @@ internal fun SideMenu(
                         }
                     }
                     SideRow(
-                        if (browser.desktopMode) "Desktop site (on)" else "Desktop site",
+                        "Desktop site",
                         icon = "desktop",
                         fallback = "\ud83d\udda5\ufe0f",
                         enabled = !browser.isHome,
+                        checked = browser.desktopMode,
                     ) {
                         onClose()
                         browser.setDesktop(!browser.desktopMode)
@@ -372,11 +380,17 @@ internal fun SideMenu(
                         if (active.isEmpty()) {
                             SideRow("No extensions yet", enabled = false)
                         }
+                        val tabId = browser.current.id
                         for (item in active) {
-                            SideRow(item.name, icon = "extension", fallback = "\ud83e\udde9") {
+                            ExtensionMenuRow(item, browser.extensions.actionFor(tabId, item.id)) {
                                 onClose()
-                                if (!browser.extensions.openAction(item.id)) {
-                                    Toast.makeText(ctx, item.name + " has no button", Toast.LENGTH_SHORT).show()
+                                if (!browser.extensions.openAction(tabId, item.id)) {
+                                    val options = item.optionsUrl
+                                    if (!options.isNullOrBlank()) {
+                                        browser.newTab(options)
+                                    } else {
+                                        go(Page.EXTENSIONS)
+                                    }
                                 }
                             }
                         }

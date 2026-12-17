@@ -84,7 +84,7 @@ internal fun BookmarksScreen(browser: BrowserController, onOpen: () -> Unit) {
                         .padding(vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("\u2605", Modifier.padding(end = 12.dp), color = MaterialTheme.colorScheme.primary)
+                    Favicon(b.url, b.title, 36.dp, Modifier.padding(end = 12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(b.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
                         Text(

@@ -244,7 +244,7 @@ internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
     }
 }
 
-/** One square tab card: the page picture (or a big letter), the title below, a cross in the corner. */
+/** One square tab card: the page picture (or the site icon), the title below, a cross in the corner. */
 @Composable
 private fun TabCard(
     t: BrowserTab,
@@ -271,7 +271,6 @@ private fun TabCard(
         t.title.ifBlank { if (t.isHome) "Start page" else shortUrl(t.url) }
     }
     val sub = if (priv) "" else if (t.isHome) "New tab" else hostOf(t.url)
-    val letter = if (t.isHome) "\u2302" else hostOf(t.url).firstOrNull()?.uppercaseChar()?.toString() ?: "?"
     var menuOpen by remember { mutableStateOf(false) }
 
     Box(
@@ -283,21 +282,27 @@ private fun TabCard(
             .then(if (selected) Modifier.border(3.dp, accent, shape) else Modifier)
             .clickable(onClick = onOpen),
     ) {
-        if (thumb != null && !priv) {
-            Image(
+        when {
+            thumb != null && !priv -> Image(
                 bitmap = thumb,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 alignment = Alignment.TopCenter,
                 modifier = Modifier.fillMaxSize(),
             )
-        } else {
-            Text(
-                if (priv) "\ud83d\udd76\ufe0f" else letter,
+            priv -> Text(
+                "\ud83d\udd76\ufe0f",
                 Modifier.align(Alignment.Center),
                 fontSize = 44.sp,
-                color = if (priv) Color.White else cs.onSurfaceVariant,
+                color = Color.White,
             )
+            t.isHome -> Text(
+                "\u2302",
+                Modifier.align(Alignment.Center),
+                fontSize = 44.sp,
+                color = cs.onSurfaceVariant,
+            )
+            else -> Favicon(t.url, label, 56.dp, Modifier.align(Alignment.Center))
         }
 
         // The title sits on a dark strip so it can be read on top of any picture.
