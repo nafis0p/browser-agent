@@ -193,7 +193,12 @@ internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = { if (activeGroup != null) openGroupId = -1 else onDone() }) {
-                    AppIcon("arrow-back", size = 22.dp, fallback = "\u2190")
+                    AppIcon(
+                        "arrow-back",
+                        size = 22.dp,
+                        fallback = "\u2190",
+                        contentDescription = if (activeGroup != null) "Back to all tabs" else "Back",
+                    )
                 }
                 if (activeGroup != null) {
                     Box(Modifier.size(13.dp).clip(CircleShape).background(groupColor(activeGroup.color)))
@@ -208,20 +213,20 @@ internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
                     )
                     Box {
                         IconButton(onClick = { groupMenu = true }) {
-                            AppIcon("more-vertical", size = 20.dp, fallback = "\u22ee")
+                            AppIcon("more-vertical", size = 20.dp, fallback = "\u22ee", contentDescription = "Group options")
                         }
                         DropdownMenu(expanded = groupMenu, onDismissRequest = { groupMenu = false }) {
-                            MenuRow("Rename or change colour") {
+                            MenuRow("Rename or change colour", icon = "edit", iconFallback = "\u270e") {
                                 groupMenu = false
                                 editingGroup = activeGroup
                             }
-                            MenuRow("Ungroup") {
+                            MenuRow("Ungroup", icon = "tabs") {
                                 groupMenu = false
                                 browser.ungroup(activeGroup.id)
                                 openGroupId = -1
                             }
                             HorizontalDivider()
-                            MenuRow("Close group") {
+                            MenuRow("Close group", icon = "close", iconFallback = "\u2715") {
                                 groupMenu = false
                                 browser.closeGroup(activeGroup.id)
                                 openGroupId = -1
@@ -256,11 +261,11 @@ internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
                             }
                         }
                         DropdownMenu(expanded = windowMenu, onDismissRequest = { windowMenu = false }) {
-                            MenuRow("Tabs (" + normalCount + ")", checked = !privateWindow) {
+                            MenuRow("Tabs (" + normalCount + ")", checked = !privateWindow, icon = "tabs") {
                                 windowMenu = false
                                 if (privateWindow) browser.showWindow(false)
                             }
-                            MenuRow("Private (" + privateCount + ")", checked = privateWindow) {
+                            MenuRow("Private (" + privateCount + ")", checked = privateWindow, icon = "incognito") {
                                 windowMenu = false
                                 if (!privateWindow) browser.showWindow(true)
                             }
@@ -277,43 +282,48 @@ internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
                             if (searching) "close" else "search",
                             size = 20.dp,
                             fallback = if (searching) "\u2715" else "\ud83d\udd0d",
+                            contentDescription = if (searching) "Close tab search" else "Find a tab",
                         )
                     }
                     Box {
                         IconButton(onClick = { overflowMenu = true }) {
-                            AppIcon("more-vertical", size = 20.dp, fallback = "\u22ee")
+                            AppIcon("more-vertical", size = 20.dp, fallback = "\u22ee", contentDescription = "More options")
                         }
                         DropdownMenu(expanded = overflowMenu, onDismissRequest = { overflowMenu = false }) {
-                            MenuRow(if (privateWindow) "New private tab" else "New tab") {
+                            MenuRow(
+                                if (privateWindow) "New private tab" else "New tab",
+                                icon = if (privateWindow) "incognito" else "new_tab",
+                                iconFallback = "+",
+                            ) {
                                 overflowMenu = false
                                 newTabHere()
                             }
                             if (privateWindow) {
-                                MenuRow("New tab") {
+                                MenuRow("New tab", icon = "new_tab", iconFallback = "+") {
                                     overflowMenu = false
                                     newNormalTab()
                                 }
                             } else {
-                                MenuRow("New private tab") {
+                                MenuRow("New private tab", icon = "incognito") {
                                     overflowMenu = false
                                     newPrivateTab()
                                 }
                             }
                             HorizontalDivider()
                             if (privateWindow) {
-                                MenuRow("Close private tabs (" + privateCount + ")") {
+                                MenuRow("Close private tabs (" + privateCount + ")", icon = "close", iconFallback = "\u2715") {
                                     overflowMenu = false
                                     browser.closeAllPrivateTabs()
                                     onDone()
                                 }
                             } else {
-                                MenuRow("Close all tabs") {
+                                MenuRow("Close all tabs", icon = "close", iconFallback = "\u2715") {
                                     overflowMenu = false
                                     browser.closeAllTabs()
                                     onDone()
                                 }
                                 if (privateCount > 0) {
-                                    MenuRow("Close private tabs (" + privateCount + ")") {
+                                    MenuRow("Close private tabs (" + privateCount + ")", icon = "close", iconFallback = "\u2715") {
                                         overflowMenu = false
                                         browser.closeAllPrivateTabs()
                                     }
@@ -333,7 +343,13 @@ internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
                     trailingIcon = if (query.isNotEmpty()) {
                         {
                             IconButton(onClick = { query = "" }) {
-                                AppIcon("close", size = 16.dp, tint = cs.onSurfaceVariant, fallback = "\u2715")
+                                AppIcon(
+                                    "close",
+                                    size = 16.dp,
+                                    tint = cs.onSurfaceVariant,
+                                    fallback = "\u2715",
+                                    contentDescription = "Clear tab search",
+                                )
                             }
                         }
                     } else {
@@ -379,9 +395,12 @@ internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
                     }
                 } else if (filtering) {
                     if (matches.isEmpty()) {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text("No tab matches \u201c" + q + "\u201d.", style = MaterialTheme.typography.bodyMedium)
-                        }
+                        EmptyState(
+                            icon = "search",
+                            title = "No matching tabs",
+                            message = "No tab matches \u201c" + q + "\u201d. Try a different word.",
+                            modifier = Modifier.fillMaxSize(),
+                        )
                     } else {
                         LazyVerticalGrid(
                             columns = GridCells.Fixed(2),
@@ -705,19 +724,25 @@ private fun GroupCard(
                         Modifier.size(32.dp).clip(CircleShape).clickable { menu = true },
                         contentAlignment = Alignment.Center,
                     ) {
-                        AppIcon("more-vertical", size = 18.dp, tint = cs.onSurfaceVariant, fallback = "\u22ee")
+                        AppIcon(
+                            "more-vertical",
+                            size = 18.dp,
+                            tint = cs.onSurfaceVariant,
+                            fallback = "\u22ee",
+                            contentDescription = "Group options",
+                        )
                     }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        MenuRow("Rename or change colour") {
+                        MenuRow("Rename or change colour", icon = "edit", iconFallback = "\u270e") {
                             menu = false
                             onEdit()
                         }
-                        MenuRow("Ungroup") {
+                        MenuRow("Ungroup", icon = "tabs") {
                             menu = false
                             onUngroup()
                         }
                         HorizontalDivider()
-                        MenuRow("Close group") {
+                        MenuRow("Close group", icon = "close", iconFallback = "\u2715") {
                             menu = false
                             onClose()
                         }
@@ -836,21 +861,30 @@ private fun TabCard(
                             .clickable { menuOpen = true },
                         contentAlignment = Alignment.Center,
                     ) {
-                        AppIcon("more-vertical", size = 16.dp, tint = Color.White, fallback = "\u22ee")
+                        AppIcon(
+                            "more-vertical",
+                            size = 16.dp,
+                            tint = Color.White,
+                            fallback = "\u22ee",
+                            contentDescription = "Tab options",
+                        )
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        MenuRow(if (t.groupId >= 0) "Move to tab group" else "Add to tab group") {
+                        MenuRow(
+                            if (t.groupId >= 0) "Move to tab group" else "Add to tab group",
+                            icon = "tabs",
+                        ) {
                             menuOpen = false
                             onGroup()
                         }
                         if (onUngroup != null) {
-                            MenuRow("Remove from tab group") {
+                            MenuRow("Remove from tab group", icon = "tabs") {
                                 menuOpen = false
                                 onUngroup()
                             }
                         }
                         HorizontalDivider()
-                        MenuRow("Duplicate") {
+                        MenuRow("Duplicate", icon = "copy") {
                             menuOpen = false
                             onDuplicate()
                         }
@@ -871,7 +905,7 @@ private fun TabCard(
                             },
                         )
                         HorizontalDivider()
-                        MenuRow("Close") {
+                        MenuRow("Close", icon = "close", iconFallback = "\u2715") {
                             menuOpen = false
                             onClose()
                         }
@@ -888,7 +922,13 @@ private fun TabCard(
                         .clickable(onClick = onClose),
                     contentAlignment = Alignment.Center,
                 ) {
-                    AppIcon("close", size = 15.dp, tint = Color.White, fallback = "\u2715")
+                    AppIcon(
+                        "close",
+                        size = 15.dp,
+                        tint = Color.White,
+                        fallback = "\u2715",
+                        contentDescription = "Close tab",
+                    )
                 }
             }
             Row(
@@ -1058,11 +1098,21 @@ internal fun ErrorPage(browser: BrowserController, err: PageError) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Text(if (notFound) "404" else "!", fontSize = 72.sp, fontWeight = FontWeight.Bold, color = cs.primary)
-        Spacer(Modifier.height(8.dp))
+        Box(
+            Modifier.size(88.dp).clip(CircleShape).background(cs.primaryContainer.copy(alpha = 0.7f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (notFound) {
+                Text("404", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = cs.onPrimaryContainer)
+            } else {
+                AppIcon("warning", size = 42.dp, tint = cs.onPrimaryContainer, fallback = "!")
+            }
+        }
+        Spacer(Modifier.height(18.dp))
         Text(
             if (notFound) "Page not found" else "Can't open this page",
-            style = MaterialTheme.typography.titleLarge,
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.SemiBold,
         )
         Spacer(Modifier.height(8.dp))
         Text(
@@ -1072,19 +1122,30 @@ internal fun ErrorPage(browser: BrowserController, err: PageError) {
                 "The site could not be reached. Check your connection and the address, then try again."
             },
             style = MaterialTheme.typography.bodyMedium,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            shortUrl(err.url),
-            style = MaterialTheme.typography.bodySmall,
             color = cs.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
-        Spacer(Modifier.height(20.dp))
-        Button(onClick = { browser.reload() }) { Text("Try again") }
-        OutlinedButton(onClick = { browser.showHome() }) { Text("Start page") }
+        Spacer(Modifier.height(10.dp))
+        Text(
+            shortUrl(err.url),
+            style = MaterialTheme.typography.labelMedium,
+            color = cs.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(24.dp))
+        Button(onClick = { browser.reload() }) {
+            AppIcon("refresh", size = 18.dp, fallback = "\u21bb")
+            Spacer(Modifier.width(6.dp))
+            Text("Try again")
+        }
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(onClick = { browser.showHome() }) {
+            AppIcon("home", size = 18.dp, fallback = "\u2302")
+            Spacer(Modifier.width(6.dp))
+            Text("Start page")
+        }
         if (notFound) {
+            Spacer(Modifier.height(4.dp))
             TextButton(onClick = { browser.dismissError() }) { Text("Show the site's own page") }
         }
     }

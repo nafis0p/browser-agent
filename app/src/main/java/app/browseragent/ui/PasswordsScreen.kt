@@ -26,6 +26,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.browseragent.browser.BrowserController
@@ -64,8 +65,17 @@ internal fun PasswordsScreen(prefs: AppPrefs, browser: BrowserController, onOpen
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
+            AppIcon("key", size = 48.dp, tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.height(14.dp))
             Text("Your passwords are locked", style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Confirm your phone lock to see and manage saved passwords.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(14.dp))
             Button(onClick = { askUnlock() }) { Text("Unlock") }
         }
         return
@@ -140,13 +150,25 @@ internal fun PasswordsScreen(prefs: AppPrefs, browser: BrowserController, onOpen
                         onValueChange = { query = it },
                         singleLine = true,
                         placeholder = { Text("Search passwords") },
+                        leadingIcon = { AppIcon("search", size = 20.dp) },
                         shape = RoundedCornerShape(24.dp),
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    if (shown.isEmpty()) {
-                        Text(
-                            if (store.items.isEmpty()) "No saved passwords yet." else "No password matches.",
-                            Modifier.padding(8.dp),
+                }
+            }
+            if (shown.isEmpty()) {
+                item {
+                    if (store.items.isEmpty()) {
+                        EmptyState(
+                            icon = "key",
+                            title = "No saved passwords yet",
+                            message = "Tap Add a password to save one, or log in on a site and choose to save it when asked.",
+                        )
+                    } else {
+                        EmptyState(
+                            icon = "search",
+                            title = "No password matches",
+                            message = "Try a different site or user name.",
                         )
                     }
                 }
@@ -167,6 +189,13 @@ internal fun PasswordsScreen(prefs: AppPrefs, browser: BrowserController, onOpen
                         )
                     }
                     Text("\u2022\u2022\u2022\u2022\u2022\u2022", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.width(8.dp))
+                    AppIcon(
+                        "chevron-right",
+                        size = 16.dp,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fallback = "\u203a",
+                    )
                 }
                 HorizontalDivider()
             }
@@ -201,7 +230,11 @@ internal fun PasswordsScreen(prefs: AppPrefs, browser: BrowserController, onOpen
                     Text("Password", style = MaterialTheme.typography.labelMedium)
                     Text(if (reveal) v.password else "\u2022".repeat(v.password.length.coerceIn(6, 24)))
                     Row {
-                        TextButton(onClick = { reveal = !reveal }) { Text(if (reveal) "Hide" else "Show") }
+                        TextButton(onClick = { reveal = !reveal }) {
+                            AppIcon(if (reveal) "eye-slashed" else "eye", size = 18.dp, fallback = "\u25c9")
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (reveal) "Hide" else "Show")
+                        }
                         TextButton(onClick = { copySecret(v.password, "Password") }) { Text("Copy password") }
                     }
                     Row {
@@ -220,7 +253,11 @@ internal fun PasswordsScreen(prefs: AppPrefs, browser: BrowserController, onOpen
                                 editing = v
                                 viewing = null
                             },
-                        ) { Text("Edit") }
+                        ) {
+                            AppIcon("edit", size = 18.dp, fallback = "\u270e")
+                            Spacer(Modifier.width(6.dp))
+                            Text("Edit")
+                        }
                         TextButton(
                             onClick = {
                                 store.remove(v.id)
@@ -276,7 +313,11 @@ internal fun PasswordsScreen(prefs: AppPrefs, browser: BrowserController, onOpen
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Row {
-                        TextButton(onClick = { show = !show }) { Text(if (show) "Hide" else "Show") }
+                        TextButton(onClick = { show = !show }) {
+                            AppIcon(if (show) "eye-slashed" else "eye", size = 18.dp, fallback = "\u25c9")
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (show) "Hide" else "Show")
+                        }
                         TextButton(
                             onClick = {
                                 pass = Passwords.generate()

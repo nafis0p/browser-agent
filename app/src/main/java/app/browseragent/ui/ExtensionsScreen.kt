@@ -2,6 +2,7 @@ package app.browseragent.ui
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -110,11 +111,19 @@ internal fun ExtensionPopupScreen(browser: BrowserController) {
     BackHandler { browser.extensions.closePopup() }
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
+            // The whole header closes the panel, so the close target is large and reliable. The
+            // extension page itself sits below it and cannot cover it.
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
+                Modifier.fillMaxWidth()
+                    .clickable { browser.extensions.closePopup() }
+                    .padding(horizontal = 4.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = { browser.extensions.closePopup() }) { Text("\u2715 Close") }
+                TextButton(onClick = { browser.extensions.closePopup() }) {
+                    AppIcon("close", size = 16.dp, fallback = "\u2715")
+                    Spacer(Modifier.width(4.dp))
+                    Text("Close")
+                }
                 ExtensionIcon(popup.icon, 24.dp)
                 Spacer(Modifier.width(8.dp))
                 Text(
@@ -129,7 +138,7 @@ internal fun ExtensionPopupScreen(browser: BrowserController) {
                     factory = { ctx ->
                         GeckoView(ctx).also { it.setSession(popup.session) }
                     },
-                    onRelease = { it.releaseSession() },
+                    onRelease = { runCatching { it.releaseSession() } },
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -144,6 +153,7 @@ private fun InstalledRow(item: ExtItem, browser: BrowserController, onOpenTab: (
     val ctx = LocalContext.current
     val action = browser.extensions.actionFor(browser.current.id, item.id)
     val actionTitle = action?.title?.trim()?.takeIf { it.isNotEmpty() }
+    val privateOn = browser.extensions.allowsInPrivate(item.id)
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -193,13 +203,29 @@ private fun InstalledRow(item: ExtItem, browser: BrowserController, onOpenTab: (
                     modifier = Modifier.padding(top = 4.dp),
                 )
             }
+            Row(
+                Modifier.fillMaxWidth().padding(top = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Allow in private tabs", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        if (privateOn) "Runs in private tabs." else "Off in private tabs.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = privateOn,
+                    onCheckedChange = { browser.extensions.setAllowedInPrivate(item, it) },
+                )
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val options = item.optionsUrl
                 if (options != null && options.isNotBlank()) {
                     TextButton(
                         onClick = {
-                            browser.newTab(options)
-                            onOpenTab()
+                            if (browser.openExtensionSettings(item.ext)) onOpenTab()
                         },
                     ) { Text("Settings") }
                 }
@@ -247,6 +273,7 @@ private fun ExtensionDetailsDialog(
 ) {
     val lines = (item.origins.map { describeOrigin(it) } + item.permissions.map { describePermission(it) })
         .distinct()
+    val privateOn = browser.extensions.allowsInPrivate(item.id)
     AlertDialog(
         onDismissRequest = onClose,
         title = {
@@ -282,11 +309,17 @@ private fun ExtensionDetailsDialog(
                         Text("\u2022 " + line, style = MaterialTheme.typography.bodySmall)
                     }
                 }
-                Text(
-                    if (item.allowedInPrivate) "Also runs in private tabs." else "Does not run in private tabs.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Allow in private tabs",
+                        Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Switch(
+                        checked = privateOn,
+                        onCheckedChange = { browser.extensions.setAllowedInPrivate(item, it) },
+                    )
+                }
                 val home = item.homepageUrl
                 if (!home.isNullOrBlank()) {
                     TextButton(onClick = { onClose(); browser.newTab(home); onOpenTab() }) {
@@ -312,26 +345,37 @@ internal fun ExtensionsScreen(browser: BrowserController, onGetMore: () -> Unit,
     LaunchedEffect(Unit) { ext.refresh() }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = onGetMore, modifier = Modifier.fillMaxWidth()) { Text("Find extensions for Android") }
+        Button(onClick = onGetMore, modifier = Modifier.fillMaxWidth()) {
+            AppIcon("search", size = 18.dp)
+            Spacer(Modifier.width(6.dp))
+            Text("Find extensions for Android")
+        }
         OutlinedButton(
             onClick = {
                 browser.newTab("https://addons.mozilla.org/android/")
                 onOpenTab()
             },
             modifier = Modifier.fillMaxWidth(),
-        ) { Text("Open addons.mozilla.org") }
+        ) {
+            AppIcon("open_in_app", size = 18.dp, fallback = "\u2197")
+            Spacer(Modifier.width(6.dp))
+            Text("Open addons.mozilla.org")
+        }
         val busy = ext.busy
         if (busy != null) {
             Text(busy, color = MaterialTheme.colorScheme.primary)
             LinearProgressIndicator(Modifier.fillMaxWidth())
         }
-        if (ext.installed.isEmpty()) {
-            Text(
-                "No extensions yet. An ad blocker such as uBlock Origin is a good first choice.",
-                Modifier.padding(8.dp),
-            )
-        }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (ext.installed.isEmpty()) {
+                item {
+                    EmptyState(
+                        icon = "extension",
+                        title = "No extensions yet",
+                        message = "An ad blocker such as uBlock Origin is a good first choice.",
+                    )
+                }
+            }
             items(ext.installed, key = { it.id }) { item -> InstalledRow(item, browser, onOpenTab) }
         }
     }
@@ -366,6 +410,16 @@ internal fun ExtensionStoreScreen(browser: BrowserController) {
             onValueChange = { query = it },
             singleLine = true,
             placeholder = { Text("Search extensions for Android") },
+            leadingIcon = { AppIcon("search", size = 20.dp) },
+            trailingIcon = if (query.isNotEmpty()) {
+                {
+                    IconButton(onClick = { query = "" }) {
+                        AppIcon("close", size = 16.dp, fallback = "\u2715", contentDescription = "Clear search")
+                    }
+                }
+            } else {
+                null
+            },
             shape = RoundedCornerShape(24.dp),
             modifier = Modifier.fillMaxWidth(),
         )
@@ -377,7 +431,11 @@ internal fun ExtensionStoreScreen(browser: BrowserController) {
         if (loading) {
             LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
         } else if (results.isEmpty()) {
-            Text("Nothing found. Check your connection or try another word.", Modifier.padding(16.dp))
+            EmptyState(
+                icon = "search",
+                title = "No extensions found",
+                message = "Check your connection or try another word.",
+            )
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             items(results, key = { it.slug }) { a ->

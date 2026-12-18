@@ -114,7 +114,12 @@ private fun SideAccordion(
                 Spacer(Modifier.width(16.dp))
             }
             Text(title, Modifier.weight(1f))
-            Text(if (open) "\u25be" else "\u25b8", color = cs.onSurfaceVariant)
+            AppIcon(
+                if (open) "chevron-down" else "chevron-right",
+                size = 18.dp,
+                tint = cs.onSurfaceVariant,
+                fallback = if (open) "\u25be" else "\u25b8",
+            )
         }
         if (open) {
             Column(Modifier.padding(start = 16.dp)) { content() }
@@ -380,21 +385,22 @@ internal fun SideMenu(
                     // page you are on (for uBlock Origin: this site's switch, what was blocked, the
                     // element picker).
                     SideAccordion("Extensions", icon = "extension", fallback = "\ud83e\udde9") {
-                        val active = browser.extensions.installed.filter { it.enabled }
+                        val active = browser.extensions.installed.filter {
+                            it.enabled && (!privateTab || browser.extensions.allowsInPrivate(it.id))
+                        }
                         if (active.isEmpty()) {
-                            SideRow("No extensions yet", enabled = false)
+                            val blocked = privateTab && browser.extensions.installed.any { it.enabled }
+                            SideRow(
+                                if (blocked) "No extensions allowed in private tabs" else "No extensions yet",
+                                enabled = false,
+                            )
                         }
                         val tabId = browser.current.id
                         for (item in active) {
                             ExtensionMenuRow(item, browser.extensions.actionFor(tabId, item.id)) {
                                 onClose()
                                 if (!browser.extensions.openAction(tabId, item.id)) {
-                                    val options = item.optionsUrl
-                                    if (!options.isNullOrBlank()) {
-                                        browser.newTab(options)
-                                    } else {
-                                        go(Page.EXTENSIONS)
-                                    }
+                                    if (!browser.openExtensionSettings(item.ext)) go(Page.EXTENSIONS)
                                 }
                             }
                         }

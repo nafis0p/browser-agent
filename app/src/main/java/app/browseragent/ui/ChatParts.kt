@@ -73,7 +73,12 @@ internal fun StepsGroup(lines: List<LogEntry>, expanded: Boolean, onToggle: () -
     ) {
         Column(Modifier.clickable(onClick = onToggle).padding(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (expanded) "\u25be" else "\u25b8", color = cs.onSurfaceVariant)
+                AppIcon(
+                    if (expanded) "chevron-down" else "chevron-right",
+                    size = 18.dp,
+                    tint = cs.onSurfaceVariant,
+                    fallback = if (expanded) "\u25be" else "\u25b8",
+                )
                 Spacer(Modifier.width(8.dp))
                 Text(
                     if (actions == 0) "Details" else actions.toString() + (if (actions == 1) " step" else " steps"),
@@ -115,12 +120,24 @@ internal fun EmptyChat(modifier: Modifier, onPick: (String) -> Unit) {
         "Fill the form on this page" to "Find the form on this page and fill it in with my personal data placeholders.",
     )
     Column(
-        modifier.verticalScroll(rememberScrollState()),
+        modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        AppIcon(
+            "sparkles",
+            size = 38.dp,
+            tint = MaterialTheme.colorScheme.primary,
+            fallback = "\u2726",
+        )
+        Spacer(Modifier.height(10.dp))
         Text("What should I do?", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(8.dp))
+        Text(
+            "Ask about this page, or let the AI work for you.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(12.dp))
         for ((label, prompt) in ideas) {
             FilledTonalButton(onClick = { onPick(prompt) }, modifier = Modifier.padding(vertical = 2.dp)) {
                 Text(label)
@@ -186,6 +203,8 @@ internal fun Bubble(
                     }
                     if (!busy) {
                         TextButton(onClick = onStartEdit) {
+                            AppIcon("edit", size = 16.dp, fallback = "\u270e")
+                            Spacer(Modifier.width(4.dp))
                             Text("Edit", style = MaterialTheme.typography.labelSmall)
                         }
                     }
@@ -207,6 +226,8 @@ internal fun Bubble(
                     }
                     if (!busy) {
                         TextButton(onClick = onStartEdit) {
+                            AppIcon("edit", size = 16.dp, fallback = "\u270e")
+                            Spacer(Modifier.width(4.dp))
                             Text("Edit", style = MaterialTheme.typography.labelSmall)
                         }
                     }

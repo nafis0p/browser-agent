@@ -88,10 +88,10 @@ internal fun StartPage(
                             Modifier.size(40.dp).clip(CircleShape).background(cs.primary),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text("AI", color = cs.onPrimary, fontWeight = FontWeight.Bold)
+                            AppIcon("sparkles", size = 22.dp, tint = cs.onPrimary, fallback = "AI")
                         }
                         Spacer(Modifier.width(12.dp))
-                        Column {
+                        Column(Modifier.weight(1f)) {
                             Text("Ask AI to browse for you", style = MaterialTheme.typography.titleSmall)
                             Text(
                                 "Search, read pages and fill forms. You stay in control.",
@@ -112,22 +112,33 @@ internal fun StartPage(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 for (h in recent) {
-                    Column(
-                        Modifier.fillMaxWidth().clickable { browser.load(h.url) }.padding(vertical = 8.dp),
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { browser.load(h.url) }
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            h.title,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            fontWeight = FontWeight.Medium,
-                            color = onBg,
-                        )
-                        Text(
-                            hostOf(h.url),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = onBgMuted,
-                            maxLines = 1,
-                        )
+                        Favicon(h.url, h.title, 26.dp, Modifier.padding(end = 10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                h.title,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                fontWeight = FontWeight.Medium,
+                                color = onBg,
+                            )
+                            Text(
+                                hostOf(h.url),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = onBgMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        AppIcon("chevron-right", size = 16.dp, tint = onBgMuted, fallback = "\u203a")
                     }
                 }
             }

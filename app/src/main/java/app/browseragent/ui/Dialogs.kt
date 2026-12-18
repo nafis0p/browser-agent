@@ -350,7 +350,13 @@ private fun SavePasswordDialog() {
                         Modifier.size(36.dp).clip(CircleShape).clickable { LoginHub.declineSave(false) },
                         contentAlignment = Alignment.Center,
                     ) {
-                        AppIcon("close", size = 18.dp, tint = cs.onSurfaceVariant, fallback = "\u2715")
+                        AppIcon(
+                            "close",
+                            size = 18.dp,
+                            tint = cs.onSurfaceVariant,
+                            fallback = "\u2715",
+                            contentDescription = "Do not save",
+                        )
                     }
                 }
                 Row(
@@ -429,7 +435,13 @@ private fun FillOfferBar(browser: BrowserController) {
                         Modifier.size(40.dp).clip(CircleShape).clickable { LoginHub.dismissOffer() },
                         contentAlignment = Alignment.Center,
                     ) {
-                        AppIcon("close", size = 20.dp, tint = cs.onSurfaceVariant, fallback = "\u2715")
+                        AppIcon(
+                            "close",
+                            size = 20.dp,
+                            tint = cs.onSurfaceVariant,
+                            fallback = "\u2715",
+                            contentDescription = "Dismiss",
+                        )
                     }
                 }
                 Row(

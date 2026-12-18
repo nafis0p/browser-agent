@@ -100,7 +100,12 @@ internal fun SiteInfoDialog(browser: BrowserController) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (page != "root") {
                     IconButton(onClick = { page = "root" }) {
-                        AppIcon("arrow-back", size = 22.dp, fallback = "\u2190")
+                        AppIcon(
+                            "arrow-back",
+                            size = 22.dp,
+                            fallback = "\u2190",
+                            contentDescription = "Back to site info",
+                        )
                     }
                     Spacer(Modifier.width(2.dp))
                 }

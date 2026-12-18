@@ -617,10 +617,10 @@ internal fun PermissionsSettings(prefs: AppPrefs) {
 
         val sites = perms.sites()
         if (sites.isEmpty()) {
-            Text(
-                "No site has asked yet.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            EmptyState(
+                icon = "sheild",
+                title = "No site has asked yet",
+                message = "Sites you visit will show their permission choices here.",
             )
         }
         for (site in sites) {

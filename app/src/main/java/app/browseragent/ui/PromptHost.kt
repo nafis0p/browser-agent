@@ -289,7 +289,11 @@ private fun AuthDialog(p: BrowserPrompt, reply: (PromptAnswer) -> Unit) {
                     visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                TextButton(onClick = { show = !show }) { Text(if (show) "Hide password" else "Show password") }
+                TextButton(onClick = { show = !show }) {
+                    AppIcon(if (show) "eye-slashed" else "eye", size = 18.dp, fallback = "\u25c9")
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (show) "Hide password" else "Show password")
+                }
             }
         },
         confirmButton = {

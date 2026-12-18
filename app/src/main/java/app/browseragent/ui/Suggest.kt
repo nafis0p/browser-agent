@@ -199,6 +199,7 @@ internal fun SuggestionRows(
                             size = 20.dp,
                             tint = cs.onSurfaceVariant,
                             fallback = "\u2196",
+                            contentDescription = "Fill this",
                         )
                     }
                 }

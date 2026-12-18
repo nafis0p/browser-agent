@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -164,18 +165,21 @@ fun AppRoot(vm: AgentViewModel, browser: BrowserController, prefs: AppPrefs) {
 
 @Composable
 private fun SubBar(title: String, info: String? = null, onBack: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(onClick = onBack) {
-            AppIcon("arrow-back", size = 22.dp, fallback = "\u2190")
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onBack) {
+                AppIcon("arrow-back", size = 22.dp, fallback = "\u2190", contentDescription = "Back")
+            }
+            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (info != null) {
+                Spacer(Modifier.width(4.dp))
+                InfoButton(info)
+            }
         }
-        Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (info != null) {
-            Spacer(Modifier.width(4.dp))
-            InfoButton(info)
-        }
+        HorizontalDivider()
     }
 }
 
@@ -333,13 +337,24 @@ private fun BrowserPage(
                         Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        AppIcon(
+                            "sparkles",
+                            size = 18.dp,
+                            tint = cs.onTertiaryContainer,
+                            fallback = "\u2726",
+                        )
+                        Spacer(Modifier.width(8.dp))
                         Text(
                             "The AI is working in another tab",
                             Modifier.weight(1f),
                             color = cs.onTertiaryContainer,
                             style = MaterialTheme.typography.bodyMedium,
                         )
-                        Text("Go there \u25b8", color = cs.onTertiaryContainer, fontWeight = FontWeight.Medium)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Go there", color = cs.onTertiaryContainer, fontWeight = FontWeight.Medium)
+                            Spacer(Modifier.width(4.dp))
+                            AppIcon("chevron-right", size = 16.dp, tint = cs.onTertiaryContainer, fallback = "\u25b8")
+                        }
                     }
                 }
             }
@@ -448,11 +463,15 @@ private fun BrowserPage(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
+                        AppIcon("incognito", size = 44.dp, tint = cs.onSurfaceVariant)
+                        Spacer(Modifier.height(12.dp))
                         Text("The AI is turned off in private tabs", style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.height(8.dp))
                         Text(
                             "Turn on \"AI in private tabs\" in Settings > AI settings > Behaviour & privacy to use it here. Private-tab chats are not saved.",
                             style = MaterialTheme.typography.bodyMedium,
+                            color = cs.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
                         )
                         Spacer(Modifier.height(12.dp))
                         TextButton(onClick = onToggleAi) { Text("Close") }
@@ -483,15 +502,26 @@ private fun HistoryScreen(vm: AgentViewModel, browser: BrowserController, onOpen
                 onValueChange = { query = it },
                 singleLine = true,
                 placeholder = { Text("Search history") },
+                leadingIcon = { AppIcon("search", size = 20.dp) },
                 shape = RoundedCornerShape(24.dp),
                 modifier = Modifier.weight(1f),
             )
             TextButton(onClick = { confirmClear = true }) { Text("Clear") }
         }
-        if (shown.isEmpty()) {
-            Text("No history yet.", Modifier.padding(16.dp))
-        }
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+            if (shown.isEmpty()) {
+                item {
+                    EmptyState(
+                        icon = "history",
+                        title = if (query.isNotBlank()) "No history matches" else "No history yet",
+                        message = if (query.isNotBlank()) {
+                            "Try a different page name or address."
+                        } else {
+                            "Pages you visit will appear here for quick access."
+                        },
+                    )
+                }
+            }
             items(shown) { h ->
                 Row(
                     Modifier.fillMaxWidth()
@@ -513,7 +543,9 @@ private fun HistoryScreen(vm: AgentViewModel, browser: BrowserController, onOpen
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    TextButton(onClick = { vm.history.remove(h) }) { Text("\u2715") }
+                    TextButton(onClick = { vm.history.remove(h) }) {
+                        AppIcon("close", size = 16.dp, fallback = "\u2715", contentDescription = "Remove from history")
+                    }
                 }
             }
         }
@@ -548,14 +580,21 @@ private fun ChatsScreen(vm: AgentViewModel, onOpen: () -> Unit) {
                 onOpen()
             },
             modifier = Modifier.fillMaxWidth(),
-        ) { Text("New AI chat") }
-        if (vm.chats.chats.isEmpty()) {
-            Text(
-                "No saved chats yet. Your AI chats are saved here automatically.",
-                Modifier.padding(16.dp),
-            )
+        ) {
+            AppIcon("new_chat", size = 18.dp, fallback = "+")
+            Spacer(Modifier.width(6.dp))
+            Text("New AI chat")
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+            if (vm.chats.chats.isEmpty()) {
+                item {
+                    EmptyState(
+                        icon = "chat_history",
+                        title = "No saved chats yet",
+                        message = "Your AI chats are saved here automatically.",
+                    )
+                }
+            }
             items(vm.chats.chats) { c ->
                 Row(
                     Modifier.fillMaxWidth()
@@ -580,7 +619,9 @@ private fun ChatsScreen(vm: AgentViewModel, onOpen: () -> Unit) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    TextButton(onClick = { vm.deleteChat(c.id) }) { Text("\u2715") }
+                    TextButton(onClick = { vm.deleteChat(c.id) }) {
+                        AppIcon("close", size = 16.dp, fallback = "\u2715", contentDescription = "Delete chat")
+                    }
                 }
             }
         }

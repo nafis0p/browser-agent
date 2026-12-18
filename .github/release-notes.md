@@ -1,17 +1,23 @@
-## Browser Agent 1.0.0
+## Browser Agent 2.0.0
 
-The first release.
+The second release.
 
-**Install:** download `browser-agent-v1.0.0.apk` below and open it (Android 8.0 or newer). The `SHA256SUMS.txt` file lets you check the download.
+**Install:** download `browser-agent-v2.0.0.apk` below and open it (Android 8.0 or newer). The `SHA256SUMS.txt` file lets you check the download.
 
-**Highlights**
-- A full browser on the Firefox engine: tabs, private tabs, bookmarks, history, downloads with notifications, extensions (uBlock Origin), passwords, popups, file and camera uploads, form suggestions, per-site permissions, cookie controls, HTTPS-only mode.
-- An AI assistant that reads and operates the page for you, with your own provider and keys. Your personal data and saved passwords are never shown to it.
-- Gestures, icons, and a default-browser entry.
+**What's new**
+- Tab groups: create and name a group, pick a colour, add tabs, open the grouped tabs together, then edit, ungroup or close the whole group.
+- AI in private tabs (optional, off by default): when on, AI chat and Ask AI on videos work in private tabs too, and private-tab chats are never saved to AI chat history.
+- Incognito notification: while private tabs are open, an ongoing "Incognito is open" notification lets you close all of them with one tap.
+- Background media playback: audio and video keep playing when you switch tabs or leave the app, with notification controls to pause or stop. Turn it off under Settings > Tabs & gestures > Media if you prefer media to pause when you leave.
+- Per-page orientation locks: pages that ask for portrait or landscape rotate the screen only when they ask, instead of forcing landscape everywhere.
+- Site panel pages for permissions, cookies and site data, and app redirects.
+- Extension fixes: every extension has its own "Allow in private tabs" switch (off by default), extension settings pages open directly in a tab, and extension popups close reliably (including when the extension opens its own settings page).
+- Final UI polish: consistent icons across the app, clearer password and control buttons, download and AI controls, and cleaner empty states.
 
 **Known limits**
 - Ask AI on videos is experimental: reading captions can fail on some videos (YouTube changes this often).
-- The AI does not work in private tabs, by design.
+- AI in private tabs is off by default. When it is on, requests go to the AI provider you chose, but chats are not saved.
+- Background media playback and the incognito notice use notifications; on Android 13 and newer, allow notifications for the ongoing controls.
 - The first install of a build signed with this release key cannot be placed over a debug build: uninstall the debug build first (your data in it will be lost).
 
 See the README and PRIVACY pages in the repository for details.

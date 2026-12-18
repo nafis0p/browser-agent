@@ -48,9 +48,25 @@ internal fun FindBar(browser: BrowserController) {
             if (count.isNotEmpty()) {
                 Text(count, Modifier.padding(horizontal = 6.dp), style = MaterialTheme.typography.labelLarge)
             }
-            TextButton(onClick = { browser.findStep(true) }, enabled = text.isNotBlank()) { Text("\u25b2") }
-            TextButton(onClick = { browser.findStep(false) }, enabled = text.isNotBlank()) { Text("\u25bc") }
-            TextButton(onClick = { browser.closeFind() }) { Text("\u2715") }
+            TextButton(onClick = { browser.findStep(true) }, enabled = text.isNotBlank()) {
+                AppIcon(
+                    "chevron-up",
+                    size = 20.dp,
+                    fallback = "\u25b2",
+                    contentDescription = "Previous match",
+                )
+            }
+            TextButton(onClick = { browser.findStep(false) }, enabled = text.isNotBlank()) {
+                AppIcon(
+                    "chevron-down",
+                    size = 20.dp,
+                    fallback = "\u25bc",
+                    contentDescription = "Next match",
+                )
+            }
+            TextButton(onClick = { browser.closeFind() }) {
+                AppIcon("close", size = 18.dp, fallback = "\u2715", contentDescription = "Close find bar")
+            }
         }
     }
 }

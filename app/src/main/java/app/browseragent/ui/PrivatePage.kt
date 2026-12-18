@@ -15,7 +15,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 /** The start page of a private tab: dark, with a short explanation. */
 @Composable
@@ -27,7 +26,7 @@ internal fun PrivateStartPage(aiAvailable: Boolean = false, onAskAi: () -> Unit 
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Spacer(Modifier.height(28.dp))
-                Text("\ud83d\udd76\ufe0f", fontSize = 56.sp)
+                AppIcon("incognito", size = 56.dp, fallback = "\ud83d\udd76\ufe0f")
                 Spacer(Modifier.height(8.dp))
                 Text("Private tab", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(24.dp))
@@ -57,10 +56,10 @@ internal fun PrivateStartPage(aiAvailable: Boolean = false, onAskAi: () -> Unit 
                                 Modifier.size(40.dp).clip(CircleShape).background(cs.primary),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text("AI", color = cs.onPrimary, fontWeight = FontWeight.Bold)
+                                AppIcon("sparkles", size = 22.dp, tint = cs.onPrimary, fallback = "AI")
                             }
                             Spacer(Modifier.width(12.dp))
-                            Column {
+                            Column(Modifier.weight(1f)) {
                                 Text("Ask AI to browse for you", style = MaterialTheme.typography.titleSmall)
                                 Text(
                                     "Private-tab chats are kept in memory only and are not saved.",

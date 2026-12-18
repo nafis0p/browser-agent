@@ -120,7 +120,7 @@ class BrowserController(context: Context) {
     fun groupOf(tab: BrowserTab): TabGroup? = groups[tab.groupId]
 
     /** Add-ons (extensions) such as an ad blocker. */
-    val extensions = Extensions(runtime)
+    val extensions = Extensions(runtime, appContext)
 
     /** Choices that apply to one site only (app redirects, blocking cookies). */
     val siteSettings = SiteSettings(appContext)
@@ -342,6 +342,11 @@ class BrowserController(context: Context) {
         sleepHandler.postDelayed(sleepCheck, 60_000)
         // When the list of add-ons changes, the buttons in the open tabs are updated too.
         extensions.openTabs = { allTabs().filter { it.isOpened() } }
+        // Extension pages (tabs.create and runtime.openOptionsPage) open directly in browser tabs.
+        extensions.newExtensionTab = { cookieStoreId, active ->
+            createExtensionTab(cookieStoreId, active)?.session
+        }
+        extensions.openOptionsPage = { ext -> openExtensionSettings(ext) }
         extensions.refresh()
 
         // Pages are loaded only after the extension is installed, so its content script
@@ -598,6 +603,52 @@ class BrowserController(context: Context) {
         } else {
             sleepHandler.postDelayed({ showWhenAttached(tab, tries + 1) }, 50)
         }
+    }
+
+    /** Wires a tab whose unopened session Firefox starts itself (tabs.create with active=false). */
+    private fun prepareWhenAttached(tab: BrowserTab, tries: Int) {
+        if (allTabs().none { it === tab }) return
+        if (tab.session.isOpen || tries >= 40) {
+            tab.ensureOpen(extension)
+            wire(tab)
+            tabsChanged()
+        } else {
+            sleepHandler.postDelayed({ prepareWhenAttached(tab, tries + 1) }, 50)
+        }
+    }
+
+    /**
+     * A page of an extension asked for a tab (tabs.create). Firefox opens the returned session
+     * itself, so the tab must stay unopened until then. The new tab follows the window the user
+     * is in, unless the extension named a private cookie store.
+     */
+    private fun createExtensionTab(cookieStoreId: String?, active: Boolean): BrowserTab? {
+        val private = privateWindow || cookieStoreId?.contains("private", ignoreCase = true) == true
+        val list = windowTabs(private)
+        if (list.size >= MAX_TABS) return null
+        val opener = if (privateWindow == private) current.id else -1
+        val tab = BrowserTab(nextTabId++, this, runtime, null, "", private, isPopup = true, openerId = opener)
+        list.add(tab)
+        tabsChanged()
+        if (active) showWhenAttached(tab, 0) else prepareWhenAttached(tab, 0)
+        return tab
+    }
+
+    /**
+     * Opens an add-on's own settings (options) page directly in a browser tab. It uses the
+     * private window only when that add-on is allowed in private tabs; otherwise a normal tab is
+     * opened. Returns false when the add-on has no settings page or the tab limit is reached.
+     */
+    fun openExtensionSettings(ext: WebExtension): Boolean {
+        val url = ext.metaData?.optionsPageUrl?.takeIf { it.isNotBlank() }
+        if (url == null) {
+            Toast.makeText(appContext, "This extension has no settings page", Toast.LENGTH_SHORT).show()
+            return false
+        }
+        val private = privateWindow && extensions.allowsInPrivate(ext.id)
+        if (newTab(url, private)) return true
+        Toast.makeText(appContext, "Tab limit reached", Toast.LENGTH_SHORT).show()
+        return false
     }
 
     /** A page closes its own window (window.close). A popup returns to the page that opened it. */

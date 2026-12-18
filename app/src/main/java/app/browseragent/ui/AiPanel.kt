@@ -48,7 +48,9 @@ internal fun AiPanel(vm: AgentViewModel, modifier: Modifier, onClose: () -> Unit
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box {
                     TextButton(onClick = { menuOpen = true }) {
-                        Text("\u2726 " + (vm.activeAlias ?: "No model"), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        AppIcon("sparkles", size = 18.dp, fallback = "\u2726")
+                        Spacer(Modifier.width(6.dp))
+                        Text(vm.activeAlias ?: "No model", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         vm.aliases.forEach { a ->
@@ -62,17 +64,21 @@ internal fun AiPanel(vm: AgentViewModel, modifier: Modifier, onClose: () -> Unit
                 Spacer(Modifier.weight(1f))
                 if (vm.running) {
                     TextButton(onClick = { if (vm.paused) vm.resume() else vm.pause() }) {
+                        AppIcon(if (vm.paused) "resume" else "pause", size = 16.dp, fallback = if (vm.paused) "\u23f5" else "\u23f8")
+                        Spacer(Modifier.width(4.dp))
                         Text(if (vm.paused) "Resume" else "Pause")
                     }
                 }
                 Box {
-                    TextButton(onClick = { moreOpen = true }) { Text("\u22ee") }
+                    TextButton(onClick = { moreOpen = true }) {
+                        AppIcon("more-vertical", size = 20.dp, fallback = "\u22ee", contentDescription = "More options")
+                    }
                     DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
-                        MenuRow("Copy all") {
+                        MenuRow("Copy all", icon = "copy") {
                             moreOpen = false
                             copy(chatText(vm.entries))
                         }
-                        MenuRow("New chat") {
+                        MenuRow("New chat", icon = "new_chat") {
                             moreOpen = false
                             editing = -1
                             vm.newChat()
@@ -83,14 +89,17 @@ internal fun AiPanel(vm: AgentViewModel, modifier: Modifier, onClose: () -> Unit
                         }
                     }
                 }
-                TextButton(onClick = onClose) { Text("\u2715") }
+                TextButton(onClick = onClose) {
+                    AppIcon("close", size = 18.dp, fallback = "\u2715", contentDescription = "Close AI chat")
+                }
             }
 
             if (!enabled) {
-                Text(
-                    "The AI assistant is turned off. Turn it on in Settings > AI settings > Behaviour & privacy.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.weight(1f).padding(16.dp),
+                EmptyState(
+                    icon = "sparkles",
+                    title = "The AI assistant is turned off",
+                    message = "Turn it on in Settings > AI settings > Behaviour & privacy.",
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
                 )
             } else {
                 if (vm.entries.isEmpty()) {
@@ -138,7 +147,11 @@ internal fun AiPanel(vm: AgentViewModel, modifier: Modifier, onClose: () -> Unit
                                         editing = -1
                                         vm.retryLast()
                                     },
-                                ) { Text("\u21bb Retry") }
+                                ) {
+                                    AppIcon("refresh", size = 16.dp, fallback = "\u21bb")
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Retry")
+                                }
                             }
                         }
                     }

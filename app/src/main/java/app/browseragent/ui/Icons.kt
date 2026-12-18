@@ -17,6 +17,8 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -65,6 +67,7 @@ fun AppIcon(
     size: Dp = 24.dp,
     tint: Color = LocalContentColor.current,
     fallback: String = "",
+    contentDescription: String? = null,
 ) {
     val context = LocalContext.current
     val px = with(LocalDensity.current) { size.roundToPx() }
@@ -72,12 +75,23 @@ fun AppIcon(
     if (bitmap != null) {
         Image(
             bitmap = bitmap.asImageBitmap(),
-            contentDescription = null,
+            contentDescription = contentDescription,
             modifier = modifier.size(size),
             colorFilter = ColorFilter.tint(tint),
         )
     } else {
-        Box(modifier.size(size), contentAlignment = Alignment.Center) {
+        Box(
+            modifier
+                .size(size)
+                .then(
+                    if (contentDescription != null) {
+                        Modifier.semantics { this.contentDescription = contentDescription }
+                    } else {
+                        Modifier
+                    },
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
             if (fallback.isNotEmpty()) Text(fallback, color = tint, fontSize = (size.value * 0.8f).sp)
         }
     }

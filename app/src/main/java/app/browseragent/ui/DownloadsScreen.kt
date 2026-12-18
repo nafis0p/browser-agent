@@ -298,11 +298,19 @@ private fun DownloadRow(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             when (item.state) {
                 "running" -> {
-                    TextButton(onClick = onPause) { Text("Pause") }
+                    TextButton(onClick = onPause) {
+                        AppIcon("pause", size = 16.dp, fallback = "\u23f8")
+                        Spacer(Modifier.width(4.dp))
+                        Text("Pause")
+                    }
                     TextButton(onClick = onCancel) { Text("Cancel") }
                 }
                 "paused" -> {
-                    TextButton(onClick = onResume) { Text("Resume") }
+                    TextButton(onClick = onResume) {
+                        AppIcon("resume", size = 16.dp, fallback = "\u23f5")
+                        Spacer(Modifier.width(4.dp))
+                        Text("Resume")
+                    }
                     TextButton(onClick = onCancel) { Text("Cancel") }
                 }
                 "done" -> {
@@ -310,7 +318,13 @@ private fun DownloadRow(
                     TextButton(onClick = onShare) { Text("Share") }
                 }
                 "failed" -> {
-                    if (item.url.startsWith("http")) TextButton(onClick = onResume) { Text("Resume") }
+                    if (item.url.startsWith("http")) {
+                        TextButton(onClick = onResume) {
+                            AppIcon("resume", size = 16.dp, fallback = "\u23f5")
+                            Spacer(Modifier.width(4.dp))
+                            Text("Resume")
+                        }
+                    }
                     TextButton(onClick = onDelete) { Text("Delete") }
                 }
                 "canceled" -> TextButton(onClick = onDelete) { Text("Delete") }
@@ -318,20 +332,22 @@ private fun DownloadRow(
             }
             Spacer(Modifier.weight(1f))
             Box {
-                TextButton(onClick = { menu = true }) { Text("\u22ee") }
+                TextButton(onClick = { menu = true }) {
+                    AppIcon("more-vertical", size = 20.dp, fallback = "\u22ee", contentDescription = "More options")
+                }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    MenuRow("Copy link") {
+                    MenuRow("Copy link", icon = "copy") {
                         menu = false
                         onCopyLink()
                     }
                     if (item.state == "done") {
-                        MenuRow("Save a copy to\u2026") {
+                        MenuRow("Save a copy to\u2026", icon = "save", iconFallback = "\ud83d\udcbe") {
                             menu = false
                             onSave()
                         }
                     }
                     if (item.state != "saving") {
-                        MenuRow("Delete") {
+                        MenuRow("Delete", icon = "close", iconFallback = "\u2715") {
                             menu = false
                             onDelete()
                         }
@@ -374,6 +390,8 @@ internal fun DownloadsScreen(browser: BrowserController) {
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             TextButton(onClick = { showSettings = !showSettings }) {
+                AppIcon("setting", size = 18.dp, fallback = "\u2699\ufe0f")
+                Spacer(Modifier.width(6.dp))
                 Text(if (showSettings) "Hide settings" else "Settings")
             }
             TextButton(onClick = { d.clearList() }) { Text("Clear list (keeps files)") }
@@ -384,9 +402,10 @@ internal fun DownloadsScreen(browser: BrowserController) {
             }
             if (d.items.isEmpty()) {
                 item {
-                    Text(
-                        "No downloads yet. Files you download from websites appear here.",
-                        Modifier.padding(16.dp),
+                    EmptyState(
+                        icon = "download",
+                        title = "No downloads yet",
+                        message = "Files you download from websites will appear here, with pause, resume and open.",
                     )
                 }
             }

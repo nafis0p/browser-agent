@@ -46,12 +46,13 @@ class ExtPrompt(
 )
 
 /** The page of an add-on's toolbar button (for example the uBlock Origin panel) while it is open. */
-class PopupInfo(val name: String, val icon: Image?, val session: GeckoSession)
+class PopupInfo(val extensionId: String, val name: String, val icon: Image?, val session: GeckoSession)
 
 /**
  * The add-ons (extensions) of the browser: install from the Mozilla add-on site, turn on and off,
  * remove, update, and use their toolbar button. Firefox on Android runs them, so ad blockers such
- * as uBlock Origin work. Add-ons also run in private tabs, so an ad blocker protects those too.
+ * as uBlock Origin work. Each add-on has its own "Allow in private tabs" choice (off by default),
+ * so the user decides whether it also runs in private tabs.
  *
  * Each toolbar button has this tab's own state, such as the number uBlock Origin shows for what it
  * blocked on the page, and a title that the add-on may change while it works. That is why the
@@ -60,10 +61,20 @@ class PopupInfo(val name: String, val icon: Image?, val session: GeckoSession)
  * It also holds the site tools that need the Firefox runtime: clearing the data of a site and
  * showing web notifications.
  */
-class Extensions(private val runtime: GeckoRuntime) {
+class Extensions(private val runtime: GeckoRuntime, context: Context) {
     private val controller: WebExtensionController get() = runtime.webExtensionController
     private val main = Handler(Looper.getMainLooper())
     private var notifications: WebNotifications? = null
+    private val sp = context.applicationContext.getSharedPreferences("extension_settings", Context.MODE_PRIVATE)
+
+    /** Whether each add-on may run in private tabs. Kept here so the switch updates at once. */
+    private val privateAllowed = mutableStateMapOf<String, Boolean>()
+
+    init {
+        for ((k, v) in sp.all) {
+            if (v is Boolean && k.startsWith("private|")) privateAllowed[k.removePrefix("private|")] = v
+        }
+    }
 
     /** Cookies and stored data of a site, and Firefox's memory of permissions. */
     val siteData = SiteData(runtime)
@@ -91,6 +102,36 @@ class Extensions(private val runtime: GeckoRuntime) {
     /** Set while the panel of an add-on's button is shown. */
     var popup by mutableStateOf<PopupInfo?>(null)
         private set
+
+    /** Set by the browser: opens a tab created by an extension and returns its fresh session. */
+    internal var newExtensionTab: ((cookieStoreId: String?, active: Boolean) -> GeckoSession?)? = null
+
+    /** Set by the browser: opens an add-on's own settings (options) page in a tab. */
+    internal var openOptionsPage: ((WebExtension) -> Unit)? = null
+
+    /** True when the user allowed this add-on to run in private tabs. */
+    fun allowsInPrivate(id: String): Boolean = privateAllowed[id] == true
+
+    /** Turns "Allow in private tabs" on or off for one add-on and saves the choice. */
+    fun setAllowedInPrivate(item: ExtItem, allow: Boolean) {
+        if (allowsInPrivate(item.id) == allow) return
+        saveAllowedPrivate(item.id, allow)
+        controller.setAllowedInPrivateBrowsing(item.ext, allow).accept(
+            { refresh() },
+            {
+                // The engine refused it: keep the switch in step with what is really on.
+                saveAllowedPrivate(item.id, !allow)
+                refresh()
+            },
+        )
+    }
+
+    private fun saveAllowedPrivate(id: String, allow: Boolean) {
+        if (allow) privateAllowed[id] = true else privateAllowed.remove(id)
+        val e = sp.edit()
+        if (allow) e.putBoolean("private|" + id, true) else e.remove("private|" + id)
+        e.apply()
+    }
 
     private fun key(tabId: Int, id: String): String = tabId.toString() + ":" + id
 
@@ -177,6 +218,25 @@ class Extensions(private val runtime: GeckoRuntime) {
         }
     }
 
+    // Extensions use tabs.create (for example to open their dashboard) and runtime.openOptionsPage
+    // (the gear button in their panel). Both open the requested page directly in a browser tab.
+    private val tabDelegate = object : WebExtension.TabDelegate {
+        override fun onNewTab(
+            source: WebExtension,
+            createDetails: WebExtension.CreateTabDetails,
+        ): GeckoResult<GeckoSession>? {
+            if (popup?.extensionId == source.id) closePopup()
+            val session = newExtensionTab?.invoke(createDetails.cookieStoreId, createDetails.active != false)
+                ?: return GeckoResult.fromValue<GeckoSession>(null)
+            return GeckoResult.fromValue(session)
+        }
+
+        override fun onOpenOptionsPage(source: WebExtension) {
+            if (popup?.extensionId == source.id) closePopup()
+            openOptionsPage?.invoke(source)
+        }
+    }
+
     private val actionDelegate = object : WebExtension.ActionDelegate {
         override fun onBrowserAction(extension: WebExtension, session: GeckoSession?, action: WebExtension.Action) {
             if (session == null) actions[extension.id] = action
@@ -225,8 +285,16 @@ class Extensions(private val runtime: GeckoRuntime) {
     private fun showPopup(extension: WebExtension): GeckoResult<GeckoSession> {
         closePopup()
         val session = GeckoSession()
+        // A panel that closes itself (window.close) or crashes must not leave a dead panel on screen.
+        session.setContentDelegate(
+            object : GeckoSession.ContentDelegate {
+                override fun onCloseRequest(s: GeckoSession) { closePopupFor(s) }
+                override fun onCrash(s: GeckoSession) { closePopupFor(s) }
+                override fun onKill(s: GeckoSession) { closePopupFor(s) }
+            },
+        )
         session.open(runtime)
-        popup = PopupInfo(nameOf(extension), extension.metaData?.icon, session)
+        popup = PopupInfo(extension.id, nameOf(extension), extension.metaData?.icon, session)
         return GeckoResult.fromValue(session)
     }
 
@@ -244,7 +312,12 @@ class Extensions(private val runtime: GeckoRuntime) {
     fun closePopup() {
         val p = popup ?: return
         popup = null
-        main.postDelayed({ runCatching { p.session.close() } }, 600)
+        main.postDelayed({ runCatching { p.session.close() } }, 400)
+    }
+
+    /** Closes the panel that asked to close (or crashed), without touching a newer panel. */
+    private fun closePopupFor(session: GeckoSession) {
+        if (popup?.session === session) closePopup() else runCatching { session.close() }
     }
 
     /** The user's answer to the installation, update or access question. */
@@ -273,7 +346,7 @@ class Extensions(private val runtime: GeckoRuntime) {
             creator = m?.creatorName.orEmpty(),
             permissions = permissions.distinct(),
             origins = origins.distinct(),
-            allowedInPrivate = m?.allowedInPrivateBrowsing ?: false,
+            allowedInPrivate = allowsInPrivate(e.id),
             blocklisted = m?.blocklistState == WebExtension.BlocklistStateFlags.BLOCKED ||
                 m?.blocklistState == WebExtension.BlocklistStateFlags.SOFTBLOCKED,
             icon = m?.icon,
@@ -287,9 +360,10 @@ class Extensions(private val runtime: GeckoRuntime) {
                 val exts = (list ?: emptyList()).filter { !it.isBuiltIn }
                 for (e in exts) {
                     e.setActionDelegate(actionDelegate)
-                    // The add-ons work in private tabs too (an ad blocker should protect them).
-                    if (e.metaData?.allowedInPrivateBrowsing != true) {
-                        runCatching { controller.setAllowedInPrivateBrowsing(e, true) }
+                    e.setTabDelegate(tabDelegate)
+                    val allowPrivate = allowsInPrivate(e.id)
+                    if ((e.metaData?.allowedInPrivateBrowsing ?: false) != allowPrivate) {
+                        runCatching { controller.setAllowedInPrivateBrowsing(e, allowPrivate) }
                     }
                 }
                 val items = exts.map { toItem(it) }

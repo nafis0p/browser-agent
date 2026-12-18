@@ -5,9 +5,14 @@ A private-first web browser for Android, built on the Firefox engine (GeckoView)
 ## What it does
 
 **Browsing**
-- Firefox engine, tabs (with tab sleep to save memory), private tabs, find in page, page zoom per site, text size, desktop site, print, offline pages, bookmarks, history, passwords.
+- Firefox engine, tabs (with tab sleep to save memory), tab groups (name, colour, add tabs, open, ungroup or close), private tabs, find in page, page zoom per site, text size, desktop site, print, offline pages, bookmarks, history, passwords.
+- Tab groups: create and name a group, pick a colour, add tabs, open the grouped tabs together, then edit, ungroup or close the whole group.
 - Downloads with pause and resume, a progress notification with buttons, and a choice of where files go.
+- Background media playback (on by default): audio and video keep playing when you switch tabs or leave the app, with a notification to pause or stop them. Turn it off under Settings > Tabs & gestures > Media.
+- Private tabs: an ongoing "Incognito is open" notification is shown while private tabs are open; tap it to close all private tabs at once.
+- Per-page orientation locks: a page or fullscreen video can ask for portrait or landscape, and the rest of the browser follows the phone.
 - Extensions from addons.mozilla.org (uBlock Origin works), popups and sign-in windows, HTTP login boxes, file and camera uploads, colour, date and time inputs, form suggestions and datalists.
+- Extensions open their own settings (options) page directly in a tab, and their popups close cleanly (with Close, Back, or when the extension sends you to its settings page). Every extension has an "Allow in private tabs" switch under Extensions; it is off by default.
 - Open in app: links that belong to another app (Play Store, chats, videos) can open there.
 - Can be set as the default browser.
 - Per-site permissions (location, camera, microphone, notifications) with a clear-cookies button, a cookie policy, HTTPS-only mode and the Global Privacy Control signal.
@@ -18,7 +23,7 @@ A private-first web browser for Android, built on the Firefox engine (GeckoView)
 - Reads the page, clicks, fills in forms, scrolls and works across tabs. Personal data such as your email, passwords and card details are never shown to the AI: it writes placeholders and the app fills in the real values after you approve.
 - Passwords of the built-in password manager are filled the same way and are never sent to the AI.
 - Ask AI on videos (experimental): a button on a video lets you ask about it using its captions.
-- The AI never works in private tabs.
+- AI in private tabs is off by default. Turn it on under Settings > AI settings > Behaviour & privacy: AI chat and Ask AI on videos then work in private tabs too, but private-tab chats are kept in memory only and are never saved to AI chat history. When it is off, private tabs have no AI button and no Ask AI on videos.
 
 ## Install
 
@@ -42,7 +47,7 @@ See [PRIVACY.md](PRIVACY.md). In short: nothing is sent to us. When you use the 
 
 The project builds with the workflow in `.github/workflows`:
 - `build.yml` builds a debug APK on every push.
-- `release.yml` builds a signed release APK when a tag such as `v1.0.0` is created, and attaches it to a GitHub release. It needs the secret `RELEASE_PASSWORD` (the password of the release key stored encrypted in `app/release.keystore.enc.b64`).
+- `release.yml` builds a signed release APK when a tag such as `v2.0.0` is created, and attaches it to a GitHub release. It needs the secret `RELEASE_PASSWORD` (the password of the release key stored encrypted in `app/release.keystore.enc.b64`).
 
 The launcher icon is `icons/app_icon.png`; the toolbar and menu icons are SVG files in `app/src/main/assets/icons/`.
 

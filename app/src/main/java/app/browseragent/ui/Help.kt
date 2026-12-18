@@ -63,6 +63,7 @@ internal fun InfoButton(
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
                 fallback = "i",
+                contentDescription = "More information",
             )
         }
         if (open) {

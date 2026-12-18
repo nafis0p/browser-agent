@@ -41,6 +41,7 @@ internal fun BookmarksScreen(browser: BrowserController, onOpen: () -> Unit) {
             onValueChange = { query = it },
             singleLine = true,
             placeholder = { Text("Search bookmarks") },
+            leadingIcon = { AppIcon("search", size = 20.dp) },
             shape = RoundedCornerShape(24.dp),
             modifier = Modifier.fillMaxWidth(),
         )
@@ -51,7 +52,11 @@ internal fun BookmarksScreen(browser: BrowserController, onOpen: () -> Unit) {
                     Toast.makeText(ctx, "Bookmarked", Toast.LENGTH_SHORT).show()
                 },
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-            ) { Text("\u2606  Bookmark the page you are on") }
+            ) {
+                AppIcon("star", size = 16.dp, fallback = "\u2606")
+                Spacer(Modifier.width(4.dp))
+                Text("Bookmark the page you are on")
+            }
         }
         if (browser.current.isPrivate) {
             Text(
@@ -62,14 +67,19 @@ internal fun BookmarksScreen(browser: BrowserController, onOpen: () -> Unit) {
             )
         }
         if (shown.isEmpty()) {
-            Text(
-                if (store.items.isEmpty()) {
-                    "No bookmarks yet. Open a page and choose Bookmark this page in the menu."
-                } else {
-                    "No bookmark matches."
-                },
-                Modifier.padding(16.dp),
-            )
+            if (store.items.isEmpty()) {
+                EmptyState(
+                    icon = "bookmark",
+                    title = "No bookmarks yet",
+                    message = "Open a page and choose Bookmark this page in the menu, or use the button above.",
+                )
+            } else {
+                EmptyState(
+                    icon = "search",
+                    title = "No bookmark matches",
+                    message = "Try a different title or address.",
+                )
+            }
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             items(shown, key = { it.id }) { b ->
@@ -96,9 +106,11 @@ internal fun BookmarksScreen(browser: BrowserController, onOpen: () -> Unit) {
                         )
                     }
                     Box {
-                        TextButton(onClick = { menu = true }) { Text("\u22ee") }
+                        TextButton(onClick = { menu = true }) {
+                            AppIcon("more-vertical", size = 20.dp, fallback = "\u22ee", contentDescription = "More options")
+                        }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            MenuRow("Open in a new tab") {
+                            MenuRow("Open in a new tab", icon = "new_tab", iconFallback = "+") {
                                 menu = false
                                 if (browser.newTab(b.url)) {
                                     onOpen()
@@ -106,16 +118,16 @@ internal fun BookmarksScreen(browser: BrowserController, onOpen: () -> Unit) {
                                     Toast.makeText(ctx, "Tab limit reached", Toast.LENGTH_SHORT).show()
                                 }
                             }
-                            MenuRow("Change\u2026") {
+                            MenuRow("Change\u2026", icon = "edit", iconFallback = "\u270e") {
                                 menu = false
                                 editing = b
                             }
-                            MenuRow("Copy link") {
+                            MenuRow("Copy link", icon = "copy") {
                                 menu = false
                                 clipboard.setText(AnnotatedString(b.url))
                                 Toast.makeText(ctx, "Link copied", Toast.LENGTH_SHORT).show()
                             }
-                            MenuRow("Delete") {
+                            MenuRow("Delete", icon = "close", iconFallback = "\u2715") {
                                 menu = false
                                 store.remove(b.id)
                             }

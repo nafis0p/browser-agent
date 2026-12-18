@@ -304,7 +304,13 @@ private fun CodeBlock(code: String, lang: String, color: Color, codeBg: Color) {
                     },
                     modifier = Modifier.size(36.dp),
                 ) {
-                    AppIcon("copy", size = 18.dp, tint = color.copy(alpha = 0.75f), fallback = "\ud83d\udccb")
+                    AppIcon(
+                        "copy",
+                        size = 18.dp,
+                        tint = color.copy(alpha = 0.75f),
+                        fallback = "\ud83d\udccb",
+                        contentDescription = "Copy code",
+                    )
                 }
             }
             Text(

@@ -67,11 +67,11 @@ fun SettingsNav(vm: AgentViewModel, prefs: AppPrefs, onExit: () -> Unit) {
         SPage.BPRIVACY -> "Privacy & security"
         SPage.BACKUP -> "Backup & restore"
         SPage.AI -> "AI settings"
-        SPage.PROVIDERS -> "AI settings \u203a Providers & models"
-        SPage.FRAMEWORK -> "AI settings \u203a Agent framework"
-        SPage.PROMPT -> "AI settings \u203a Instructions & data"
-        SPage.MCP -> "AI settings \u203a MCP servers"
-        SPage.PRIVACY -> "AI settings \u203a Behaviour & privacy"
+        SPage.PROVIDERS -> "Providers & models"
+        SPage.FRAMEWORK -> "Agent framework"
+        SPage.PROMPT -> "Instructions & data"
+        SPage.MCP -> "MCP servers"
+        SPage.PRIVACY -> "Behaviour & privacy"
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -80,10 +80,11 @@ fun SettingsNav(vm: AgentViewModel, prefs: AppPrefs, onExit: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = { if (page == SPage.HUB) onExit() else page = parentOf(page) }) {
-                AppIcon("arrow-back", size = 22.dp, fallback = "\u2190")
+                AppIcon("arrow-back", size = 22.dp, fallback = "\u2190", contentDescription = "Back")
             }
             Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        HorizontalDivider()
         Box(Modifier.weight(1f)) {
             when (page) {
                 SPage.HUB -> MainHub { page = it }
@@ -209,7 +210,7 @@ private fun AiHub(go: (SPage) -> Unit) {
         ) { go(SPage.MCP) }
         HubRow(
             "Behaviour & privacy",
-            "Turn the AI on or off, and choose whether it is told what you do by hand",
+            "Turn the AI on or off, choose whether it works in private tabs, and whether it is told what you do by hand",
             "sheild",
             "\ud83d\udee1\ufe0f",
         ) { go(SPage.PRIVACY) }
@@ -236,6 +237,12 @@ private fun HubRow(title: String, sub: String, icon: String, fallback: String, o
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            AppIcon(
+                "chevron-right",
+                size = 18.dp,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                fallback = "\u203a",
+            )
         }
     }
 }

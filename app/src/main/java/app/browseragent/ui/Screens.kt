@@ -217,7 +217,12 @@ private fun McpToolAccordion(
                 color = cs.onSurfaceVariant,
             )
             Spacer(Modifier.width(8.dp))
-            Text(if (open) "\u25be" else "\u25b8", color = cs.onSurfaceVariant)
+            AppIcon(
+                if (open) "chevron-down" else "chevron-right",
+                size = 18.dp,
+                tint = cs.onSurfaceVariant,
+                fallback = if (open) "\u25be" else "\u25b8",
+            )
         }
         if (open) {
             Column(

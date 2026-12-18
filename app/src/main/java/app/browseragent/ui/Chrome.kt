@@ -22,6 +22,8 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -100,6 +102,7 @@ internal fun AddressBar(
                     icon = if (secure) "sheild" else if (insecure) "warning" else "info",
                     fallback = if (secure) "\ud83d\udee1\ufe0f" else if (insecure) "\u26a0\ufe0f" else "\u24d8",
                     tint = if (insecure) cs.error else cs.onSurfaceVariant,
+                    description = if (insecure) "Not secure, site information" else "Site information",
                     onClick = { SiteInfoState.open = true },
                 )
             } else {
@@ -143,13 +146,16 @@ internal fun AddressBar(
             )
             if (editing) {
                 if (state.field.text.isNotEmpty()) {
-                    BarIcon("close", "\u2715", cs.onSurfaceVariant) { state.field = TextFieldValue("") }
+                    BarIcon("close", "\u2715", cs.onSurfaceVariant, "Clear address") {
+                        state.field = TextFieldValue("")
+                    }
                 }
             } else if (!browser.isHome) {
                 BarIcon(
                     icon = if (browser.isLoading) "close" else "refresh",
                     fallback = if (browser.isLoading) "\u2715" else "\u27f3",
                     tint = cs.onSurfaceVariant,
+                    description = if (browser.isLoading) "Stop loading" else "Reload page",
                 ) {
                     if (browser.isLoading) browser.stopLoading() else browser.reload()
                 }
@@ -160,17 +166,30 @@ internal fun AddressBar(
 
 /** A round, comfortably tappable icon in the bar (shield, clear, reload). */
 @Composable
-private fun BarIcon(icon: String, fallback: String, tint: Color, onClick: () -> Unit) {
+private fun BarIcon(
+    icon: String,
+    fallback: String,
+    tint: Color,
+    description: String,
+    onClick: () -> Unit,
+) {
     Box(
         Modifier.size(38.dp).clip(CircleShape).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        AppIcon(icon, size = 20.dp, tint = tint, fallback = fallback)
+        AppIcon(icon, size = 20.dp, tint = tint, fallback = fallback, contentDescription = description)
     }
 }
 
 @Composable
-private fun NavButton(icon: String, fallback: String, enabled: Boolean, size: Dp = 46.dp, onClick: () -> Unit) {
+private fun NavButton(
+    icon: String,
+    fallback: String,
+    enabled: Boolean,
+    size: Dp = 46.dp,
+    description: String,
+    onClick: () -> Unit,
+) {
     Box(
         Modifier.size(size).clip(CircleShape).clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -181,6 +200,7 @@ private fun NavButton(icon: String, fallback: String, enabled: Boolean, size: Dp
             size = 22.dp,
             tint = MaterialTheme.colorScheme.onSurface,
             fallback = fallback,
+            contentDescription = description,
         )
     }
 }
@@ -189,7 +209,11 @@ private fun NavButton(icon: String, fallback: String, enabled: Boolean, size: Dp
 private fun TabButton(count: Int, size: Dp, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     Box(
-        Modifier.size(size).clip(CircleShape).clickable(onClick = onClick),
+        Modifier
+            .size(size)
+            .clip(CircleShape)
+            .clickable(onClick = onClick)
+            .semantics { contentDescription = "Tabs, " + count + " open" },
         contentAlignment = Alignment.Center,
     ) {
         Box(
@@ -222,15 +246,10 @@ private fun AiButton(open: Boolean, busy: Boolean, size: Dp, onClick: () -> Unit
                 )
             }
         } else if (open) {
-            AppIcon("close", size = 20.dp, tint = cs.onPrimary, fallback = "\u2715")
+            AppIcon("close", size = 20.dp, tint = cs.onPrimary, fallback = "\u2715", contentDescription = "Close AI chat")
         } else {
-            // The text AI is shown until the sparkles icon exists.
-            val bitmapIcon = IconCache.get(androidx.compose.ui.platform.LocalContext.current, "sparkles", 1)
-            if (bitmapIcon != null) {
-                AppIcon("sparkles", size = 22.dp, tint = cs.onPrimary)
-            } else {
-                Text("AI", color = cs.onPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-            }
+            // The sparkles icon, with AI as the fallback if the file is missing.
+            AppIcon("sparkles", size = 22.dp, tint = cs.onPrimary, fallback = "AI", contentDescription = "Open AI chat")
         }
     }
 }
@@ -253,8 +272,19 @@ internal fun RowCheckbox(checked: Boolean, enabled: Boolean = true) {
  * is used for on/off actions such as sharing the activity with the AI.
  */
 @Composable
-internal fun MenuRow(label: String, checked: Boolean? = null, onClick: () -> Unit) {
+internal fun MenuRow(
+    label: String,
+    checked: Boolean? = null,
+    icon: String? = null,
+    iconFallback: String = "",
+    onClick: () -> Unit,
+) {
     DropdownMenuItem(
+        leadingIcon = if (icon != null) {
+            { AppIcon(icon, size = 18.dp, fallback = iconFallback) }
+        } else {
+            null
+        },
         text = {
             if (checked == null) {
                 Text(label)
@@ -291,7 +321,7 @@ internal fun TopBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (address.editing) {
-                NavButton("arrow-back", "\u2190", true, 38.dp) { focus.clearFocus() }
+                NavButton("arrow-back", "\u2190", true, 38.dp, "Back") { focus.clearFocus() }
             }
             AddressBar(browser, address, Modifier.weight(1f))
             if (!address.editing) {
@@ -299,7 +329,7 @@ internal fun TopBar(
                     (!browser.current.isPrivate || vm.prefs.aiInPrivate)
                 if (aiHere) AiButton(aiOpen, vm.running, 42.dp, onToggleAi)
                 TabButton(browser.tabs.size, 38.dp) { go(Page.TABS) }
-                NavButton("more-vertical", "\u22ee", true, 38.dp) { onMenu() }
+                NavButton("more-vertical", "\u22ee", true, 38.dp, "Menu") { onMenu() }
             }
         }
     }

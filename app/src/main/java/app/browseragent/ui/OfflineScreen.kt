@@ -70,9 +70,10 @@ internal fun OfflineScreen(browser: BrowserController, onOpen: () -> Unit) {
 
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
         if (pages.items.isEmpty()) {
-            Text(
-                "No saved pages yet. Open a page and choose Save in the menu: it is kept as a file you can read without a connection.",
-                Modifier.padding(16.dp),
+            EmptyState(
+                icon = "offline",
+                title = "No saved pages yet",
+                message = "Open a page and choose Save in the menu: it is kept as a file you can read without a connection.",
             )
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
@@ -99,19 +100,21 @@ internal fun OfflineScreen(browser: BrowserController, onOpen: () -> Unit) {
                         )
                     }
                     Box {
-                        TextButton(onClick = { menu = true }) { Text("\u22ee") }
+                        TextButton(onClick = { menu = true }) {
+                            AppIcon("more-vertical", size = 20.dp, fallback = "\u22ee", contentDescription = "More options")
+                        }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            MenuRow("Open the original page") {
+                            MenuRow("Open the original page", icon = "open_in_app", iconFallback = "\u2197") {
                                 menu = false
                                 browser.load(item.url)
                                 onOpen()
                             }
-                            MenuRow("Copy original link") {
+                            MenuRow("Copy original link", icon = "copy") {
                                 menu = false
                                 clipboard.setText(AnnotatedString(item.url))
                                 Toast.makeText(ctx, "Link copied", Toast.LENGTH_SHORT).show()
                             }
-                            MenuRow("Share the file") {
+                            MenuRow("Share the file", icon = "share", iconFallback = "\u2197") {
                                 menu = false
                                 try {
                                     val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", File(item.file))
@@ -124,7 +127,7 @@ internal fun OfflineScreen(browser: BrowserController, onOpen: () -> Unit) {
                                     Toast.makeText(ctx, "Could not share this file", Toast.LENGTH_SHORT).show()
                                 }
                             }
-                            MenuRow("Delete") {
+                            MenuRow("Delete", icon = "close", iconFallback = "\u2715") {
                                 menu = false
                                 confirm = item
                             }
