@@ -101,14 +101,22 @@ private fun AiLinkDialog() {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(shortUrl(url).take(140), style = MaterialTheme.typography.bodyMedium)
-                for ((how, label) in listOf("this" to "This tab", "new" to "New tab", "private" to "\ud83d\udd76\ufe0f Private tab")) {
+                for ((how, icon, label) in listOf(
+                    Triple("this", "globe", "This tab"),
+                    Triple("new", "new_tab", "New tab"),
+                    Triple("private", "incognito", "Private tab"),
+                )) {
                     OutlinedButton(
                         onClick = {
                             if (always) AiLinks.chooseAction(how)
                             AiLinks.open(url, how)
                         },
                         modifier = Modifier.fillMaxWidth(),
-                    ) { Text(label) }
+                    ) {
+                        AppIcon(icon, size = 18.dp, fallback = if (how == "private") "\ud83d\udd76" else "\ud83c\udf10")
+                        Spacer(Modifier.width(8.dp))
+                        Text(label)
+                    }
                 }
                 Row(
                     Modifier.fillMaxWidth().clickable { always = !always },
@@ -144,14 +152,15 @@ private fun AskVideoDialog(vm: AgentViewModel, onOpenAi: () -> Unit) {
     var error by remember(target) { mutableStateOf<String?>(null) }
     var fallback by remember(target) { mutableStateOf("") }
 
-    if (target.tab.isPrivate || !vm.prefs.agentEnabled) {
+    val privateBlocked = target.tab.isPrivate && !vm.prefs.aiInPrivate
+    if (privateBlocked || !vm.prefs.agentEnabled) {
         AlertDialog(
             onDismissRequest = { VideoHub.dismiss() },
             title = { Text("Ask AI about this video") },
             text = {
                 Text(
-                    if (target.tab.isPrivate) {
-                        "The AI does not work in private tabs. What it would read goes to your AI provider, which a private tab is meant to avoid."
+                    if (privateBlocked) {
+                        "The AI is turned off in private tabs. Turn on \"AI in private tabs\" in Settings > AI settings > Behaviour & privacy."
                     } else {
                         "The AI is turned off (Settings > AI settings > Behaviour & privacy)."
                     },

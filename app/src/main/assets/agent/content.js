@@ -644,6 +644,10 @@
   }
 
   port.onMessage.addListener(function (msg) {
+    if (msg.op === 'ask_ai') {
+      if (video) video.setAskEnabled(!!msg.enabled);
+      return;
+    }
     if (msg.op === 'capture') {
       capturePage().then(
         function (d) { port.postMessage({ type: 'reply', rid: msg.rid, data: d }); },

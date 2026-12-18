@@ -454,6 +454,7 @@ window.__videoInit = function (env) {
   // user what to know and reads the captions of that video only.
 
   var videoSeq = 0;
+  var askEnabled = false;
   var askHost = null;
   var askTarget = null;
   var askTimer = 0;
@@ -518,7 +519,13 @@ window.__videoInit = function (env) {
     port.postMessage({ type: 'askvideo', key: t.key, title: t.title, desc: t.desc, page: location.href });
   }
 
+  function setAskEnabled(on) {
+    askEnabled = !!on;
+    if (!askEnabled) hideAsk();
+  }
+
   function showAsk(t) {
+    if (!askEnabled) return;
     if (!askHost) {
       askHost = document.createElement('div');
       askHost.style.cssText = 'all:initial;position:fixed;z-index:2147483647;display:none;';
@@ -543,7 +550,7 @@ window.__videoInit = function (env) {
   }
 
   function probe(e) {
-    if (e.target === askHost) return;
+    if (!askEnabled || e.target === askHost) return;
     var now = Date.now();
     if (e.type !== 'pointerdown' && now - lastProbe < 150) return;
     lastProbe = now;
@@ -554,5 +561,5 @@ window.__videoInit = function (env) {
   document.addEventListener('pointerover', probe, true);
   window.addEventListener('scroll', hideAsk, true);
 
-  return { report: reportVideo, getTranscript: getTranscript };
+  return { report: reportVideo, getTranscript: getTranscript, setAskEnabled: setAskEnabled };
 };

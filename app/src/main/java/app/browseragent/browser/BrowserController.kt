@@ -16,6 +16,7 @@ import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+import app.browseragent.data.SavedGroup
 import app.browseragent.data.SavedTab
 import app.browseragent.data.SavedTabs
 import app.browseragent.data.TabStore
@@ -50,10 +51,13 @@ private const val THUMB_SIDE = 300
 private const val SWITCH_COVER_MS = 800L
 private const val PAINT_SETTLE_MS = 60L
 
-// What the AI is told when it comes near a private tab.
+// What the AI is told when it tries to work in a private tab while that is switched off.
 private const val PRIVATE_NOTE =
-    "ERROR: this is a private tab. The AI does not read pages or act in private tabs. " +
-        "Ask the user to switch to a normal tab.\n"
+    "ERROR: the AI is turned off in private tabs. Ask the user to enable AI in private tabs " +
+        "in Settings > AI settings > Behaviour & privacy, or switch to a normal tab.\n"
+
+private const val AGENT_TAB_GONE =
+    "ERROR: the tab the AI worked in was closed. Use open_tab to open another tab.\n"
 
 /** What the user long-pressed on a page: a link, an image, or both (an image inside a link). */
 class ContextInfo(val linkUri: String?, val imageUri: String?, val label: String)
@@ -64,6 +68,7 @@ class ClosedTab(
     val title: String,
     val index: Int,
     val isPrivate: Boolean,
+    val groupId: Int = -1,
 )
 
 /**
@@ -79,9 +84,9 @@ class ClosedTab(
  * its own shown tab and its own count. The private window only exists while it has tabs; closing
  * its last tab goes back to the normal window.
  *
- * While the AI works it is pinned to one normal tab (the one that was shown when it started, or
- * the one it opened or switched to itself). If the user leaves that tab (or goes to the private
- * window), the AI waits for the user. The AI never reads or acts in a private tab.
+ * While the AI works it is pinned to one tab of the window it started in (normal, or private when
+ * the user allowed the AI in private tabs). If the user leaves that tab, the AI waits for the
+ * user. The AI never reads or acts in a private tab unless "AI in private tabs" is on.
  */
 class BrowserController(context: Context) {
     private val appContext: Context = context.applicationContext
@@ -103,6 +108,17 @@ class BrowserController(context: Context) {
     private val runtime: GeckoRuntime = sharedRuntime(context)
     private val tabStore = TabStore(context)
 
+    // Chrome-like tab groups: tabs point at a group with BrowserTab.groupId.
+    private val groups = mutableStateMapOf<Int, TabGroup>()
+    private var nextGroupId = 1
+
+    /** Every tab group that still has tabs, in the order the groups were made. */
+    val tabGroups: List<TabGroup>
+        get() = groups.values.sortedBy { it.id }
+
+    /** The group of a tab, or null when the tab is in no group. */
+    fun groupOf(tab: BrowserTab): TabGroup? = groups[tab.groupId]
+
     /** Add-ons (extensions) such as an ad blocker. */
     val extensions = Extensions(runtime)
 
@@ -112,6 +128,16 @@ class BrowserController(context: Context) {
     /** Called when the page asks to lock the screen orientation (or unlock it). Set by MainActivity. */
     var onOrientationLock: ((Int) -> Unit)? = null
     var onOrientationUnlock: (() -> Unit)? = null
+
+    /** True while the setting "AI in private tabs" is on. Set by MainActivity. */
+    var aiPrivateAllowed: () -> Boolean = { false }
+
+    /** Whether a tab may show the Ask AI button on videos. Set by MainActivity. */
+    var askAiAllowed: (BrowserTab) -> Boolean = { true }
+
+    /** Called with true while any private tab is open, and false when the last one closes. */
+    var onPrivateTabsChanged: ((Boolean) -> Unit)? = null
+    private var privateTabsOpen = false
 
     // The normal tabs and the private tabs are two separate windows, each with its own list.
     private val normalTabs = mutableStateListOf<BrowserTab>()
@@ -172,6 +198,10 @@ class BrowserController(context: Context) {
     /** The id of the tab the AI works in right now (null when the AI is not running). */
     var agentTabId by mutableStateOf<Int?>(null)
         private set
+
+    /** True while the AI is pinned to a tab of the private window. */
+    private var agentPinnedPrivate = false
+    private var agentRunning = false
 
     // Find in page: the bar is open, which match is selected, how many there are.
     var findOpen by mutableStateOf(false)
@@ -241,9 +271,8 @@ class BrowserController(context: Context) {
     val agentAway: Boolean
         get() {
             val id = agentTabId ?: return false
-            val i = normalTabs.indexOfFirst { it.id == id }
-            if (i < 0) return false
-            return privateWindow || i != normalIndex.coerceIn(0, normalTabs.lastIndex)
+            val t = allTabs().firstOrNull { it.id == id } ?: return false
+            return t !== current
         }
 
     init {
@@ -266,13 +295,20 @@ class BrowserController(context: Context) {
 
         // Bring back the tabs of the last run. They stay asleep until they are shown.
         val saved = tabStore.load()
+        for (g in saved.groups) {
+            groups[g.id] = TabGroup(g.id, g.name.trim().ifBlank { "Tab group" }, g.color.coerceIn(0, GROUP_COLOR_COUNT - 1))
+            if (g.id >= nextGroupId) nextGroupId = g.id + 1
+        }
         val list = saved.tabs.take(MAX_TABS)
         if (list.isEmpty()) {
             normalTabs.add(BrowserTab(nextTabId++, this, runtime))
             normalIndex = 0
         } else {
             for (s in list) {
-                normalTabs.add(BrowserTab(nextTabId++, this, runtime, s.url.ifBlank { null }, s.title))
+                val gid = if (s.group >= 0 && groups.containsKey(s.group)) s.group else -1
+                normalTabs.add(
+                    BrowserTab(nextTabId++, this, runtime, s.url.ifBlank { null }, s.title, restoredGroup = gid),
+                )
             }
             normalIndex = saved.current.coerceIn(0, normalTabs.lastIndex)
             restoredTabs = true
@@ -329,6 +365,13 @@ class BrowserController(context: Context) {
 
     private fun windowTabs(private: Boolean): SnapshotStateList<BrowserTab> =
         if (private) privateTabs else normalTabs
+
+    /** Tells every open page whether it should show the Ask AI button on videos. */
+    fun refreshAskAi() {
+        for (t in allTabs()) {
+            if (t.isOpened()) t.refreshAskAi()
+        }
+    }
 
     /** The list of tabs of the window that is on screen. */
     private val windowList: SnapshotStateList<BrowserTab>
@@ -661,18 +704,127 @@ class BrowserController(context: Context) {
 
     // ---------------------------------------------------------------- remembering tabs
 
-    /** Private tabs are not remembered: they are gone when the app is closed. */
+    /** Private tabs and private groups are not remembered: they are gone when the app is closed. */
     private fun tabsState(): SavedTabs {
         val index = if (normalTabs.isEmpty()) 0 else normalIndex.coerceIn(0, normalTabs.lastIndex)
+        val used = normalTabs.map { it.groupId }.filter { it >= 0 }.toSet()
         return SavedTabs(
-            normalTabs.map { SavedTab(if (it.isHome) "" else it.url, it.title) },
+            normalTabs.map { SavedTab(if (it.isHome) "" else it.url, it.title, it.groupId) },
             index,
+            groups.values.filter { it.id in used }.sortedBy { it.id }.map { SavedGroup(it.id, it.name, it.color) },
         )
+    }
+
+    /** Removes groups whose last tab is gone. */
+    private fun pruneGroups() {
+        val used = allTabs().map { it.groupId }.toSet()
+        for (id in groups.keys.toList()) {
+            if (id !in used) groups.remove(id)
+        }
     }
 
     /** Called by tabs when something worth remembering changed. */
     internal fun tabsChanged() {
+        pruneGroups()
         if (normalTabs.isNotEmpty()) tabStore.save(tabsState())
+        val open = privateTabs.isNotEmpty()
+        if (open != privateTabsOpen) {
+            privateTabsOpen = open
+            onPrivateTabsChanged?.invoke(open)
+        }
+    }
+
+    // ---------------------------------------------------------------- tab groups
+
+    private fun cleanGroupName(raw: String): String = raw.trim().ifBlank { "Tab group" }.take(40)
+
+    /** Makes a group and puts the tab in it. Returns the new group id. */
+    fun createGroup(tab: BrowserTab, name: String = "", color: Int = -1): Int {
+        val id = nextGroupId++
+        val chosen = if (color >= 0) color.coerceIn(0, GROUP_COLOR_COUNT - 1) else groups.size % GROUP_COLOR_COUNT
+        groups[id] = TabGroup(id, cleanGroupName(name), chosen)
+        tab.setGroup(id)
+        tabsChanged()
+        return id
+    }
+
+    /** Puts a tab in an existing group. */
+    fun addToGroup(tab: BrowserTab, groupId: Int): Boolean {
+        if (!groups.containsKey(groupId)) return false
+        if (tab.groupId != groupId) {
+            tab.setGroup(groupId)
+            tabsChanged()
+        }
+        return true
+    }
+
+    /** Takes a tab out of its group (the group stays while it has other tabs). */
+    fun removeFromGroup(tab: BrowserTab) {
+        if (tab.groupId < 0) return
+        tab.setGroup(-1)
+        tabsChanged()
+    }
+
+    fun renameGroup(groupId: Int, name: String) {
+        val g = groups[groupId] ?: return
+        groups[groupId] = g.copy(name = cleanGroupName(name))
+        tabsChanged()
+    }
+
+    fun recolorGroup(groupId: Int, color: Int) {
+        val g = groups[groupId] ?: return
+        groups[groupId] = g.copy(color = color.coerceIn(0, GROUP_COLOR_COUNT - 1))
+        tabsChanged()
+    }
+
+    /** Frees every tab of the group; they stay open and ungrouped. */
+    fun ungroup(groupId: Int) {
+        if (!groups.containsKey(groupId)) return
+        for (t in allTabs()) {
+            if (t.groupId == groupId) t.setGroup(-1)
+        }
+        groups.remove(groupId)
+        tabsChanged()
+    }
+
+    /** Closes every tab of the group in the shown window. */
+    fun closeGroup(groupId: Int) {
+        if (!groups.containsKey(groupId)) return
+        val list = windowList
+        val victims = list.filter { it.groupId == groupId }
+        if (victims.isEmpty()) {
+            groups.remove(groupId)
+            tabsChanged()
+            return
+        }
+        if (list.size == victims.size) {
+            if (privateWindow) closeAllPrivateTabs() else closeAllTabs()
+            groups.remove(groupId)
+            tabsChanged()
+            return
+        }
+        for (v in victims) {
+            val i = list.indexOf(v)
+            if (i >= 0) closeTab(i)
+        }
+        groups.remove(groupId)
+        tabsChanged()
+    }
+
+    /** Opens a new tab directly inside the group in the shown window. */
+    fun newTabInGroup(groupId: Int, raw: String? = null): Boolean {
+        if (!groups.containsKey(groupId)) return false
+        val list = windowList
+        if (list.size >= MAX_TABS) return false
+        val tab = BrowserTab(
+            nextTabId++, this, runtime, null, "", privateWindow,
+            restoredGroup = groupId,
+        )
+        list.add(tab)
+        showTab(list.lastIndex)
+        if (raw != null) tab.load(normalize(raw))
+        if (!privateWindow) noteUser("opened a new tab in a tab group")
+        return true
     }
 
     /** Saves the tabs immediately (the app is going to the background). */
@@ -742,11 +894,12 @@ class BrowserController(context: Context) {
         return true
     }
 
-    /** Adds a normal tab without showing it or leaving the private window (used by the AI). */
-    private fun addNormalTabInBackground(raw: String?): BrowserTab? {
-        if (normalTabs.size >= MAX_TABS) return null
-        val tab = BrowserTab(nextTabId++, this, runtime, null, "")
-        normalTabs.add(tab)
+    /** Adds a tab without showing it or leaving the current window (used by the AI). */
+    private fun addTabInBackground(raw: String?, private: Boolean): BrowserTab? {
+        val list = windowTabs(private)
+        if (list.size >= MAX_TABS) return null
+        val tab = BrowserTab(nextTabId++, this, runtime, null, "", private)
+        list.add(tab)
         tab.ensureOpen(extension)
         wire(tab)
         if (raw != null) tab.load(normalize(raw))
@@ -769,7 +922,7 @@ class BrowserController(context: Context) {
         val victim = list[index]
         // Closing the only private tab closes the private window and goes back to the normal one.
         if (victim.isPrivate && privateTabs.size == 1) {
-            lastClosed = ClosedTab(if (victim.isHome) "" else victim.url, victim.title, index, true)
+            lastClosed = ClosedTab(if (victim.isHome) "" else victim.url, victim.title, index, true, victim.groupId)
             thumbs.remove(victim.id)
             privateTabs.removeAt(index)
             privateIndex = 0
@@ -782,7 +935,7 @@ class BrowserController(context: Context) {
             closeAllTabs()
             return
         }
-        lastClosed = ClosedTab(if (victim.isHome) "" else victim.url, victim.title, index, victim.isPrivate)
+        lastClosed = ClosedTab(if (victim.isHome) "" else victim.url, victim.title, index, victim.isPrivate, victim.groupId)
         val cur = list[currentIndex.coerceIn(0, list.lastIndex)]
         list.removeAt(index)
         thumbs.remove(victim.id)
@@ -846,9 +999,11 @@ class BrowserController(context: Context) {
         val closed = lastClosed ?: return false
         val list = windowTabs(closed.isPrivate)
         if (list.size >= MAX_TABS) return false
+        val reopenedGroup = if (closed.groupId >= 0 && groups.containsKey(closed.groupId)) closed.groupId else -1
         val tab = BrowserTab(
             nextTabId++, this, runtime,
             closed.url.ifBlank { null }, closed.title, closed.isPrivate,
+            restoredGroup = reopenedGroup,
         )
         val at = closed.index.coerceIn(0, list.size)
         list.add(at, tab)
@@ -864,9 +1019,11 @@ class BrowserController(context: Context) {
         val list = windowList
         if (index !in list.indices || list.size >= MAX_TABS) return false
         val src = list[index]
+        val copiedGroup = if (src.groupId >= 0 && groups.containsKey(src.groupId)) src.groupId else -1
         val tab = BrowserTab(
             nextTabId++, this, runtime,
             if (src.isHome) null else src.url, src.title, src.isPrivate,
+            restoredGroup = copiedGroup,
         )
         val at = index + 1
         list.add(at, tab)
@@ -972,6 +1129,10 @@ class BrowserController(context: Context) {
         clearCover()
         persistTabs()
         for (t in allTabs()) t.destroy()
+        if (privateTabsOpen) {
+            privateTabsOpen = false
+            onPrivateTabsChanged?.invoke(false)
+        }
     }
 
     // ---------------------------------------------------------------- user activity
@@ -1003,67 +1164,97 @@ class BrowserController(context: Context) {
 
     // ---------------------------------------------------------------- the AI's tab
 
-    /** The AI starts working: it is pinned to the normal tab that is shown now. */
-    fun beginAgent() {
-        agentTabId = normalCurrent().id
+    /**
+     * The AI starts working: it is pinned to the tab that is shown now (normal, or private when
+     * the user allowed the AI in private tabs). Returns false when the shown tab is private and
+     * that setting is off.
+     */
+    fun beginAgent(allowPrivate: Boolean): Boolean {
+        val t = current
+        if (t.isPrivate && !allowPrivate) return false
+        agentRunning = true
+        agentPinnedPrivate = t.isPrivate
+        agentTabId = t.id
         lastSnapTab = -1
+        return true
     }
 
     /** The AI is done. */
     fun endAgent() {
+        agentRunning = false
+        agentPinnedPrivate = false
         agentTabId = null
     }
 
-    /** The tab of the normal window that is shown (the AI never uses the private window). */
+    /** The tab of the normal window that is shown. */
     private fun normalCurrent(): BrowserTab =
         normalTabs[normalIndex.coerceIn(0, normalTabs.lastIndex)]
 
-    /** The tab the AI works in. When that tab was closed, the AI continues in a normal tab. */
-    private fun agentTab(): BrowserTab {
+    /** True when the AI is not allowed to read or act in this tab. */
+    private fun aiBlocked(t: BrowserTab): Boolean = t.isPrivate && !aiPrivateAllowed()
+
+    /**
+     * The tab the AI works in. During a run it stays in the window it started in (normal or
+     * private), so a private run never sees normal tabs and the other way around. Null when the
+     * private tab it worked in was closed and no private tab remains.
+     */
+    private fun agentTab(): BrowserTab? {
+        if (!agentRunning) {
+            val t = current
+            return t
+        }
+        val list = windowTabs(agentPinnedPrivate)
         val id = agentTabId
         if (id != null) {
-            val t = normalTabs.firstOrNull { it.id == id }
+            val t = list.firstOrNull { it.id == id }
             if (t != null) return t
-            val fallback = normalCurrent()
+        }
+        val fallback = list.getOrNull(if (agentPinnedPrivate) privateIndex else normalIndex)
+            ?: list.lastOrNull()
+        if (fallback != null) {
             agentTabId = fallback.id
             return fallback
         }
-        return normalCurrent()
+        return null
     }
 
     fun agentTabVisible(): Boolean = !agentAway
 
-    /** Brings the tab of the AI to the front (switching to the normal window when needed). */
+    /** Brings the tab of the AI to the front (switching windows when needed). */
     fun showAgentTab() {
         val id = agentTabId ?: return
-        val i = normalTabs.indexOfFirst { it.id == id }
+        val t = allTabs().firstOrNull { it.id == id } ?: return
+        val list = windowTabs(t.isPrivate)
+        val i = list.indexOfFirst { it.id == id }
         if (i < 0) return
-        if (privateWindow) privateWindow = false
+        if (privateWindow != t.isPrivate) privateWindow = t.isPrivate
         showTab(i)
     }
 
     // ---------------------------------------------------------------- agent API
 
-    private fun footer(t: BrowserTab): String =
-        "Tab: t" + t.id + " (" + (normalTabs.indexOf(t) + 1) + " of " + normalTabs.size + ")\n"
+    private fun footer(t: BrowserTab): String {
+        val list = windowTabs(t.isPrivate)
+        return "Tab: t" + t.id + " (" + (list.indexOf(t) + 1) + " of " + list.size + ")\n"
+    }
 
     private suspend fun snapshotOf(t: BrowserTab): String {
-        if (t.isPrivate) return PRIVATE_NOTE
+        if (aiBlocked(t)) return PRIVATE_NOTE
         lastSnapTab = t.id
         return t.snapshot() + footer(t)
     }
 
     suspend fun navigate(raw: String): String = asAgent {
-        val t = agentTab()
-        if (t.isPrivate) return@asAgent PRIVATE_NOTE
+        val t = agentTab() ?: return@asAgent AGENT_TAB_GONE
+        if (aiBlocked(t)) return@asAgent PRIVATE_NOTE
         withContext(Dispatchers.Main) { t.load(normalize(raw)) }
         t.settle()
         snapshotOf(t)
     }
 
     suspend fun goBack(): String = asAgent {
-        val t = agentTab()
-        if (t.isPrivate) return@asAgent PRIVATE_NOTE
+        val t = agentTab() ?: return@asAgent AGENT_TAB_GONE
+        if (aiBlocked(t)) return@asAgent PRIVATE_NOTE
         val ok = withContext(Dispatchers.Main) {
             if (t.canBack) {
                 t.goBackNow()
@@ -1077,11 +1268,14 @@ class BrowserController(context: Context) {
         snapshotOf(t)
     }
 
-    suspend fun snapshot(): String = snapshotOf(agentTab())
+    suspend fun snapshot(): String {
+        val t = agentTab() ?: return AGENT_TAB_GONE
+        return snapshotOf(t)
+    }
 
     suspend fun act(op: String, id: String, arg: String): String = asAgent {
-        val t = agentTab()
-        if (t.isPrivate) return@asAgent PRIVATE_NOTE
+        val t = agentTab() ?: return@asAgent AGENT_TAB_GONE
+        if (aiBlocked(t)) return@asAgent PRIVATE_NOTE
         if (lastSnapTab != t.id) {
             return@asAgent "ERROR: the ids you have belong to another tab. Call snapshot first.\n" + footer(t)
         }
@@ -1090,16 +1284,17 @@ class BrowserController(context: Context) {
         out + footer(t)
     }
 
-    // ---- tab tools for the AI (private tabs are invisible to it)
+    // ---- tab tools for the AI (it only sees the window it started in)
 
     fun listTabs(): String {
-        val visible = normalTabs
+        if (agentPinnedPrivate && !aiPrivateAllowed()) return PRIVATE_NOTE
+        val visible = windowTabs(if (agentRunning) agentPinnedPrivate else current.isPrivate)
         val sb = StringBuilder("Open tabs (" + visible.size + "):\n")
         for (t in visible) {
             val name = t.title.ifBlank { if (t.isHome) "Start page" else t.url }.take(60)
             val where = if (t.isHome) "start page" else t.url.take(80)
             sb.append("[t").append(t.id).append("] ").append(name).append(" - ").append(where)
-            if (!privateWindow && t === current) sb.append("  (shown)")
+            if (t === current) sb.append("  (shown)")
             if (t.id == agentTabId) sb.append("  (your tab)")
             sb.append('\n')
         }
@@ -1111,12 +1306,16 @@ class BrowserController(context: Context) {
 
     suspend fun openTabForAgent(raw: String?): String = asAgent {
         val address = raw?.takeIf { it.isNotBlank() }
-        // While the user is in the private window, the new tab is opened without leaving it.
+        val private = agentPinnedPrivate
+        if (private && !aiPrivateAllowed()) return@asAgent PRIVATE_NOTE
+        // Open in the window of the AI. A new tab is shown when that window is on screen;
+        // otherwise it stays in the background, so the user's current window is left alone.
         val t = withContext(Dispatchers.Main) {
-            if (privateWindow) {
-                addNormalTabInBackground(address)
+            val list = windowTabs(private)
+            if (privateWindow == private) {
+                if (newTab(address, private)) list.last() else null
             } else {
-                if (newTab(address)) normalTabs.last() else null
+                addTabInBackground(address, private)
             }
         }
         if (t == null) {
@@ -1130,14 +1329,17 @@ class BrowserController(context: Context) {
     suspend fun switchTabForAgent(idText: String): String = asAgent {
         val id = parseTabId(idText)
             ?: return@asAgent "ERROR: use a tab id like t3.\n" + listTabs()
-        val i = normalTabs.indexOfFirst { it.id == id }
+        val private = agentPinnedPrivate
+        if (private && !aiPrivateAllowed()) return@asAgent PRIVATE_NOTE
+        val list = windowTabs(private)
+        val i = list.indexOfFirst { it.id == id }
         if (i < 0) return@asAgent "ERROR: there is no tab t" + id + ".\n" + listTabs()
+        val t = list[i]
         withContext(Dispatchers.Main) {
-            if (privateWindow) privateWindow = false
+            if (privateWindow != t.isPrivate) privateWindow = t.isPrivate
             showTab(i)
         }
         agentTabId = id
-        val t = normalTabs[i]
         t.settle()
         snapshotOf(t)
     }
@@ -1145,37 +1347,49 @@ class BrowserController(context: Context) {
     suspend fun closeTabForAgent(idText: String): String = asAgent {
         val id = parseTabId(idText)
             ?: return@asAgent "ERROR: use a tab id like t3.\n" + listTabs()
-        val t = normalTabs.firstOrNull { it.id == id }
+        val private = agentPinnedPrivate
+        if (private && !aiPrivateAllowed()) return@asAgent PRIVATE_NOTE
+        val list = windowTabs(private)
+        val t = list.firstOrNull { it.id == id }
             ?: return@asAgent "ERROR: there is no tab t" + id + ".\n" + listTabs()
         withContext(Dispatchers.Main) {
-            if (!privateWindow) {
-                val i = normalTabs.indexOf(t)
-                if (i >= 0) closeTab(i)
-            } else {
-                // The user is in the private window: close the tab in the normal window quietly.
-                val i = normalTabs.indexOf(t)
-                if (i >= 0) {
+            val currentList = windowTabs(t.isPrivate)
+            val i = currentList.indexOf(t)
+            if (i >= 0) {
+                if (privateWindow == t.isPrivate) {
+                    closeTab(i)
+                } else {
+                    // The user is in the other window: close the tab quietly.
                     thumbs.remove(t.id)
-                    normalTabs.removeAt(i)
-                    if (normalTabs.isEmpty()) {
-                        normalTabs.add(BrowserTab(nextTabId++, this@BrowserController, runtime))
-                        normalIndex = 0
-                    } else if (i < normalIndex) {
-                        normalIndex -= 1
-                    }
-                    if (normalIndex > normalTabs.lastIndex) {
-                        normalIndex = normalTabs.lastIndex.coerceAtLeast(0)
+                    currentList.removeAt(i)
+                    if (!t.isPrivate) {
+                        if (currentList.isEmpty()) {
+                            currentList.add(BrowserTab(nextTabId++, this@BrowserController, runtime))
+                            normalIndex = 0
+                        } else if (i < normalIndex) {
+                            normalIndex -= 1
+                        }
+                        if (normalIndex > currentList.lastIndex) {
+                            normalIndex = currentList.lastIndex.coerceAtLeast(0)
+                        }
+                    } else {
+                        if (i < privateIndex) privateIndex -= 1
+                        if (privateIndex > currentList.lastIndex) {
+                            privateIndex = currentList.lastIndex.coerceAtLeast(0)
+                        }
                     }
                     t.destroy()
                     tabsChanged()
                 }
             }
         }
-        if (agentTabId == id || normalTabs.none { it.id == agentTabId }) {
-            agentTabId = normalCurrent().id
+        val nowList = windowTabs(if (agentRunning) agentPinnedPrivate else current.isPrivate)
+        if (agentTabId == id || nowList.none { it.id == agentTabId }) {
+            agentTabId = nowList.getOrNull(if (agentPinnedPrivate) privateIndex else normalIndex)?.id
         }
         lastSnapTab = -1
-        val now = normalTabs.firstOrNull { it.id == agentTabId } ?: normalCurrent()
+        val now = nowList.firstOrNull { it.id == agentTabId }
+            ?: return@asAgent "Closed tab t" + id + ".\n" + listTabs()
         "Closed tab t" + id + ".\n" + listTabs() +
             "You are now in tab t" + now.id + ". Call snapshot to see it.\n"
     }

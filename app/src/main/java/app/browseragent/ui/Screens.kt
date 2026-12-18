@@ -1,5 +1,6 @@
 package app.browseragent.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,6 +25,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -187,6 +189,54 @@ private fun PolicyChip(label: String, selected: Boolean, onClick: () -> Unit) {
     FilterChip(selected = selected, onClick = onClick, label = { Text(label) })
 }
 
+private fun policyLabel(policy: String): String = when (policy) {
+    ToolPolicy.ALWAYS -> "Always allow"
+    ToolPolicy.BLOCK -> "Block"
+    else -> "Ask"
+}
+
+/** One MCP tool as a compact accordion: tap to see its description and permission choices. */
+@Composable
+private fun McpToolAccordion(
+    name: String,
+    description: String,
+    policy: String,
+    onPolicy: (String) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    val cs = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().clickable { open = !open }.padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            Text(
+                policyLabel(policy),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(if (open) "\u25be" else "\u25b8", color = cs.onSurfaceVariant)
+        }
+        if (open) {
+            Column(
+                Modifier.padding(start = 8.dp, bottom = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (description.isNotBlank()) {
+                    Text(description, style = MaterialTheme.typography.bodySmall)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    PolicyChip("Always allow", policy == ToolPolicy.ALWAYS) { onPolicy(ToolPolicy.ALWAYS) }
+                    PolicyChip("Ask", policy == ToolPolicy.ASK) { onPolicy(ToolPolicy.ASK) }
+                    PolicyChip("Block", policy == ToolPolicy.BLOCK) { onPolicy(ToolPolicy.BLOCK) }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 internal fun McpScreen(vm: AgentViewModel) {
     var servers by remember { mutableStateOf(vm.store.mcpServers) }
@@ -255,25 +305,12 @@ internal fun McpScreen(vm: AgentViewModel) {
                         }
                         for (t in tools) {
                             val policy = s.toolPolicies[t.name] ?: ToolPolicy.defaultFor(t.readOnly)
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(t.name, style = MaterialTheme.typography.titleSmall)
-                                if (t.description.isNotBlank()) {
-                                    Text(
-                                        t.description.take(180),
-                                        style = MaterialTheme.typography.bodySmall,
-                                    )
-                                }
-                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    PolicyChip("Always allow", policy == ToolPolicy.ALWAYS) {
-                                        setPolicy(s.id, t.name, ToolPolicy.ALWAYS)
-                                    }
-                                    PolicyChip("Ask", policy == ToolPolicy.ASK) {
-                                        setPolicy(s.id, t.name, ToolPolicy.ASK)
-                                    }
-                                    PolicyChip("Block", policy == ToolPolicy.BLOCK) {
-                                        setPolicy(s.id, t.name, ToolPolicy.BLOCK)
-                                    }
-                                }
+                            key(t.name) {
+                                McpToolAccordion(
+                                    name = t.name,
+                                    description = t.description,
+                                    policy = policy,
+                                ) { value -> setPolicy(s.id, t.name, value) }
                             }
                         }
                     }

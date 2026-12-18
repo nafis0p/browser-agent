@@ -295,7 +295,9 @@ internal fun TopBar(
             }
             AddressBar(browser, address, Modifier.weight(1f))
             if (!address.editing) {
-                if (vm.prefs.agentEnabled) AiButton(aiOpen, vm.running, 42.dp, onToggleAi)
+                val aiHere = vm.prefs.agentEnabled &&
+                    (!browser.current.isPrivate || vm.prefs.aiInPrivate)
+                if (aiHere) AiButton(aiOpen, vm.running, 42.dp, onToggleAi)
                 TabButton(browser.tabs.size, 38.dp) { go(Page.TABS) }
                 NavButton("more-vertical", "\u22ee", true, 38.dp) { onMenu() }
             }

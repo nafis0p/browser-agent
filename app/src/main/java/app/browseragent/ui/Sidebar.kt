@@ -359,15 +359,19 @@ internal fun SideMenu(
                     }
                     HorizontalDivider()
 
-                    if (vm.prefs.agentEnabled) {
+                    val privateTab = browser.current.isPrivate
+                    val aiHere = vm.prefs.agentEnabled && (!privateTab || vm.prefs.aiInPrivate)
+                    if (aiHere) {
                         SideRow("New AI chat", icon = "new_chat", fallback = "\u2728") {
                             onClose()
                             vm.newChat()
                             if (!aiOpen) onToggleAi()
                         }
-                        SideRow("AI chat history", icon = "chat_history", fallback = "\ud83d\udcac") {
-                            onClose()
-                            go(Page.CHATS)
+                        if (!privateTab) {
+                            SideRow("AI chat history", icon = "chat_history", fallback = "\ud83d\udcac") {
+                                onClose()
+                                go(Page.CHATS)
+                            }
                         }
                         HorizontalDivider()
                     }

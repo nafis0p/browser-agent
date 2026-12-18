@@ -1,7 +1,10 @@
 package app.browseragent
 
+import android.Manifest
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
@@ -13,15 +16,34 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
+import androidx.core.content.ContextCompat
 import app.browseragent.agent.AgentViewModel
 import app.browseragent.browser.BrowserController
 import app.browseragent.browser.DownloadNotifications
+import app.browseragent.browser.PrivateTabsNotification
 import app.browseragent.data.ACCENTS
 import app.browseragent.ui.AppRoot
 
 class MainActivity : ComponentActivity() {
     private val vm: AgentViewModel by viewModels()
     private lateinit var browser: BrowserController
+    private lateinit var privateTabsNotification: PrivateTabsNotification
+
+    // Android 13 and newer: the incognito notification needs the permission of the user (asked once).
+    private val notificationPermission = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) {
+        if (::browser.isInitialized) privateTabsNotification.update(browser.privateTabCount() > 0)
+    }
+
+    private fun askNotificationPermissionOnce() {
+        if (Build.VERSION.SDK_INT < 33) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
+        val sp = getSharedPreferences("app_prefs", MODE_PRIVATE)
+        if (sp.getBoolean("private_notif_asked", false)) return
+        sp.edit().putBoolean("private_notif_asked", true).apply()
+        notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
 
     // A page asked for the location, camera or microphone and Android needs the user's permission.
     private var androidPermissionDone: ((Boolean) -> Unit)? = null
@@ -51,10 +73,22 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         browser = BrowserController(this)
+        // While private tabs are open, an ongoing "Incognito is open" notification stays up; tapping it
+        // brings the app back and closes all private tabs.
+        privateTabsNotification = PrivateTabsNotification(this)
+        browser.onPrivateTabsChanged = { open ->
+            privateTabsNotification.update(open)
+            if (open) askNotificationPermissionOnce()
+        }
         // A page that locks orientation (for example a video in fullscreen) rotates the activity.
         browser.onOrientationLock = { orientation -> requestedOrientation = orientation }
         browser.onOrientationUnlock = { requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
         vm.attach(browser)
+        browser.aiPrivateAllowed = { vm.prefs.aiInPrivate }
+        browser.askAiAllowed = { tab ->
+            vm.prefs.agentEnabled && (!tab.isPrivate || vm.prefs.aiInPrivate)
+        }
+        vm.prefs.onAiAvailabilityChanged = { browser.refreshAskAi() }
         // The time after which unused tabs go to sleep is the one set under Settings > Tabs.
         browser.sleepAfterMinutes = { vm.prefs.sleepMinutes }
 
@@ -80,6 +114,13 @@ class MainActivity : ComponentActivity() {
         browser.downloads.listener = DownloadNotifications(this, browser.downloads) { permissions, done ->
             val ask = browser.prompts.requestAndroid
             if (ask != null) ask(permissions, done) else done(false)
+        }
+
+        // A tap on the incognito notification closes all private tabs.
+        if (intent?.action == ACTION_CLOSE_PRIVATE_TABS) {
+            privateTabsNotification.update(false)
+            browser.closeAllPrivateTabs()
+            setIntent(Intent(intent).setAction(Intent.ACTION_MAIN))
         }
 
         // A link from another app is opened. Otherwise the tabs of the last run are brought back, and
@@ -139,8 +180,19 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (intent.action == ACTION_CLOSE_PRIVATE_TABS) {
+            privateTabsNotification.update(false)
+            browser.closeAllPrivateTabs()
+            setIntent(Intent(intent).setAction(Intent.ACTION_MAIN))
+            return
+        }
         val link = linkFrom(intent)
         if (link != null) openLink(link)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::browser.isInitialized) privateTabsNotification.update(browser.privateTabCount() > 0)
     }
 
     override fun onStop() {
@@ -163,5 +215,9 @@ class MainActivity : ComponentActivity() {
         }
         browser.destroy()
         super.onDestroy()
+    }
+
+    companion object {
+        const val ACTION_CLOSE_PRIVATE_TABS = "app.browseragent.CLOSE_PRIVATE_TABS"
     }
 }

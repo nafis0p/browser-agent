@@ -352,7 +352,10 @@ class Agent(
 
     /** Runs the agent. While it runs it is pinned to one tab of the browser. */
     suspend fun run(goalRaw: String) {
-        browser.beginAgent()
+        if (!browser.beginAgent(prefs.aiInPrivate)) {
+            ui.log(Kind.INFO, "The AI is turned off in private tabs (Settings > AI settings > Behaviour & privacy).")
+            return
+        }
         try {
             runLoop(goalRaw)
         } finally {
@@ -473,7 +476,10 @@ class Agent(
      */
     private suspend fun withTranscript(block: (Transcript) -> String): String {
         val tab = browser.current
-        if (tab.isPrivate) return "ERROR: this is a private tab. The AI does not read pages in private tabs."
+        if (tab.isPrivate && !prefs.aiInPrivate) {
+            return "ERROR: the AI is turned off in private tabs. Ask the user to enable AI in private tabs " +
+                "in Settings > AI settings > Behaviour & privacy, or switch to a normal tab."
+        }
         val chosen = VideoHub.current
         if (chosen != null && chosen.url == tab.url) return block(chosen)
         val key = tab.url

@@ -1,12 +1,16 @@
 package app.browseragent.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -15,7 +19,7 @@ import androidx.compose.ui.unit.sp
 
 /** The start page of a private tab: dark, with a short explanation. */
 @Composable
-internal fun PrivateStartPage() {
+internal fun PrivateStartPage(aiAvailable: Boolean = false, onAskAi: () -> Unit = {}) {
     MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFB39DFF))) {
         Surface(Modifier.fillMaxSize()) {
             Column(
@@ -34,11 +38,39 @@ internal fun PrivateStartPage() {
                 )
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    "Downloads, bookmarks and saved pages stay on your phone. Your internet provider and the sites you visit can still see your visit. The AI does not work in private tabs.",
+                    "Downloads, bookmarks and saved pages stay on your phone. Your internet provider and the sites you visit can still see your visit. " +
+                        if (aiAvailable) {
+                            "The AI works here too, but private-tab chats are not saved."
+                        } else {
+                            "The AI does not work in private tabs."
+                        },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
+                if (aiAvailable) {
+                    Spacer(Modifier.height(20.dp))
+                    val cs = MaterialTheme.colorScheme
+                    Card(Modifier.fillMaxWidth().clickable(onClick = onAskAi)) {
+                        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                Modifier.size(40.dp).clip(CircleShape).background(cs.primary),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text("AI", color = cs.onPrimary, fontWeight = FontWeight.Bold)
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column {
+                                Text("Ask AI to browse for you", style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    "Private-tab chats are kept in memory only and are not saved.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }

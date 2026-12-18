@@ -105,6 +105,7 @@ fun AppRoot(vm: AgentViewModel, browser: BrowserController, prefs: AppPrefs) {
             Surface(Modifier.fillMaxSize().pointerInput(Unit) {}) {
                 when (page) {
                     Page.SETTINGS -> SettingsNav(vm, prefs) { page = Page.BROWSER }
+                    Page.TABS -> TabsScreen(browser) { page = Page.BROWSER }
                     else -> Column(Modifier.fillMaxSize()) {
                         SubBar(
                             titleOf(page),
@@ -122,7 +123,6 @@ fun AppRoot(vm: AgentViewModel, browser: BrowserController, prefs: AppPrefs) {
                                     page = Page.BROWSER
                                     aiOpen = true
                                 }
-                                Page.TABS -> TabsScreen(browser) { page = Page.BROWSER }
                                 Page.DOWNLOADS -> DownloadsScreen(browser)
                                 Page.OFFLINE -> OfflineScreen(browser) { page = Page.BROWSER }
                                 Page.BOOKMARKS -> BookmarksScreen(browser) { page = Page.BROWSER }
@@ -200,6 +200,7 @@ private fun BrowserPage(
     val tab = browser.current
     val home = browser.isHome
     val privateTab = tab.isPrivate
+    val aiAvailable = aiOn && (!privateTab || vm.prefs.aiInPrivate)
     val fullscreen = tab.fullscreen
     val showWeb = visible && !home && browser.pageError == null
     // Read in composition (not only in the AndroidView update below) so switching the setting
@@ -225,6 +226,10 @@ private fun BrowserPage(
     val blockShots = privateTab && vm.prefs.blockPrivateScreenshots
     // Swiping left or right on the toolbar switches to the next or previous tab.
     val swipeTabs = vm.prefs.swipeTabs && !address.editing
+
+    // A private-tab chat is kept in memory only; switching between normal and private tabs
+    // starts a fresh chat in the right mode so neither side leaks into the other.
+    LaunchedEffect(privateTab) { vm.syncChatContext(privateTab) }
 
     // Back leaves the address bar before anything else, and full screen before that.
     BackHandler(enabled = address.editing) { focus.clearFocus() }
@@ -311,7 +316,7 @@ private fun BrowserPage(
                         Modifier
                     },
                 ) {
-                    TopBar(vm, browser, aiOpen && aiOn, onToggleAi, go, onMenu, address)
+                    TopBar(vm, browser, aiOpen && aiAvailable, onToggleAi, go, onMenu, address)
                     ProgressLine(browser)
                 }
             }
@@ -356,7 +361,10 @@ private fun BrowserPage(
             val err = browser.pageError
             if (home) {
                 if (privateTab) {
-                    PrivateStartPage()
+                    PrivateStartPage(
+                        aiAvailable = aiAvailable,
+                        onAskAi = { if (aiAvailable && !aiOpen) onToggleAi() },
+                    )
                 } else {
                     StartPage(
                         vm,
@@ -432,18 +440,18 @@ private fun BrowserPage(
         }
 
         if (aiOpen && aiOn && !fullscreen) {
-            if (privateTab) {
-                // The AI never reads private tabs; the panel says so instead of opening.
+            if (privateTab && !vm.prefs.aiInPrivate) {
+                // The AI is switched off in private tabs; the panel says so instead of opening.
                 Surface(Modifier.weight(1f).fillMaxWidth(), tonalElevation = 2.dp) {
                     Column(
                         Modifier.fillMaxSize().padding(24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        Text("The AI does not work in private tabs", style = MaterialTheme.typography.titleMedium)
+                        Text("The AI is turned off in private tabs", style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            "What it would read goes to your AI provider, which a private tab is meant to avoid. Switch to a normal tab to use it.",
+                            "Turn on \"AI in private tabs\" in Settings > AI settings > Behaviour & privacy to use it here. Private-tab chats are not saved.",
                             style = MaterialTheme.typography.bodyMedium,
                         )
                         Spacer(Modifier.height(12.dp))

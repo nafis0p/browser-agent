@@ -9,14 +9,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -296,12 +297,15 @@ private fun CodeBlock(code: String, lang: String, color: Color, codeBg: Color) {
                     fontSize = 11.sp,
                     modifier = Modifier.weight(1f),
                 )
-                TextButton(
+                IconButton(
                     onClick = {
                         clipboard.setText(AnnotatedString(code))
                         Toast.makeText(ctx, "Code copied", Toast.LENGTH_SHORT).show()
                     },
-                ) { Text("Copy", fontSize = 12.sp) }
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    AppIcon("copy", size = 18.dp, tint = color.copy(alpha = 0.75f), fallback = "\ud83d\udccb")
+                }
             }
             Text(
                 code,

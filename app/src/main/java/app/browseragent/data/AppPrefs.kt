@@ -49,6 +49,16 @@ class AppPrefs(context: Context) {
     var agentEnabled by mutableStateOf(sp.getBoolean("agent_enabled", true))
         private set
 
+    /**
+     * True: the AI also works in private tabs, but those chats are never saved to the AI chat
+     * history. False: no AI button, AI chat or Ask AI on videos in private tabs.
+     */
+    var aiInPrivate by mutableStateOf(sp.getBoolean("ai_private", false))
+        private set
+
+    /** Set by the activity: tells open tabs to show or hide the Ask AI button. */
+    var onAiAvailabilityChanged: (() -> Unit)? = null
+
     /** False: what the user clicks, types and opens by hand is not reported to the AI. */
     var shareActivity by mutableStateOf(sp.getBoolean("share_activity", true))
         private set
@@ -138,6 +148,13 @@ class AppPrefs(context: Context) {
     fun chooseAgentEnabled(on: Boolean) {
         agentEnabled = on
         sp.edit().putBoolean("agent_enabled", on).apply()
+        onAiAvailabilityChanged?.invoke()
+    }
+
+    fun chooseAiInPrivate(on: Boolean) {
+        aiInPrivate = on
+        sp.edit().putBoolean("ai_private", on).apply()
+        onAiAvailabilityChanged?.invoke()
     }
 
     fun chooseShareActivity(on: Boolean) {

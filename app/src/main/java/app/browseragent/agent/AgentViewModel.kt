@@ -52,10 +52,11 @@ class AgentViewModel(app: Application) : AndroidViewModel(app), AgentUi {
     // The last thing the executor said (the team's checker reads it).
     private var lastAssistant = ""
 
-    // The chat that is currently open (saved automatically).
+    // The chat that is currently open (saved automatically, unless it is a private-tab chat).
     private var chatId = UUID.randomUUID().toString()
     private var chatCreated = System.currentTimeMillis()
     private var pendingContext: String? = null
+    private var chatPrivate = false
 
     val entries = mutableStateListOf<LogEntry>()
 
@@ -134,7 +135,10 @@ class AgentViewModel(app: Application) : AndroidViewModel(app), AgentUi {
 
     // ---------------------------------------------------------------- chats
 
+    private fun inPrivateTab(): Boolean = browser?.current?.isPrivate == true
+
     private fun persistChat() {
+        if (chatPrivate) return
         val first = entries.firstOrNull { it.kind == Kind.USER } ?: return
         chats.upsert(
             Chat(
@@ -156,12 +160,24 @@ class AgentViewModel(app: Application) : AndroidViewModel(app), AgentUi {
                 (if (it.kind == Kind.USER) "User: " else "Assistant: ") + it.text.take(500)
             }
 
-    private fun startFreshChat() {
+    private fun startFreshChat(privateTab: Boolean = inPrivateTab()) {
         agent?.reset()
         entries.clear()
         chatId = UUID.randomUUID().toString()
         chatCreated = System.currentTimeMillis()
         pendingContext = null
+        chatPrivate = privateTab
+    }
+
+    /**
+     * Keeps the chat of a private tab separate from normal chats: switching between a private
+     * and a normal tab starts a fresh chat in the right mode. A private chat is kept in memory
+     * only and is never written to the saved chat history.
+     */
+    fun syncChatContext(privateTab: Boolean) {
+        if (privateTab == chatPrivate || running) return
+        if (!chatPrivate) persistChat()
+        startFreshChat(privateTab)
     }
 
     /**
@@ -173,6 +189,15 @@ class AgentViewModel(app: Application) : AndroidViewModel(app), AgentUi {
         if (!prefs.agentEnabled) {
             entries.add(LogEntry(Kind.INFO, "The AI assistant is turned off (Settings > AI settings > Behaviour & privacy)."))
             return
+        }
+        val privateTab = inPrivateTab()
+        if (privateTab && !prefs.aiInPrivate) {
+            entries.add(LogEntry(Kind.INFO, "The AI is turned off in private tabs (Settings > AI settings > Behaviour & privacy)."))
+            return
+        }
+        if (privateTab != chatPrivate) {
+            if (!chatPrivate) persistChat()
+            startFreshChat(privateTab)
         }
         running = true
         entries.add(LogEntry(Kind.USER, goal))
@@ -202,6 +227,10 @@ class AgentViewModel(app: Application) : AndroidViewModel(app), AgentUi {
                 pendingConfirm = null
                 store.aliasOverride = null
                 persistChat()
+                // If the user switched between a normal and a private tab while the AI ran, move
+                // to a fresh chat of that kind (a private chat is never saved).
+                val nowPrivate = inPrivateTab()
+                if (nowPrivate != chatPrivate) syncChatContext(nowPrivate)
             }
         }
     }
@@ -267,7 +296,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app), AgentUi {
     fun newChat() {
         stop()
         persistChat()
-        startFreshChat()
+        startFreshChat(inPrivateTab())
     }
 
     fun openChat(c: Chat) {
@@ -280,6 +309,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app), AgentUi {
         }
         chatId = c.id
         chatCreated = c.created
+        chatPrivate = inPrivateTab()
         agent?.reset()
         pendingContext = transcriptOf(entries.toList()).ifBlank { null }
     }
@@ -288,7 +318,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app), AgentUi {
         chats.delete(id)
         if (id == chatId) {
             stop()
-            startFreshChat()
+            startFreshChat(inPrivateTab())
         }
     }
 

@@ -13,10 +13,18 @@ import java.io.File
 
 /** One open tab as it is remembered between app starts. An empty url means: the start page. */
 @Serializable
-data class SavedTab(val url: String, val title: String)
+data class SavedTab(val url: String, val title: String, val group: Int = -1)
+
+/** One tab group as it is remembered between app starts. */
+@Serializable
+data class SavedGroup(val id: Int, val name: String = "Tab group", val color: Int = 0)
 
 @Serializable
-data class SavedTabs(val tabs: List<SavedTab> = emptyList(), val current: Int = 0)
+data class SavedTabs(
+    val tabs: List<SavedTab> = emptyList(),
+    val current: Int = 0,
+    val groups: List<SavedGroup> = emptyList(),
+)
 
 /** Remembers the open tabs in a small file in the app's private storage. */
 class TabStore(context: Context) {

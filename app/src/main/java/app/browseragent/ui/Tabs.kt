@@ -1,11 +1,14 @@
 package app.browseragent.ui
 
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.rememberScrollState
@@ -33,26 +36,48 @@ import androidx.compose.ui.zIndex
 import app.browseragent.browser.BrowserController
 import app.browseragent.browser.BrowserTab
 import app.browseragent.browser.PageError
+import app.browseragent.browser.TabGroup
 import kotlinx.coroutines.launch
 
+private val GROUP_COLORS = listOf(
+    Color(0xFF1A73E8),
+    Color(0xFF188038),
+    Color(0xFFD93025),
+    Color(0xFFF9AB00),
+    Color(0xFFD01884),
+    Color(0xFF9334E6),
+    Color(0xFF12B5CB),
+    Color(0xFFE8710A),
+)
+
+private fun groupColor(index: Int): Color = GROUP_COLORS[index.coerceIn(0, GROUP_COLORS.lastIndex)]
+
+private val INCOGNITO_BG = Color(0xFF2B2A33)
+private val INCOGNITO_ACCENT = Color(0xFFB39DFF)
+
 /**
- * The open tabs of the shown window as a grid of square cards with a small picture of the page.
- * Tap a card to switch to it, the cross closes it, and a long press followed by a drag moves it
- * to another place. The menu of a card duplicates it or closes the others. Private tabs are dark
- * and show no title and no picture.
- *
- * Normal tabs and private tabs are two separate windows; the buttons at the top switch between
- * them and the actions below only act on the tabs of the window that is shown.
+ * The tab window, built like Chrome's modern tab switcher: a top bar with the tab count and
+ * window switch, a grid of preview cards, tab groups, a search box and the New tab / Tab group
+ * buttons at the bottom. Tab groups can be created, named, coloured, opened, edited, ungrouped
+ * and closed; grouped tabs are shown inside their group card.
  */
 @Composable
 internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
     val ctx = LocalContext.current
+    val cs = MaterialTheme.colorScheme
     val privateWindow = browser.privateWindow
     val privateCount = browser.privateTabCount()
     val normalCount = browser.normalTabCount()
-    val gridState = rememberLazyGridState()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val gridState = rememberLazyGridState()
+
+    var query by remember { mutableStateOf("") }
+    var searching by remember { mutableStateOf(false) }
+    var windowMenu by remember { mutableStateOf(false) }
+    var overflowMenu by remember { mutableStateOf(false) }
+    var groupMenu by remember { mutableStateOf(false) }
+    var openGroupId by remember { mutableStateOf(-1) }
 
     // The card that is being dragged, where it is in the list, and how far the finger moved it.
     var dragId by remember { mutableStateOf<Int?>(null) }
@@ -60,11 +85,19 @@ internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
     var lastDragEnd by remember { mutableStateOf(0L) }
 
-    // A search text narrows the grid down to the tabs whose title or address contains it.
-    var query by remember { mutableStateOf("") }
+    // Dialogs of tab groups: add a tab to a group, make a new group, rename / recolour a group.
+    var groupPickerTab by remember { mutableStateOf<BrowserTab?>(null) }
+    var newGroupTab by remember { mutableStateOf<BrowserTab?>(null) }
+    var editingGroup by remember { mutableStateOf<TabGroup?>(null) }
+
     val filtering = query.isNotBlank()
     val q = query.trim()
-    val rows = browser.tabs.mapIndexed { i, t -> i to t }.filter { (_, t) ->
+    val allTabs = browser.tabs
+    val windowGroups = browser.tabGroups.filter { g -> allTabs.any { it.groupId == g.id } }
+    val activeGroup = windowGroups.firstOrNull { it.id == openGroupId }
+    val knownGroupIds = windowGroups.map { it.id }.toSet()
+    val ungrouped = allTabs.filter { it.groupId !in knownGroupIds }
+    val matches = allTabs.filter { t ->
         if (!filtering) {
             true
         } else if (t.isPrivate) {
@@ -74,10 +107,26 @@ internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
         }
     }
 
-    // Closes one tab and offers to undo it. Closing the only normal tab starts a fresh one, so
-    // there is nothing to bring back; the last private tab can be reopened (in the private window).
+    LaunchedEffect(openGroupId, windowGroups) {
+        if (openGroupId != -1 && activeGroup == null) openGroupId = -1
+    }
+    LaunchedEffect(openGroupId) {
+        gridState.scrollToItem(0)
+    }
+    LaunchedEffect(allTabs.map { it.id }) {
+        val pick = groupPickerTab
+        if (pick != null && allTabs.none { it.id == pick.id }) groupPickerTab = null
+        val ng = newGroupTab
+        if (ng != null && allTabs.none { it.id == ng.id }) newGroupTab = null
+        val ed = editingGroup
+        if (ed != null && browser.tabGroups.none { it.id == ed.id }) editingGroup = null
+    }
+
+    BackHandler(enabled = openGroupId != -1) { openGroupId = -1 }
+
+    // Closes one tab and offers to undo it.
     fun closeAt(index: Int) {
-        val lastNormal = browser.tabs.size <= 1 && !privateWindow
+        val lastNormal = browser.tabs.size <= 1 && !browser.privateWindow
         browser.closeTab(index)
         if (!lastNormal && browser.canReopen) {
             scope.launch {
@@ -91,200 +140,631 @@ internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
         }
     }
 
-    Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
-            // Normal tabs and private tabs are two separate windows. This picks the one shown.
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (privateWindow) {
-                    OutlinedButton(
-                        onClick = { browser.showWindow(false) },
-                        modifier = Modifier.weight(1f),
-                    ) { Text("Tabs (" + normalCount + ")") }
-                    Button(
-                        onClick = { browser.showWindow(true) },
-                        modifier = Modifier.weight(1f),
-                    ) { Text("\ud83d\udd76\ufe0f Private (" + privateCount + ")") }
-                } else {
-                    Button(
-                        onClick = { browser.showWindow(false) },
-                        modifier = Modifier.weight(1f),
-                    ) { Text("Tabs (" + normalCount + ")") }
-                    OutlinedButton(
-                        onClick = { browser.showWindow(true) },
-                        modifier = Modifier.weight(1f),
-                    ) { Text("\ud83d\udd76\ufe0f Private (" + privateCount + ")") }
+    fun openTab(t: BrowserTab) {
+        val i = browser.tabs.indexOf(t)
+        if (i >= 0) {
+            browser.selectTab(i)
+            onDone()
+        }
+    }
+
+    fun closeTab(t: BrowserTab) {
+        val i = browser.tabs.indexOf(t)
+        if (i >= 0) closeAt(i)
+    }
+
+    fun duplicate(t: BrowserTab) {
+        val i = browser.tabs.indexOf(t)
+        if (i >= 0) browser.duplicateTab(i)
+    }
+
+    fun closeOthers(t: BrowserTab) {
+        val i = browser.tabs.indexOf(t)
+        if (i >= 0) browser.closeOtherTabs(i)
+    }
+
+    fun closeRight(t: BrowserTab) {
+        val i = browser.tabs.indexOf(t)
+        if (i >= 0) browser.closeTabsToRight(i)
+    }
+
+    fun limitReached() {
+        Toast.makeText(ctx, "Tab limit reached", Toast.LENGTH_SHORT).show()
+    }
+
+    fun newTabHere() {
+        val ok = if (browser.privateWindow) browser.newPrivateTab() else browser.newTab()
+        if (ok) onDone() else limitReached()
+    }
+
+    fun newNormalTab() {
+        if (browser.newTab()) onDone() else limitReached()
+    }
+
+    fun newPrivateTab() {
+        if (browser.newPrivateTab()) onDone() else limitReached()
+    }
+
+    Box(Modifier.fillMaxSize().background(cs.surface)) {
+        Column(Modifier.fillMaxSize()) {
+            // ---------------------------------------------------------------- top bar
+            Row(
+                Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = { if (activeGroup != null) openGroupId = -1 else onDone() }) {
+                    AppIcon("arrow-back", size = 22.dp, fallback = "\u2190")
                 }
-            }
-            Spacer(Modifier.height(4.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (privateWindow) {
-                    FilledTonalButton(
-                        onClick = {
-                            if (browser.newPrivateTab()) {
-                                onDone()
-                            } else {
-                                Toast.makeText(ctx, "Tab limit reached", Toast.LENGTH_SHORT).show()
+                if (activeGroup != null) {
+                    Box(Modifier.size(13.dp).clip(CircleShape).background(groupColor(activeGroup.color)))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        activeGroup.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Box {
+                        IconButton(onClick = { groupMenu = true }) {
+                            AppIcon("more-vertical", size = 20.dp, fallback = "\u22ee")
+                        }
+                        DropdownMenu(expanded = groupMenu, onDismissRequest = { groupMenu = false }) {
+                            MenuRow("Rename or change colour") {
+                                groupMenu = false
+                                editingGroup = activeGroup
                             }
-                        },
-                    ) { Text("+ Private tab") }
-                    OutlinedButton(
-                        onClick = {
-                            browser.closeAllPrivateTabs()
-                            onDone()
-                        },
-                    ) { Text("Close private tabs (" + privateCount + ")") }
-                } else {
-                    Button(
-                        onClick = {
-                            if (browser.newTab()) {
-                                onDone()
-                            } else {
-                                Toast.makeText(ctx, "Tab limit reached", Toast.LENGTH_SHORT).show()
+                            MenuRow("Ungroup") {
+                                groupMenu = false
+                                browser.ungroup(activeGroup.id)
+                                openGroupId = -1
                             }
-                        },
-                    ) { Text("+ New tab") }
-                    OutlinedButton(
-                        onClick = {
-                            browser.closeAllTabs()
-                            onDone()
-                        },
-                    ) { Text("Close all") }
-                }
-            }
-            Text(
-                buildString {
-                    append(browser.tabs.size)
-                    append(if (browser.tabs.size == 1) " tab" else " tabs")
-                    if (privateWindow) {
-                        append(" in the private window")
-                    } else if (privateCount > 0) {
-                        append(" \u00b7 ").append(privateCount).append(" private in a separate window")
+                            HorizontalDivider()
+                            MenuRow("Close group") {
+                                groupMenu = false
+                                browser.closeGroup(activeGroup.id)
+                                openGroupId = -1
+                            }
+                        }
                     }
-                    append(" \u00b7 limit ").append(browser.maxTabs)
-                    if (!filtering) append(" \u00b7 hold a tab and drag it to move it")
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = 6.dp),
-            )
-            if (browser.tabs.size >= 4) {
+                } else {
+                    Box {
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = cs.surfaceContainerHigh,
+                            modifier = Modifier.clip(RoundedCornerShape(20.dp)).clickable { windowMenu = true },
+                        ) {
+                            Row(
+                                Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                AppIcon(
+                                    if (privateWindow) "incognito" else "tabs",
+                                    size = 18.dp,
+                                    tint = if (privateWindow) INCOGNITO_ACCENT else cs.primary,
+                                    fallback = if (privateWindow) "\ud83d\udd76" else "\u25a6",
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    if (privateWindow) "Private" else "Tabs",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Spacer(Modifier.width(5.dp))
+                                Text(allTabs.size.toString(), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                            }
+                        }
+                        DropdownMenu(expanded = windowMenu, onDismissRequest = { windowMenu = false }) {
+                            MenuRow("Tabs (" + normalCount + ")", checked = !privateWindow) {
+                                windowMenu = false
+                                if (privateWindow) browser.showWindow(false)
+                            }
+                            MenuRow("Private (" + privateCount + ")", checked = privateWindow) {
+                                windowMenu = false
+                                if (!privateWindow) browser.showWindow(true)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    IconButton(
+                        onClick = {
+                            searching = !searching
+                            if (!searching) query = ""
+                        },
+                    ) {
+                        AppIcon(
+                            if (searching) "close" else "search",
+                            size = 20.dp,
+                            fallback = if (searching) "\u2715" else "\ud83d\udd0d",
+                        )
+                    }
+                    Box {
+                        IconButton(onClick = { overflowMenu = true }) {
+                            AppIcon("more-vertical", size = 20.dp, fallback = "\u22ee")
+                        }
+                        DropdownMenu(expanded = overflowMenu, onDismissRequest = { overflowMenu = false }) {
+                            MenuRow(if (privateWindow) "New private tab" else "New tab") {
+                                overflowMenu = false
+                                newTabHere()
+                            }
+                            if (privateWindow) {
+                                MenuRow("New tab") {
+                                    overflowMenu = false
+                                    newNormalTab()
+                                }
+                            } else {
+                                MenuRow("New private tab") {
+                                    overflowMenu = false
+                                    newPrivateTab()
+                                }
+                            }
+                            HorizontalDivider()
+                            if (privateWindow) {
+                                MenuRow("Close private tabs (" + privateCount + ")") {
+                                    overflowMenu = false
+                                    browser.closeAllPrivateTabs()
+                                    onDone()
+                                }
+                            } else {
+                                MenuRow("Close all tabs") {
+                                    overflowMenu = false
+                                    browser.closeAllTabs()
+                                    onDone()
+                                }
+                                if (privateCount > 0) {
+                                    MenuRow("Close private tabs (" + privateCount + ")") {
+                                        overflowMenu = false
+                                        browser.closeAllPrivateTabs()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (activeGroup == null && searching) {
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    label = { Text("Find a tab") },
+                    placeholder = { Text("Find a tab") },
+                    leadingIcon = { AppIcon("search", size = 18.dp, tint = cs.onSurfaceVariant, fallback = "\ud83d\udd0d") },
+                    trailingIcon = if (query.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { query = "" }) {
+                                AppIcon("close", size = 16.dp, tint = cs.onSurfaceVariant, fallback = "\u2715")
+                            }
+                        }
+                    } else {
+                        null
+                    },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
                 )
-                Spacer(Modifier.height(8.dp))
             }
-            if (filtering && rows.isEmpty()) {
-                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Text("No tab matches \u201c" + q + "\u201d.", style = MaterialTheme.typography.bodyMedium)
-                }
-            } else {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
-                    state = gridState,
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(bottom = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    itemsIndexed(rows, key = { _, row -> row.second.id }) { _, row ->
-                        val i = row.first
-                        val t = row.second
-                        val dragging = dragId == t.id
-                        val dragModifier = if (filtering) {
-                            Modifier
-                        } else {
-                            Modifier.pointerInput(t.id) {
-                                detectDragGesturesAfterLongPress(
-                                    onDragStart = {
-                                        dragId = t.id
-                                        dragIndex = i
-                                        dragOffset = Offset.Zero
-                                    },
-                                    onDrag = { change, delta ->
-                                        change.consume()
-                                        dragOffset += delta
-                                        val infos = gridState.layoutInfo.visibleItemsInfo
-                                        val me = infos.firstOrNull { it.key == t.id }
-                                        // After a move the layout is briefly old: wait until it catches up.
-                                        if (me != null && me.index == dragIndex) {
-                                            val cx = me.offset.x + me.size.width / 2f + dragOffset.x
-                                            val cy = me.offset.y + me.size.height / 2f + dragOffset.y
-                                            val hit = infos.firstOrNull {
-                                                it.index != dragIndex &&
-                                                    cx >= it.offset.x && cx <= it.offset.x + it.size.width &&
-                                                    cy >= it.offset.y && cy <= it.offset.y + it.size.height
-                                            }
-                                            if (hit != null) {
-                                                val shiftX = (me.offset.x - hit.offset.x).toFloat()
-                                                val shiftY = (me.offset.y - hit.offset.y).toFloat()
-                                                browser.moveTab(dragIndex, hit.index)
-                                                dragOffset += Offset(shiftX, shiftY)
-                                                dragIndex = hit.index
-                                            }
-                                        }
-                                    },
-                                    onDragEnd = {
-                                        dragId = null
-                                        dragIndex = -1
-                                        dragOffset = Offset.Zero
-                                        lastDragEnd = System.currentTimeMillis()
-                                    },
-                                    onDragCancel = {
-                                        dragId = null
-                                        dragIndex = -1
-                                        dragOffset = Offset.Zero
-                                        lastDragEnd = System.currentTimeMillis()
-                                    },
+
+            // ---------------------------------------------------------------- tab grid
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                if (activeGroup != null) {
+                    val groupTabs = allTabs.filter { it.groupId == activeGroup.id }
+                    val accent = groupColor(activeGroup.color)
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(2),
+                        state = gridState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        items(groupTabs, key = { it.id }) { t ->
+                            TabCard(
+                                t = t,
+                                selected = t.id == browser.current.id,
+                                thumb = browser.thumbs[t.id],
+                                groupColor = accent,
+                                groupName = activeGroup.name,
+                                canCloseOthers = allTabs.size > 1,
+                                canCloseRight = browser.tabs.indexOf(t) < browser.tabs.lastIndex,
+                                onOpen = { openTab(t) },
+                                onClose = { closeTab(t) },
+                                onDuplicate = { duplicate(t) },
+                                onCloseOthers = { closeOthers(t) },
+                                onCloseRight = { closeRight(t) },
+                                onGroup = { groupPickerTab = t },
+                                onUngroup = { browser.removeFromGroup(t) },
+                            )
+                        }
+                    }
+                } else if (filtering) {
+                    if (matches.isEmpty()) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text("No tab matches \u201c" + q + "\u201d.", style = MaterialTheme.typography.bodyMedium)
+                        }
+                    } else {
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(2),
+                            state = gridState,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            items(matches, key = { it.id }) { t ->
+                                val g = browser.groupOf(t)
+                                TabCard(
+                                    t = t,
+                                    selected = t.id == browser.current.id,
+                                    thumb = browser.thumbs[t.id],
+                                    groupColor = g?.let { groupColor(it.color) },
+                                    groupName = g?.name,
+                                    canCloseOthers = allTabs.size > 1,
+                                    canCloseRight = browser.tabs.indexOf(t) < browser.tabs.lastIndex,
+                                    onOpen = { openTab(t) },
+                                    onClose = { closeTab(t) },
+                                    onDuplicate = { duplicate(t) },
+                                    onCloseOthers = { closeOthers(t) },
+                                    onCloseRight = { closeRight(t) },
+                                    onGroup = { groupPickerTab = t },
+                                    onUngroup = if (t.groupId >= 0) ({ browser.removeFromGroup(t) }) else null,
                                 )
                             }
                         }
-                        TabCard(
-                            t = t,
-                            selected = i == browser.currentIndex,
-                            thumb = browser.thumbs[t.id],
-                            canCloseOthers = browser.tabs.size > 1,
-                            canCloseRight = i < browser.tabs.lastIndex,
-                            onOpen = {
-                                // A long press that ends without moving must not open the tab.
-                                if (dragId == null && System.currentTimeMillis() - lastDragEnd > 400) {
-                                    browser.selectTab(i)
-                                    onDone()
+                    }
+                } else {
+                    val dragAllowed = windowGroups.isEmpty()
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(2),
+                        state = gridState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        if (windowGroups.isNotEmpty()) {
+                            item(key = "groups-title", span = { GridItemSpan(maxLineSpan) }) {
+                                Text(
+                                    "Tab groups",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = cs.onSurfaceVariant,
+                                    modifier = Modifier.padding(start = 4.dp, top = 2.dp),
+                                )
+                            }
+                            for (g in windowGroups) {
+                                item(key = "group-" + g.id, span = { GridItemSpan(maxLineSpan) }) {
+                                    val groupTabs = allTabs.filter { it.groupId == g.id }
+                                    GroupCard(
+                                        group = g,
+                                        tabs = groupTabs,
+                                        thumbs = browser.thumbs,
+                                        selected = groupTabs.any { it.id == browser.current.id },
+                                        onOpen = { openGroupId = g.id },
+                                        onEdit = { editingGroup = g },
+                                        onUngroup = { browser.ungroup(g.id) },
+                                        onClose = { browser.closeGroup(g.id) },
+                                    )
                                 }
-                            },
-                            onClose = { closeAt(i) },
-                            onDuplicate = { browser.duplicateTab(i) },
-                            onCloseOthers = { browser.closeOtherTabs(i) },
-                            onCloseRight = { browser.closeTabsToRight(i) },
-                            modifier = Modifier
-                                .zIndex(if (dragging) 1f else 0f)
-                                .graphicsLayer {
-                                    if (dragging) {
-                                        translationX = dragOffset.x
-                                        translationY = dragOffset.y
-                                        scaleX = 1.05f
-                                        scaleY = 1.05f
+                            }
+                            if (ungrouped.isNotEmpty()) {
+                                item(key = "tabs-title", span = { GridItemSpan(maxLineSpan) }) {
+                                    Text(
+                                        "Tabs",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = cs.onSurfaceVariant,
+                                        modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+                                    )
+                                }
+                            }
+                        }
+                        items(ungrouped, key = { it.id }) { t ->
+                            val i = allTabs.indexOfFirst { it.id == t.id }
+                            val dragging = dragId == t.id
+                            val dragModifier = if (!dragAllowed) {
+                                Modifier
+                            } else {
+                                Modifier.pointerInput(t.id) {
+                                    detectDragGesturesAfterLongPress(
+                                        onDragStart = {
+                                            dragId = t.id
+                                            dragIndex = i
+                                            dragOffset = Offset.Zero
+                                        },
+                                        onDrag = { change, delta ->
+                                            change.consume()
+                                            dragOffset += delta
+                                            val infos = gridState.layoutInfo.visibleItemsInfo
+                                            val me = infos.firstOrNull { it.key == t.id }
+                                            // After a move the layout is briefly old: wait until it catches up.
+                                            if (me != null && me.index == dragIndex) {
+                                                val cx = me.offset.x + me.size.width / 2f + dragOffset.x
+                                                val cy = me.offset.y + me.size.height / 2f + dragOffset.y
+                                                val hit = infos.firstOrNull {
+                                                    it.index != dragIndex &&
+                                                        cx >= it.offset.x && cx <= it.offset.x + it.size.width &&
+                                                        cy >= it.offset.y && cy <= it.offset.y + it.size.height
+                                                }
+                                                if (hit != null) {
+                                                    val shiftX = (me.offset.x - hit.offset.x).toFloat()
+                                                    val shiftY = (me.offset.y - hit.offset.y).toFloat()
+                                                    browser.moveTab(dragIndex, hit.index)
+                                                    dragOffset += Offset(shiftX, shiftY)
+                                                    dragIndex = hit.index
+                                                }
+                                            }
+                                        },
+                                        onDragEnd = {
+                                            dragId = null
+                                            dragIndex = -1
+                                            dragOffset = Offset.Zero
+                                            lastDragEnd = System.currentTimeMillis()
+                                        },
+                                        onDragCancel = {
+                                            dragId = null
+                                            dragIndex = -1
+                                            dragOffset = Offset.Zero
+                                            lastDragEnd = System.currentTimeMillis()
+                                        },
+                                    )
+                                }
+                            }
+                            TabCard(
+                                t = t,
+                                selected = t.id == browser.current.id,
+                                thumb = browser.thumbs[t.id],
+                                groupColor = null,
+                                groupName = null,
+                                canCloseOthers = allTabs.size > 1,
+                                canCloseRight = i < allTabs.lastIndex,
+                                onOpen = {
+                                    // A long press that ends without moving must not open the tab.
+                                    if (dragId == null && System.currentTimeMillis() - lastDragEnd > 400) openTab(t)
+                                },
+                                onClose = { closeTab(t) },
+                                onDuplicate = { duplicate(t) },
+                                onCloseOthers = { closeOthers(t) },
+                                onCloseRight = { closeRight(t) },
+                                onGroup = { groupPickerTab = t },
+                                onUngroup = null,
+                                modifier = Modifier
+                                    .zIndex(if (dragging) 1f else 0f)
+                                    .graphicsLayer {
+                                        if (dragging) {
+                                            translationX = dragOffset.x
+                                            translationY = dragOffset.y
+                                            scaleX = 1.05f
+                                            scaleY = 1.05f
+                                        }
                                     }
-                                }
-                                .then(dragModifier),
-                        )
+                                    .then(dragModifier),
+                            )
+                        }
+                    }
+                }
+            }
+
+            // ---------------------------------------------------------------- bottom bar
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (activeGroup != null) {
+                    OutlinedButton(
+                        onClick = {
+                            browser.ungroup(activeGroup.id)
+                            openGroupId = -1
+                        },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(24.dp),
+                    ) { Text("Ungroup") }
+                    Button(
+                        onClick = {
+                            if (browser.newTabInGroup(activeGroup.id)) onDone() else limitReached()
+                        },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(24.dp),
+                    ) {
+                        AppIcon("new_tab", size = 18.dp, fallback = "+")
+                        Spacer(Modifier.width(6.dp))
+                        Text("New tab")
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = { groupPickerTab = browser.current },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(24.dp),
+                    ) {
+                        AppIcon("tabs", size = 18.dp, fallback = "\u25a6")
+                        Spacer(Modifier.width(6.dp))
+                        Text("Tab group")
+                    }
+                    Button(
+                        onClick = { newTabHere() },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(24.dp),
+                    ) {
+                        AppIcon("new_tab", size = 18.dp, fallback = "+")
+                        Spacer(Modifier.width(6.dp))
+                        Text("New tab")
                     }
                 }
             }
         }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 78.dp))
+    }
+
+    // ---------------------------------------------------------------- group dialogs
+    val pickTab = groupPickerTab
+    if (pickTab != null) {
+        GroupPickerDialog(
+            browser = browser,
+            tab = pickTab,
+            onDismiss = { groupPickerTab = null },
+            onNewGroup = {
+                groupPickerTab = null
+                newGroupTab = pickTab
+            },
+        )
+    }
+
+    val creatingFor = newGroupTab
+    if (creatingFor != null) {
+        GroupEditDialog(
+            title = "New tab group",
+            initialName = "",
+            initialColor = browser.tabGroups.size % GROUP_COLORS.size,
+            confirmLabel = "Create",
+            onDismiss = { newGroupTab = null },
+            onSave = { name, color ->
+                browser.createGroup(creatingFor, name, color)
+                newGroupTab = null
+            },
+        )
+    }
+
+    val edit = editingGroup
+    if (edit != null) {
+        GroupEditDialog(
+            title = "Tab group",
+            initialName = edit.name,
+            initialColor = edit.color,
+            confirmLabel = "Save",
+            onDismiss = { editingGroup = null },
+            onSave = { name, color ->
+                browser.renameGroup(edit.id, name)
+                browser.recolorGroup(edit.id, color)
+                editingGroup = null
+            },
+        )
     }
 }
 
-/** One square tab card: the page picture (or the site icon), the title below, a cross in the corner. */
+/** A preview of one tab (its picture, or a site icon): used on cards and on group previews. */
+@Composable
+private fun TabPreview(t: BrowserTab, thumb: ImageBitmap?, modifier: Modifier = Modifier) {
+    val cs = MaterialTheme.colorScheme
+    Box(modifier, contentAlignment = Alignment.Center) {
+        when {
+            thumb != null && !t.isPrivate -> Image(
+                bitmap = thumb,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                alignment = Alignment.TopCenter,
+                modifier = Modifier.fillMaxSize(),
+            )
+            t.isPrivate -> AppIcon("incognito", size = 34.dp, tint = Color.White, fallback = "\ud83d\udd76\ufe0f")
+            t.isHome -> AppIcon("globe", size = 34.dp, tint = cs.onSurfaceVariant, fallback = "\u2302")
+            else -> Favicon(t.url, t.title.ifBlank { hostOf(t.url) }, 42.dp)
+        }
+    }
+}
+
+/** A group card: its colour and name, how many tabs it holds and small previews of them. */
+@Composable
+private fun GroupCard(
+    group: TabGroup,
+    tabs: List<BrowserTab>,
+    thumbs: Map<Int, ImageBitmap>,
+    selected: Boolean,
+    onOpen: () -> Unit,
+    onEdit: () -> Unit,
+    onUngroup: () -> Unit,
+    onClose: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val accent = groupColor(group.color)
+    var menu by remember { mutableStateOf(false) }
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = cs.surfaceContainerHigh,
+        border = BorderStroke(if (selected) 2.dp else 1.5.dp, if (selected) accent else accent.copy(alpha = 0.7f)),
+        tonalElevation = 2.dp,
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable(onClick = onOpen),
+    ) {
+        Column(Modifier.padding(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(15.dp).clip(CircleShape).background(accent))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    group.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    tabs.size.toString() + if (tabs.size == 1) " tab" else " tabs",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
+                Box {
+                    Box(
+                        Modifier.size(32.dp).clip(CircleShape).clickable { menu = true },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        AppIcon("more-vertical", size = 18.dp, tint = cs.onSurfaceVariant, fallback = "\u22ee")
+                    }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        MenuRow("Rename or change colour") {
+                            menu = false
+                            onEdit()
+                        }
+                        MenuRow("Ungroup") {
+                            menu = false
+                            onUngroup()
+                        }
+                        HorizontalDivider()
+                        MenuRow("Close group") {
+                            menu = false
+                            onClose()
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(
+                Modifier.fillMaxWidth().height(82.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                for (t in tabs.take(4)) {
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (t.isPrivate) INCOGNITO_BG else cs.surfaceVariant),
+                    ) {
+                        TabPreview(t, thumbs[t.id], Modifier.fillMaxSize())
+                    }
+                }
+                if (tabs.size > 4) {
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(cs.surfaceVariant),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("+" + (tabs.size - 4), style = MaterialTheme.typography.titleSmall, color = cs.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** One modern preview card: the page picture, its icon, the title below, menu and close buttons. */
 @Composable
 private fun TabCard(
     t: BrowserTab,
     selected: Boolean,
     thumb: ImageBitmap?,
+    groupColor: Color?,
+    groupName: String?,
     canCloseOthers: Boolean,
     canCloseRight: Boolean,
     onOpen: () -> Unit,
@@ -292,150 +772,279 @@ private fun TabCard(
     onDuplicate: () -> Unit,
     onCloseOthers: () -> Unit,
     onCloseRight: () -> Unit,
-    modifier: Modifier,
+    onGroup: () -> Unit,
+    onUngroup: (() -> Unit)?,
+    modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(18.dp)
     val priv = t.isPrivate
-    val bg = if (priv) Color(0xFF2B2A33) else cs.surfaceVariant
-    val accent = if (priv) Color(0xFFB39DFF) else cs.primary
+    val bg = if (priv) INCOGNITO_BG else cs.surfaceContainerHigh
+    val fg = if (priv) Color.White else cs.onSurface
+    val muted = if (priv) Color(0xFFC9C6D3) else cs.onSurfaceVariant
+    val accent = if (priv) INCOGNITO_ACCENT else cs.primary
     // The title of a private tab is not shown, in case somebody looks over a shoulder.
-    val label = if (priv) {
-        "Private tab"
-    } else {
-        t.title.ifBlank { if (t.isHome) "Start page" else shortUrl(t.url) }
+    val label = if (priv) "Private tab" else t.title.ifBlank { if (t.isHome) "Start page" else shortUrl(t.url) }
+    val sub = when {
+        priv -> ""
+        t.isHome -> "New tab"
+        groupName != null -> hostOf(t.url) + " \u00b7 " + groupName
+        else -> hostOf(t.url)
     }
-    val sub = if (priv) "" else if (t.isHome) "New tab" else hostOf(t.url)
     var menuOpen by remember { mutableStateOf(false) }
 
-    Box(
-        modifier
-            .fillMaxWidth()
-            .aspectRatio(1f)
-            .clip(shape)
-            .background(bg)
-            .then(if (selected) Modifier.border(3.dp, accent, shape) else Modifier)
-            .clickable(onClick = onOpen),
+    Surface(
+        shape = shape,
+        color = bg,
+        tonalElevation = if (priv) 0.dp else 2.dp,
+        border = when {
+            selected -> BorderStroke(2.5.dp, accent)
+            groupColor != null -> BorderStroke(1.5.dp, groupColor)
+            else -> null
+        },
+        modifier = modifier.fillMaxWidth().aspectRatio(0.78f).clip(shape).clickable(onClick = onOpen),
     ) {
-        when {
-            thumb != null && !priv -> Image(
-                bitmap = thumb,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                alignment = Alignment.TopCenter,
-                modifier = Modifier.fillMaxSize(),
-            )
-            priv -> Text(
-                "\ud83d\udd76\ufe0f",
-                Modifier.align(Alignment.Center),
-                fontSize = 44.sp,
-                color = Color.White,
-            )
-            t.isHome -> Text(
-                "\u2302",
-                Modifier.align(Alignment.Center),
-                fontSize = 44.sp,
-                color = cs.onSurfaceVariant,
-            )
-            else -> Favicon(t.url, label, 56.dp, Modifier.align(Alignment.Center))
-        }
-
-        // The title sits on a dark strip so it can be read on top of any picture.
-        Column(
-            Modifier
-                .align(Alignment.BottomStart)
-                .fillMaxWidth()
-                .background(Color.Black.copy(alpha = 0.6f))
-                .padding(horizontal = 10.dp, vertical = 7.dp),
-        ) {
-            Text(
-                label,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                fontWeight = FontWeight.Medium,
-                fontSize = 13.sp,
-                color = Color.White,
-            )
-            if (sub.isNotEmpty()) {
-                Text(
-                    sub,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    fontSize = 11.sp,
-                    color = Color(0xFFD0D0D8),
-                )
-            }
-        }
-
-        // A tab that is asleep (not running) is marked.
-        if (!priv && !t.isHome && !t.isOpened()) {
-            Text(
-                "\ud83d\udca4",
-                Modifier.align(Alignment.TopStart).padding(start = 44.dp, top = 11.dp),
-                fontSize = 15.sp,
-            )
-        }
-
-        // The card menu: duplicate it, or close the others.
-        Box(Modifier.align(Alignment.TopStart).padding(6.dp)) {
+        Column(Modifier.fillMaxSize()) {
             Box(
                 Modifier
-                    .size(30.dp)
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.55f))
-                    .clickable { menuOpen = true },
-                contentAlignment = Alignment.Center,
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .background(if (priv) Color(0xFF202027) else cs.surfaceVariant),
             ) {
-                Text("\u22ee", color = Color.White, fontSize = 16.sp)
-            }
-            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                DropdownMenuItem(
-                    text = { Text("Duplicate") },
-                    onClick = {
-                        menuOpen = false
-                        onDuplicate()
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text("Close other tabs") },
-                    enabled = canCloseOthers,
-                    onClick = {
-                        menuOpen = false
-                        onCloseOthers()
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text("Close tabs to the right") },
-                    enabled = canCloseRight,
-                    onClick = {
-                        menuOpen = false
-                        onCloseRight()
-                    },
-                )
-                HorizontalDivider()
-                DropdownMenuItem(
-                    text = { Text("Close") },
-                    onClick = {
-                        menuOpen = false
-                        onClose()
-                    },
-                )
-            }
-        }
+                TabPreview(t, thumb, Modifier.fillMaxSize())
 
-        Box(
-            Modifier
-                .align(Alignment.TopEnd)
-                .padding(6.dp)
-                .size(30.dp)
-                .clip(CircleShape)
-                .background(Color.Black.copy(alpha = 0.55f))
-                .clickable(onClick = onClose),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("\u2715", color = Color.White, fontSize = 14.sp)
+                if (!priv && !t.isHome && !t.isOpened()) {
+                    Box(
+                        Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(6.dp)
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.5f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        AppIcon("offline", size = 13.dp, tint = Color.White, fallback = "z")
+                    }
+                }
+
+                Box(Modifier.align(Alignment.TopStart).padding(6.dp)) {
+                    Box(
+                        Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.5f))
+                            .clickable { menuOpen = true },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        AppIcon("more-vertical", size = 16.dp, tint = Color.White, fallback = "\u22ee")
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        MenuRow(if (t.groupId >= 0) "Move to tab group" else "Add to tab group") {
+                            menuOpen = false
+                            onGroup()
+                        }
+                        if (onUngroup != null) {
+                            MenuRow("Remove from tab group") {
+                                menuOpen = false
+                                onUngroup()
+                            }
+                        }
+                        HorizontalDivider()
+                        MenuRow("Duplicate") {
+                            menuOpen = false
+                            onDuplicate()
+                        }
+                        DropdownMenuItem(
+                            text = { Text("Close other tabs") },
+                            enabled = canCloseOthers,
+                            onClick = {
+                                menuOpen = false
+                                onCloseOthers()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Close tabs to the right") },
+                            enabled = canCloseRight,
+                            onClick = {
+                                menuOpen = false
+                                onCloseRight()
+                            },
+                        )
+                        HorizontalDivider()
+                        MenuRow("Close") {
+                            menuOpen = false
+                            onClose()
+                        }
+                    }
+                }
+
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.5f))
+                        .clickable(onClick = onClose),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AppIcon("close", size = 15.dp, tint = Color.White, fallback = "\u2715")
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (!priv && !t.isHome) {
+                    Favicon(t.url, label, 18.dp)
+                    Spacer(Modifier.width(7.dp))
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        label,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 13.sp,
+                        color = fg,
+                    )
+                    if (sub.isNotEmpty()) {
+                        Text(
+                            sub,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            fontSize = 11.sp,
+                            color = muted,
+                        )
+                    }
+                }
+            }
         }
     }
+}
+
+/** Picks an existing tab group for the tab, or starts a new group. */
+@Composable
+private fun GroupPickerDialog(
+    browser: BrowserController,
+    tab: BrowserTab,
+    onDismiss: () -> Unit,
+    onNewGroup: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val groups = browser.tabGroups.filter { g -> browser.tabs.any { it.groupId == g.id } }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Tab group") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    (if (tab.isPrivate) "Private tab" else tab.title.ifBlank { hostOf(tab.url) }).take(80),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (groups.isNotEmpty()) {
+                    Text("Add to a group", style = MaterialTheme.typography.labelLarge)
+                    for (g in groups) {
+                        val count = browser.tabs.count { it.groupId == g.id }
+                        val active = tab.groupId == g.id
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (active) cs.secondaryContainer else cs.surfaceContainerHigh,
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable {
+                                browser.addToGroup(tab, g.id)
+                                onDismiss()
+                            },
+                        ) {
+                            Row(
+                                Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(Modifier.size(14.dp).clip(CircleShape).background(groupColor(g.color)))
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    g.name,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(count.toString(), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                            }
+                        }
+                    }
+                } else {
+                    Text("No tab groups yet.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                }
+                if (tab.groupId >= 0) {
+                    TextButton(onClick = {
+                        browser.removeFromGroup(tab)
+                        onDismiss()
+                    }) { Text("Remove from tab group") }
+                }
+                HorizontalDivider()
+                OutlinedButton(onClick = onNewGroup, modifier = Modifier.fillMaxWidth()) {
+                    AppIcon("tabs", size = 18.dp, fallback = "\u25a6")
+                    Spacer(Modifier.width(8.dp))
+                    Text("New tab group")
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
+}
+
+/** Names or renames a tab group and picks its colour. */
+@Composable
+private fun GroupEditDialog(
+    title: String,
+    initialName: String,
+    initialColor: Int,
+    confirmLabel: String,
+    onDismiss: () -> Unit,
+    onSave: (String, Int) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    var name by remember { mutableStateOf(initialName) }
+    var color by remember { mutableStateOf(initialColor.coerceIn(0, GROUP_COLORS.lastIndex)) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Group name") },
+                    placeholder = { Text("Tab group") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text("Colour", style = MaterialTheme.typography.labelLarge)
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    GROUP_COLORS.forEachIndexed { i, c ->
+                        val selected = i == color
+                        Box(
+                            Modifier
+                                .size(34.dp)
+                                .then(if (selected) Modifier.border(2.dp, cs.onSurface, CircleShape) else Modifier)
+                                .padding(4.dp)
+                                .clip(CircleShape)
+                                .background(c)
+                                .clickable { color = i },
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = { Button(onClick = { onSave(name, color) }) { Text(confirmLabel) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 /** Shown instead of a page that could not be opened or does not exist (404). */

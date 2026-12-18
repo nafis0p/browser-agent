@@ -63,6 +63,7 @@ class BrowserTab internal constructor(
     val isPrivate: Boolean = false,
     isPopup: Boolean = false,
     val openerId: Int = -1,
+    restoredGroup: Int = -1,
 ) {
     private fun newSession(): GeckoSession =
         if (isPrivate) {
@@ -91,6 +92,14 @@ class BrowserTab internal constructor(
     /** True while this tab shows the start page instead of a web page. */
     var isHome by mutableStateOf(true)
         private set
+
+    /** The tab group this tab belongs to, or -1 when it is in no group. */
+    var groupId by mutableStateOf(restoredGroup)
+        private set
+
+    internal fun setGroup(id: Int) {
+        groupId = id
+    }
 
     /** Set when the page could not be loaded or does not exist (404). */
     var pageError by mutableStateOf<PageError?>(null)
@@ -170,6 +179,7 @@ class BrowserTab internal constructor(
                         f.isTop = m.optBoolean("top")
                         f.url = m.optString("url")
                     }
+                    sendAskAiState(port)
                 }
                 "reply" -> {
                     replies[m.optInt("rid")]?.complete(m.optJSONObject("data") ?: JSONObject())
@@ -186,7 +196,11 @@ class BrowserTab internal constructor(
                 }
                 // The user tapped the Ask AI button on a video (the port is the frame that owns it).
                 "askvideo" -> {
-                    VideoHub.asked(this@BrowserTab, port, m)
+                    if (owner.askAiAllowed(this@BrowserTab)) {
+                        VideoHub.asked(this@BrowserTab, port, m)
+                    } else {
+                        sendAskAiState(port)
+                    }
                 }
                 // The page has a login form (or no longer has one).
                 "loginform" -> {
@@ -499,6 +513,20 @@ class BrowserTab internal constructor(
     /** The tab that is shown is active, every other tab is inactive. */
     internal fun setActive(active: Boolean) {
         if (opened) session.setActive(active)
+    }
+
+    private fun sendAskAiState(port: WebExtension.Port) {
+        runCatching {
+            port.postMessage(
+                JSONObject().put("op", "ask_ai").put("enabled", owner.askAiAllowed(this@BrowserTab)),
+            )
+        }
+    }
+
+    /** Tells the page scripts of this tab whether the Ask AI button on videos is allowed now. */
+    internal fun refreshAskAi() {
+        if (!opened) return
+        for (f in frames.toList()) sendAskAiState(f.port)
     }
 
     internal fun installBridge(ext: WebExtension) {

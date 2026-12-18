@@ -51,6 +51,12 @@ fun AiPrivacyScreen(vm: AgentViewModel) {
             p.agentEnabled,
         ) { p.chooseAgentEnabled(it) }
         SwitchRow(
+            "AI in private tabs",
+            "On: the AI chat and Ask AI on videos work in private tabs, but their chats are not saved to the AI chat history. " +
+                "Off: private tabs have no AI button or Ask AI button on videos.",
+            p.aiInPrivate,
+        ) { p.chooseAiInPrivate(it) }
+        SwitchRow(
             "Share my activity with the AI",
             "On: the AI is told what you do by hand (taps, edited fields, pages you open) so it never repeats " +
                 "your steps. Off: it only sees the page it works on, not a log of your actions. Typed values in " +
