@@ -59,6 +59,17 @@ class AppPrefs(context: Context) {
     /** Set by the activity: tells open tabs to show or hide the Ask AI button. */
     var onAiAvailabilityChanged: (() -> Unit)? = null
 
+    /**
+     * True: audio and video keep playing when the app goes to the background or another tab is
+     * shown, with a media notification to pause or stop them. False: media pauses when it leaves
+     * the screen.
+     */
+    var backgroundPlayback by mutableStateOf(sp.getBoolean("bg_playback", true))
+        private set
+
+    /** Set by the activity: starts or stops the playback service and notification. */
+    var onBackgroundPlaybackChanged: (() -> Unit)? = null
+
     /** False: what the user clicks, types and opens by hand is not reported to the AI. */
     var shareActivity by mutableStateOf(sp.getBoolean("share_activity", true))
         private set
@@ -155,6 +166,12 @@ class AppPrefs(context: Context) {
         aiInPrivate = on
         sp.edit().putBoolean("ai_private", on).apply()
         onAiAvailabilityChanged?.invoke()
+    }
+
+    fun chooseBackgroundPlayback(on: Boolean) {
+        backgroundPlayback = on
+        sp.edit().putBoolean("bg_playback", on).apply()
+        onBackgroundPlaybackChanged?.invoke()
     }
 
     fun chooseShareActivity(on: Boolean) {

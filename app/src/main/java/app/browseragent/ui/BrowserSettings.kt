@@ -559,8 +559,8 @@ internal fun TabSettings(prefs: AppPrefs) {
         HelpTitle(
             "Put unused tabs to sleep",
             "A tab you are not looking at frees its memory after this time. It keeps its address and " +
-                "loads again when you open it. This helps a lot when many tabs are open. Private tabs and the tab the AI " +
-                "works in never sleep. At most five tabs stay awake at the same time.",
+                "loads again when you open it. This helps a lot when many tabs are open. Private tabs, the tab the AI " +
+                "works in and tabs playing media (while background playback is on) never sleep. At most five other tabs stay awake at the same time.",
         )
         for ((minutes, label) in SLEEP_CHOICES) {
             Row(
@@ -571,6 +571,16 @@ internal fun TabSettings(prefs: AppPrefs) {
                 Text(label)
             }
         }
+
+        HorizontalDivider(Modifier.padding(vertical = 4.dp))
+
+        Text("Media", style = MaterialTheme.typography.titleLarge)
+        SwitchLine(
+            "Play media in the background",
+            "On: audio and video keep playing when you switch tabs or leave the app. A notification " +
+                "lets you pause or stop them. Off: media pauses when you switch tabs or leave the app.",
+            prefs.backgroundPlayback,
+        ) { prefs.chooseBackgroundPlayback(it) }
         Spacer(Modifier.height(24.dp))
     }
 }

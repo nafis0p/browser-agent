@@ -132,7 +132,7 @@ private fun MainHub(go: (SPage) -> Unit) {
         ) { go(SPage.SEARCH) }
         HubRow(
             "Tabs & gestures",
-            "Pull to refresh, hide the toolbar, slide to switch tabs, tab sleep",
+            "Pull to refresh, hide the toolbar, slide to switch tabs, tab sleep, background media",
             "tabs",
             "\u25a2",
         ) { go(SPage.TABS) }

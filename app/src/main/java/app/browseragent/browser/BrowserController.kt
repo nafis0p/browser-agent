@@ -139,6 +139,12 @@ class BrowserController(context: Context) {
     var onPrivateTabsChanged: ((Boolean) -> Unit)? = null
     private var privateTabsOpen = false
 
+    /** True while the "Play media in the background" setting is on. Set by MainActivity. */
+    var backgroundPlaybackAllowed: () -> Boolean = { true }
+
+    /** Called when a tab starts, pauses or stops playing media (or its media title changes). */
+    var onMediaStateChanged: (() -> Unit)? = null
+
     // The normal tabs and the private tabs are two separate windows, each with its own list.
     private val normalTabs = mutableStateListOf<BrowserTab>()
     private val privateTabs = mutableStateListOf<BrowserTab>()
@@ -407,7 +413,11 @@ class BrowserController(context: Context) {
     private fun attach(tab: BrowserTab) {
         val now = System.currentTimeMillis()
         val old = shown
-        old?.let { notifyTabActive(it, false) }
+        old?.let {
+            notifyTabActive(it, false)
+            // With background playback off, a tab stops playing when it is not shown.
+            if (it !== tab && it.mediaPlaying && !backgroundPlaybackAllowed()) it.pauseMedia()
+        }
         old?.lastUsed = now
         old?.setActive(false)
         tab.lastUsed = now
@@ -625,14 +635,14 @@ class BrowserController(context: Context) {
         val now = System.currentTimeMillis()
         if (minutes > 0) {
             for (t in all) {
-                if (t === shown || t.isPrivate || t.id == agentTabId || !t.isOpened()) continue
+                if (t === shown || t.isPrivate || t.id == agentTabId || !t.isOpened() || keepsPlaying(t)) continue
                 if (now - t.lastUsed > minutes * 60_000L) t.sleep()
             }
         }
         var extra = all.count { it.isOpened() } - MAX_AWAKE_TABS
         if (extra > 0) {
             val candidates = all
-                .filter { it !== shown && !it.isPrivate && it.id != agentTabId && it.isOpened() }
+                .filter { it !== shown && !it.isPrivate && it.id != agentTabId && it.isOpened() && !keepsPlaying(it) }
                 .sortedBy { it.lastUsed }
             for (t in candidates) {
                 if (extra <= 0) break
@@ -645,7 +655,7 @@ class BrowserController(context: Context) {
     /** Puts every tab that is not in use to sleep (used when the phone is low on memory). */
     fun sleepBackgroundTabs() {
         for (t in allTabs()) {
-            if (t !== shown && !t.isPrivate && t.id != agentTabId) t.sleep()
+            if (t !== shown && !t.isPrivate && t.id != agentTabId && !keepsPlaying(t)) t.sleep()
         }
     }
 
@@ -732,6 +742,53 @@ class BrowserController(context: Context) {
             privateTabsOpen = open
             onPrivateTabsChanged?.invoke(open)
         }
+    }
+
+    // ---------------------------------------------------------------- media playback
+
+    /** A tab started, paused or stopped playing media, or its media title changed. */
+    internal fun onMediaChanged(tab: BrowserTab) {
+        // With background playback off, media only plays in the tab that is on screen in the foreground.
+        val shownTab = runCatching { current }.getOrNull()
+        if (!backgroundPlaybackAllowed() && tab.mediaPlaying && (tab !== shownTab || !appVisible)) {
+            tab.pauseMedia()
+        }
+        onMediaStateChanged?.invoke()
+    }
+
+    /** A tab that must stay awake because it is playing media and background playback is allowed. */
+    private fun keepsPlaying(t: BrowserTab): Boolean = t.mediaPlaying && backgroundPlaybackAllowed()
+
+    /** The tab whose media is playing now (the one shown in the playback notification). */
+    fun playingMediaTab(): BrowserTab? = allTabs().lastOrNull { it.mediaPlaying }
+
+    /** Pauses media that is playing in any tab. */
+    fun pausePlayingMedia() {
+        for (t in allTabs()) {
+            if (t.mediaPlaying) t.pauseMedia()
+        }
+    }
+
+    /** Stops media in any tab that still has a media session. */
+    fun stopPlayingMedia() {
+        for (t in allTabs()) {
+            if (t.mediaPlaying || t.hasMediaSession()) t.stopMedia()
+        }
+    }
+
+    /** Pauses playing media in tabs that are not shown (used when background playback is turned off). */
+    fun pauseBackgroundMedia() {
+        for (t in allTabs()) {
+            if (t !== current && t.mediaPlaying) t.pauseMedia()
+        }
+    }
+
+    private var appVisible = true
+
+    /** The activity tells whether the app is on screen; with background playback off, media pauses on leaving. */
+    fun setAppVisible(visible: Boolean) {
+        appVisible = visible
+        if (!visible && !backgroundPlaybackAllowed()) pausePlayingMedia()
     }
 
     // ---------------------------------------------------------------- tab groups

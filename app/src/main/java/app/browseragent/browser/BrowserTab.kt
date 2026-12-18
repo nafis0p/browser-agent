@@ -26,6 +26,7 @@ import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSessionSettings
+import org.mozilla.geckoview.MediaSession
 import org.mozilla.geckoview.WebExtension
 import org.mozilla.geckoview.WebRequestError
 import org.mozilla.geckoview.WebResponse
@@ -120,6 +121,19 @@ class BrowserTab internal constructor(
     /** True while the page shows a video (a watch page, or a page with a video element). */
     var hasVideo by mutableStateOf(false)
         private set
+
+    /** True while this tab is playing audio or video (used for background playback). */
+    var mediaPlaying by mutableStateOf(false)
+        private set
+
+    /** Title and artist reported by the page's media session (shown in the media notification). */
+    var mediaTitle by mutableStateOf("")
+        private set
+    var mediaArtist by mutableStateOf("")
+        private set
+
+    /** The page's media session, kept so the media notification can pause or stop playback. */
+    private var mediaSession: MediaSession? = null
 
     /** How far the page is scrolled down, in pixels (reported by Firefox). */
     @Volatile
@@ -424,6 +438,81 @@ class BrowserTab internal constructor(
                 }
             },
         )
+        s.setMediaSessionDelegate(
+            object : MediaSession.Delegate {
+                override fun onActivated(session: GeckoSession, mediaSession: MediaSession) {
+                    this@BrowserTab.mediaSession = mediaSession
+                }
+
+                override fun onMetadata(
+                    session: GeckoSession,
+                    mediaSession: MediaSession,
+                    meta: MediaSession.Metadata,
+                ) {
+                    this@BrowserTab.mediaSession = mediaSession
+                    mediaTitle = (meta.title ?: "").trim()
+                    mediaArtist = (meta.artist ?: "").trim()
+                    if (mediaPlaying) owner.onMediaChanged(this@BrowserTab)
+                }
+
+                override fun onPlay(session: GeckoSession, mediaSession: MediaSession) {
+                    this@BrowserTab.mediaSession = mediaSession
+                    updateMediaPlaying(true)
+                }
+
+                override fun onPause(session: GeckoSession, mediaSession: MediaSession) {
+                    this@BrowserTab.mediaSession = mediaSession
+                    updateMediaPlaying(false)
+                }
+
+                override fun onStop(session: GeckoSession, mediaSession: MediaSession) {
+                    if (this@BrowserTab.mediaSession === mediaSession) this@BrowserTab.mediaSession = null
+                    mediaTitle = ""
+                    mediaArtist = ""
+                    updateMediaPlaying(false)
+                }
+
+                override fun onDeactivated(session: GeckoSession, mediaSession: MediaSession) {
+                    if (this@BrowserTab.mediaSession === mediaSession) {
+                        this@BrowserTab.mediaSession = null
+                        mediaTitle = ""
+                        mediaArtist = ""
+                    }
+                    updateMediaPlaying(false)
+                }
+            },
+        )
+    }
+
+    /** Records whether this tab is playing media and tells the controller (for the notification). */
+    private fun updateMediaPlaying(playing: Boolean) {
+        if (mediaPlaying == playing) return
+        mediaPlaying = playing
+        owner.onMediaChanged(this)
+    }
+
+    /** Pauses the page's media (used by the media notification and when leaving the app). */
+    internal fun pauseMedia() {
+        val ms = mediaSession ?: return
+        if (ms.isActive) ms.pause()
+    }
+
+    /** Stops the page's media (used by the media notification). */
+    internal fun stopMedia() {
+        val ms = mediaSession ?: return
+        if (ms.isActive) ms.stop()
+    }
+
+    internal fun hasMediaSession(): Boolean = mediaSession != null
+
+    /** Forgets the media state when the page (its session) is gone. */
+    private fun clearMedia() {
+        val wasPlaying = mediaPlaying
+        mediaPlaying = false
+        mediaTitle = ""
+        mediaArtist = ""
+        mediaSession = null
+        if (wasPlaying) owner.onMediaChanged(this)
     }
 
     init {
@@ -468,6 +557,7 @@ class BrowserTab internal constructor(
      */
     internal fun resetSession() {
         val keep = if (isHome) "" else url
+        clearMedia()
         clearBlockedCookies()
         handler.removeCallbacksAndMessages(null)
         if (opened) runCatching { session.close() }
@@ -615,6 +705,7 @@ class BrowserTab internal constructor(
     }
 
     fun destroy() {
+        clearMedia()
         clearBlockedCookies()
         handler.removeCallbacksAndMessages(null)
         owner.extensions.forget(id)

@@ -20,6 +20,7 @@ import androidx.core.content.ContextCompat
 import app.browseragent.agent.AgentViewModel
 import app.browseragent.browser.BrowserController
 import app.browseragent.browser.DownloadNotifications
+import app.browseragent.browser.MediaPlaybackManager
 import app.browseragent.browser.PrivateTabsNotification
 import app.browseragent.data.ACCENTS
 import app.browseragent.ui.AppRoot
@@ -28,6 +29,7 @@ class MainActivity : ComponentActivity() {
     private val vm: AgentViewModel by viewModels()
     private lateinit var browser: BrowserController
     private lateinit var privateTabsNotification: PrivateTabsNotification
+    private lateinit var mediaPlayback: MediaPlaybackManager
 
     // Android 13 and newer: the incognito notification needs the permission of the user (asked once).
     private val notificationPermission = registerForActivityResult(
@@ -89,6 +91,18 @@ class MainActivity : ComponentActivity() {
             vm.prefs.agentEnabled && (!tab.isPrivate || vm.prefs.aiInPrivate)
         }
         vm.prefs.onAiAvailabilityChanged = { browser.refreshAskAi() }
+        // Background media playback: a foreground service and media notification while something
+        // plays (the setting decides whether playback may continue when the app is in the background).
+        browser.backgroundPlaybackAllowed = { vm.prefs.backgroundPlayback }
+        mediaPlayback = MediaPlaybackManager(this, browser, vm.prefs) { permissions, done ->
+            val ask = browser.prompts.requestAndroid
+            if (ask != null) ask(permissions, done) else done(false)
+        }
+        browser.onMediaStateChanged = { mediaPlayback.update() }
+        vm.prefs.onBackgroundPlaybackChanged = {
+            if (!vm.prefs.backgroundPlayback) browser.pauseBackgroundMedia()
+            mediaPlayback.update()
+        }
         // The time after which unused tabs go to sleep is the one set under Settings > Tabs.
         browser.sleepAfterMinutes = { vm.prefs.sleepMinutes }
 
@@ -193,6 +207,14 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         if (::browser.isInitialized) privateTabsNotification.update(browser.privateTabCount() > 0)
+        if (::browser.isInitialized) browser.setAppVisible(true)
+        if (::mediaPlayback.isInitialized) mediaPlayback.update()
+    }
+
+    override fun onPause() {
+        // With background playback off, media pauses when the app leaves the screen.
+        if (::browser.isInitialized) browser.setAppVisible(false)
+        super.onPause()
     }
 
     override fun onStop() {
@@ -214,6 +236,7 @@ class MainActivity : ComponentActivity() {
             browser.extensions.siteData.clearEverything { }
         }
         browser.destroy()
+        if (::mediaPlayback.isInitialized) mediaPlayback.release()
         super.onDestroy()
     }
 
