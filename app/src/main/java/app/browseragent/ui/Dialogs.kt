@@ -259,7 +259,11 @@ private fun AskVideoDialog(vm: AgentViewModel, onOpenAi: () -> Unit) {
                             OutlinedButton(
                                 onClick = { go(question.trim().ifBlank { "What is this video about?" }, useDescription = true) },
                                 modifier = Modifier.fillMaxWidth(),
-                            ) { Text("Ask using the video's description") }
+                            ) {
+                                AppIcon("sparkles", size = 18.dp, fallback = "\u2728")
+                                Spacer(Modifier.width(6.dp))
+                                Text("Ask using the video's description")
+                            }
                         }
                     }
                 }
@@ -270,7 +274,11 @@ private fun AskVideoDialog(vm: AgentViewModel, onOpenAi: () -> Unit) {
                 TextButton(
                     enabled = question.isNotBlank(),
                     onClick = { go(question.trim()) },
-                ) { Text("Ask") }
+                ) {
+                    AppIcon("sparkles", size = 18.dp, fallback = "\u2728")
+                    Spacer(Modifier.width(6.dp))
+                    Text("Ask")
+                }
             }
         },
         dismissButton = { TextButton(onClick = { VideoHub.dismiss() }) { Text(if (busy) "Hide" else "Cancel") } },
@@ -367,6 +375,8 @@ private fun SavePasswordDialog() {
                         onClick = { LoginHub.declineSave(true) },
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                     ) {
+                        AppIcon("sheild", size = 16.dp, fallback = "\ud83d\udee1\ufe0f")
+                        Spacer(Modifier.width(4.dp))
                         Text("Never for this site", style = MaterialTheme.typography.labelMedium)
                     }
                     Spacer(Modifier.weight(1f))
@@ -374,6 +384,8 @@ private fun SavePasswordDialog() {
                         onClick = { LoginHub.declineSave(false) },
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                     ) {
+                        AppIcon("close", size = 16.dp, fallback = "\u2715")
+                        Spacer(Modifier.width(4.dp))
                         Text("Not now")
                     }
                     Spacer(Modifier.width(4.dp))
@@ -381,6 +393,8 @@ private fun SavePasswordDialog() {
                         onClick = { LoginHub.acceptSave() },
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                     ) {
+                        AppIcon("save", size = 16.dp, fallback = "\ud83d\udcbe")
+                        Spacer(Modifier.width(4.dp))
                         Text(if (sp.update) "Update" else "Save")
                     }
                 }
@@ -457,7 +471,11 @@ private fun FillOfferBar(browser: BrowserController) {
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Button(onClick = { fill(offer.logins[0]) }) { Text("Fill") }
+                        Button(onClick = { fill(offer.logins[0]) }) {
+                            AppIcon("key", size = 16.dp, fallback = "\ud83d\udd11")
+                            Spacer(Modifier.width(4.dp))
+                            Text("Fill")
+                        }
                     } else {
                         Text(
                             offer.logins.size.toString() + " logins saved for this site",
@@ -465,10 +483,18 @@ private fun FillOfferBar(browser: BrowserController) {
                             style = MaterialTheme.typography.bodyMedium,
                         )
                         Box {
-                            Button(onClick = { menu = true }) { Text("Choose login") }
+                            Button(onClick = { menu = true }) {
+                                AppIcon("key", size = 16.dp, fallback = "\ud83d\udd11")
+                                Spacer(Modifier.width(4.dp))
+                                Text("Choose login")
+                            }
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                 for (l in offer.logins) {
-                                    MenuRow(l.username.ifBlank { "(no user name)" }) {
+                                    MenuRow(
+                                        l.username.ifBlank { "(no user name)" },
+                                        icon = "key",
+                                        iconFallback = "\ud83d\udd11",
+                                    ) {
                                         menu = false
                                         fill(l)
                                     }

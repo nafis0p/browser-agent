@@ -76,7 +76,11 @@ internal fun PasswordsScreen(prefs: AppPrefs, browser: BrowserController, onOpen
                 textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(14.dp))
-            Button(onClick = { askUnlock() }) { Text("Unlock") }
+            Button(onClick = { askUnlock() }) {
+                AppIcon("key", size = 18.dp, fallback = "\ud83d\udd11")
+                Spacer(Modifier.width(6.dp))
+                Text("Unlock")
+            }
         }
         return
     }
@@ -144,7 +148,11 @@ internal fun PasswordsScreen(prefs: AppPrefs, browser: BrowserController, onOpen
                         }
                     }
                     HorizontalDivider(Modifier.padding(vertical = 4.dp))
-                    Button(onClick = { creating = true }, modifier = Modifier.fillMaxWidth()) { Text("Add a password") }
+                    Button(onClick = { creating = true }, modifier = Modifier.fillMaxWidth()) {
+                        AppIcon("new_tab", size = 18.dp, fallback = "+")
+                        Spacer(Modifier.width(6.dp))
+                        Text("Add a password")
+                    }
                     OutlinedTextField(
                         value = query,
                         onValueChange = { query = it },
@@ -206,7 +214,11 @@ internal fun PasswordsScreen(prefs: AppPrefs, browser: BrowserController, onOpen
                         for (o in store.never.toList()) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(hostOf(o), Modifier.weight(1f))
-                                TextButton(onClick = { store.removeNever(o) }) { Text("Remove") }
+                                TextButton(onClick = { store.removeNever(o) }) {
+                                    AppIcon("close", size = 18.dp, fallback = "\u2715")
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Remove")
+                                }
                             }
                         }
                     }
@@ -235,17 +247,29 @@ internal fun PasswordsScreen(prefs: AppPrefs, browser: BrowserController, onOpen
                             Spacer(Modifier.width(6.dp))
                             Text(if (reveal) "Hide" else "Show")
                         }
-                        TextButton(onClick = { copySecret(v.password, "Password") }) { Text("Copy password") }
+                        TextButton(onClick = { copySecret(v.password, "Password") }) {
+                            AppIcon("copy", size = 16.dp, fallback = "\ud83d\udccb")
+                            Spacer(Modifier.width(4.dp))
+                            Text("Copy password")
+                        }
                     }
                     Row {
-                        TextButton(onClick = { copySecret(v.username, "User name") }) { Text("Copy user") }
+                        TextButton(onClick = { copySecret(v.username, "User name") }) {
+                            AppIcon("copy", size = 16.dp, fallback = "\ud83d\udccb")
+                            Spacer(Modifier.width(4.dp))
+                            Text("Copy user")
+                        }
                         TextButton(
                             onClick = {
                                 viewing = null
                                 browser.load(v.origin)
                                 onOpenSite()
                             },
-                        ) { Text("Open site") }
+                        ) {
+                            AppIcon("open_in_app", size = 16.dp, fallback = "\u2197")
+                            Spacer(Modifier.width(4.dp))
+                            Text("Open site")
+                        }
                     }
                     Row {
                         TextButton(
@@ -266,7 +290,11 @@ internal fun PasswordsScreen(prefs: AppPrefs, browser: BrowserController, onOpen
                             colors = ButtonDefaults.textButtonColors(
                                 contentColor = MaterialTheme.colorScheme.error,
                             ),
-                        ) { Text("Delete") }
+                        ) {
+                            AppIcon("close", size = 16.dp, fallback = "\u2715")
+                            Spacer(Modifier.width(4.dp))
+                            Text("Delete")
+                        }
                     }
                 }
             },
@@ -323,7 +351,11 @@ internal fun PasswordsScreen(prefs: AppPrefs, browser: BrowserController, onOpen
                                 pass = Passwords.generate()
                                 show = true
                             },
-                        ) { Text("Make a strong one") }
+                        ) {
+                            AppIcon("sparkles", size = 18.dp, fallback = "\u2728")
+                            Spacer(Modifier.width(6.dp))
+                            Text("Make a strong one")
+                        }
                     }
                 }
             },
@@ -334,7 +366,11 @@ internal fun PasswordsScreen(prefs: AppPrefs, browser: BrowserController, onOpen
                         if (e == null) store.add(site, user, pass) else store.update(e.id, site, user, pass)
                         close()
                     },
-                ) { Text("Save") }
+                ) {
+                    AppIcon("save", size = 18.dp, fallback = "\ud83d\udcbe")
+                    Spacer(Modifier.width(6.dp))
+                    Text("Save")
+                }
             },
             dismissButton = { TextButton(onClick = { close() }) { Text("Cancel") } },
         )

@@ -172,6 +172,8 @@ private fun DownloadSettings(browser: BrowserController) {
                 if (d.saveTree.isBlank()) picker.launch(null) else d.chooseSaveWhere("tree")
             }
             TextButton(onClick = { picker.launch(null) }) {
+                AppIcon("save", size = 18.dp, fallback = "\ud83d\udcc1")
+                Spacer(Modifier.width(6.dp))
                 Text(if (d.saveTree.isBlank()) "Choose a folder\u2026" else "Change the folder\u2026")
             }
         }
@@ -230,11 +232,19 @@ internal fun DownloadAskDialog(browser: BrowserController) {
                     RadioLine(where == "tree", "Folder: " + treeName) { where = "tree" }
                 }
                 TextButton(onClick = { picker.launch(null) }) {
+                    AppIcon("save", size = 18.dp, fallback = "\ud83d\udcc1")
+                    Spacer(Modifier.width(6.dp))
                     Text("Choose another folder (internal storage or SD card)\u2026")
                 }
             }
         },
-        confirmButton = { Button(onClick = { d.answerAsk(ask.id, name, where, tree) }) { Text("Download") } },
+        confirmButton = {
+            Button(onClick = { d.answerAsk(ask.id, name, where, tree) }) {
+                AppIcon("download", size = 18.dp, fallback = "\u2193")
+                Spacer(Modifier.width(6.dp))
+                Text("Download")
+            }
+        },
         dismissButton = { TextButton(onClick = { d.cancelAsk(ask.id) }) { Text("Cancel") } },
     )
 }
@@ -303,7 +313,11 @@ private fun DownloadRow(
                         Spacer(Modifier.width(4.dp))
                         Text("Pause")
                     }
-                    TextButton(onClick = onCancel) { Text("Cancel") }
+                    TextButton(onClick = onCancel) {
+                        AppIcon("close", size = 16.dp, fallback = "\u2715")
+                        Spacer(Modifier.width(4.dp))
+                        Text("Cancel")
+                    }
                 }
                 "paused" -> {
                     TextButton(onClick = onResume) {
@@ -311,11 +325,23 @@ private fun DownloadRow(
                         Spacer(Modifier.width(4.dp))
                         Text("Resume")
                     }
-                    TextButton(onClick = onCancel) { Text("Cancel") }
+                    TextButton(onClick = onCancel) {
+                        AppIcon("close", size = 16.dp, fallback = "\u2715")
+                        Spacer(Modifier.width(4.dp))
+                        Text("Cancel")
+                    }
                 }
                 "done" -> {
-                    TextButton(onClick = onOpen) { Text("Open") }
-                    TextButton(onClick = onShare) { Text("Share") }
+                    TextButton(onClick = onOpen) {
+                        AppIcon("open_in_app", size = 16.dp, fallback = "\u2197")
+                        Spacer(Modifier.width(4.dp))
+                        Text("Open")
+                    }
+                    TextButton(onClick = onShare) {
+                        AppIcon("share", size = 16.dp, fallback = "\u2197")
+                        Spacer(Modifier.width(4.dp))
+                        Text("Share")
+                    }
                 }
                 "failed" -> {
                     if (item.url.startsWith("http")) {
@@ -325,9 +351,17 @@ private fun DownloadRow(
                             Text("Resume")
                         }
                     }
-                    TextButton(onClick = onDelete) { Text("Delete") }
+                    TextButton(onClick = onDelete) {
+                        AppIcon("close", size = 16.dp, fallback = "\u2715")
+                        Spacer(Modifier.width(4.dp))
+                        Text("Delete")
+                    }
                 }
-                "canceled" -> TextButton(onClick = onDelete) { Text("Delete") }
+                "canceled" -> TextButton(onClick = onDelete) {
+                    AppIcon("close", size = 16.dp, fallback = "\u2715")
+                    Spacer(Modifier.width(4.dp))
+                    Text("Delete")
+                }
                 else -> {}
             }
             Spacer(Modifier.weight(1f))
@@ -394,7 +428,11 @@ internal fun DownloadsScreen(browser: BrowserController) {
                 Spacer(Modifier.width(6.dp))
                 Text(if (showSettings) "Hide settings" else "Settings")
             }
-            TextButton(onClick = { d.clearList() }) { Text("Clear list (keeps files)") }
+            TextButton(onClick = { d.clearList() }) {
+                AppIcon("close", size = 18.dp, fallback = "\u2715")
+                Spacer(Modifier.width(6.dp))
+                Text("Clear list (keeps files)")
+            }
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             if (showSettings) {

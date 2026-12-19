@@ -106,7 +106,11 @@ internal fun ProvidersScreen(vm: AgentViewModel) {
                             providers = providers.filter { it.id != p.id }
                             saved = false
                         },
-                    ) { Text("Delete provider") }
+                    ) {
+                        AppIcon("close", size = 18.dp, fallback = "\u2715")
+                        Spacer(Modifier.width(6.dp))
+                        Text("Delete provider")
+                    }
                 }
             }
         }
@@ -115,7 +119,11 @@ internal fun ProvidersScreen(vm: AgentViewModel) {
                 providers = providers + Provider(UUID.randomUUID().toString(), "", "https://")
                 saved = false
             },
-        ) { Text("Add provider") }
+        ) {
+            AppIcon("new_tab", size = 18.dp, fallback = "+")
+            Spacer(Modifier.width(6.dp))
+            Text("Add provider")
+        }
 
         HorizontalDivider()
 
@@ -146,7 +154,11 @@ internal fun ProvidersScreen(vm: AgentViewModel) {
                             aliasEdits = aliasEdits.filter { it.id != e.id }
                             saved = false
                         },
-                    ) { Text("Delete model") }
+                    ) {
+                        AppIcon("close", size = 18.dp, fallback = "\u2715")
+                        Spacer(Modifier.width(6.dp))
+                        Text("Delete model")
+                    }
                 }
             }
         }
@@ -155,7 +167,11 @@ internal fun ProvidersScreen(vm: AgentViewModel) {
                 aliasEdits = aliasEdits + AliasEdit(UUID.randomUUID().toString(), "", "")
                 saved = false
             },
-        ) { Text("Add model") }
+        ) {
+            AppIcon("new_tab", size = 18.dp, fallback = "+")
+            Spacer(Modifier.width(6.dp))
+            Text("Add model")
+        }
 
         Button(
             onClick = {
@@ -178,7 +194,11 @@ internal fun ProvidersScreen(vm: AgentViewModel) {
                 saved = true
             },
             modifier = Modifier.fillMaxWidth(),
-        ) { Text("Save") }
+        ) {
+            AppIcon("save", size = 18.dp, fallback = "\ud83d\udcbe")
+            Spacer(Modifier.width(6.dp))
+            Text("Save")
+        }
         if (saved) Text("Saved.", color = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.height(24.dp))
     }
@@ -297,6 +317,8 @@ internal fun McpScreen(vm: AgentViewModel) {
                         Text("Enabled")
                         Spacer(Modifier.weight(1f))
                         TextButton(onClick = { servers = servers.filter { it.id != s.id } }) {
+                            AppIcon("close", size = 18.dp, fallback = "\u2715")
+                            Spacer(Modifier.width(6.dp))
                             Text("Delete")
                         }
                     }
@@ -326,7 +348,11 @@ internal fun McpScreen(vm: AgentViewModel) {
             onClick = {
                 servers = servers + McpServer(UUID.randomUUID().toString(), "", "https://")
             },
-        ) { Text("Add server") }
+        ) {
+            AppIcon("new_tab", size = 18.dp, fallback = "+")
+            Spacer(Modifier.width(6.dp))
+            Text("Add server")
+        }
 
         Button(
             onClick = {
@@ -334,7 +360,11 @@ internal fun McpScreen(vm: AgentViewModel) {
                 vm.testMcp()
             },
             modifier = Modifier.fillMaxWidth(),
-        ) { Text("Save and test connection") }
+        ) {
+            AppIcon("save", size = 18.dp, fallback = "\ud83d\udcbe")
+            Spacer(Modifier.width(6.dp))
+            Text("Save and test connection")
+        }
         if (vm.mcpStatus.isNotBlank()) Text(vm.mcpStatus, style = MaterialTheme.typography.bodySmall)
         Spacer(Modifier.height(24.dp))
     }

@@ -124,7 +124,11 @@ internal fun BackupSettings(vm: AgentViewModel) {
             visualTransformation = if (showExportPass) VisualTransformation.None else PasswordVisualTransformation(),
             modifier = Modifier.fillMaxWidth(),
         )
-        TextButton(onClick = { showExportPass = !showExportPass }) { Text(if (showExportPass) "Hide passphrase" else "Show passphrase") }
+        TextButton(onClick = { showExportPass = !showExportPass }) {
+            AppIcon(if (showExportPass) "eye-slashed" else "eye", size = 18.dp, fallback = "\u25c9")
+            Spacer(Modifier.width(6.dp))
+            Text(if (showExportPass) "Hide passphrase" else "Show passphrase")
+        }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "Include saved passwords",
@@ -170,7 +174,11 @@ internal fun BackupSettings(vm: AgentViewModel) {
                 }
             },
             modifier = Modifier.fillMaxWidth(),
-        ) { Text(if (busy) "Please wait\u2026" else "Save a backup file") }
+        ) {
+            AppIcon(if (busy) "refresh" else "save", size = 18.dp, fallback = "\ud83d\udcbe")
+            Spacer(Modifier.width(6.dp))
+            Text(if (busy) "Please wait\u2026" else "Save a backup file")
+        }
 
         HorizontalDivider(Modifier.padding(vertical = 8.dp))
 
@@ -186,12 +194,20 @@ internal fun BackupSettings(vm: AgentViewModel) {
             visualTransformation = if (showRestorePass) VisualTransformation.None else PasswordVisualTransformation(),
             modifier = Modifier.fillMaxWidth(),
         )
-        TextButton(onClick = { showRestorePass = !showRestorePass }) { Text(if (showRestorePass) "Hide passphrase" else "Show passphrase") }
+        TextButton(onClick = { showRestorePass = !showRestorePass }) {
+            AppIcon(if (showRestorePass) "eye-slashed" else "eye", size = 18.dp, fallback = "\u25c9")
+            Spacer(Modifier.width(6.dp))
+            Text(if (showRestorePass) "Hide passphrase" else "Show passphrase")
+        }
         OutlinedButton(
             enabled = !busy && restorePass.isNotEmpty(),
             onClick = { confirmRestore = true },
             modifier = Modifier.fillMaxWidth(),
-        ) { Text("Restore from a backup file") }
+        ) {
+            AppIcon("refresh", size = 18.dp, fallback = "\u21bb")
+            Spacer(Modifier.width(6.dp))
+            Text("Restore from a backup file")
+        }
 
         if (note.isNotEmpty()) {
             Text(note, color = if (noteIsError) cs.error else cs.primary)
@@ -217,7 +233,11 @@ internal fun BackupSettings(vm: AgentViewModel) {
                             Toast.makeText(ctx, "No app to pick a file", Toast.LENGTH_SHORT).show()
                         }
                     },
-                ) { Text("Choose the file") }
+                ) {
+                    AppIcon("open_in_app", size = 18.dp, fallback = "\ud83d\udcc1")
+                    Spacer(Modifier.width(6.dp))
+                    Text("Choose the file")
+                }
             },
             dismissButton = { TextButton(onClick = { confirmRestore = false }) { Text("Cancel") } },
         )

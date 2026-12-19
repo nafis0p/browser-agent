@@ -398,6 +398,8 @@ internal fun SideMenu(
                             val blocked = privateTab && browser.extensions.installed.any { it.enabled }
                             SideRow(
                                 if (blocked) "No extensions allowed in private tabs" else "No extensions yet",
+                                icon = "extension",
+                                fallback = "\ud83e\udde9",
                                 enabled = false,
                             )
                         }
@@ -410,7 +412,7 @@ internal fun SideMenu(
                                 }
                             }
                         }
-                        SideRow("Manage extensions") {
+                        SideRow("Manage extensions", icon = "extension", fallback = "\ud83e\udde9") {
                             onClose()
                             go(Page.EXTENSIONS)
                         }

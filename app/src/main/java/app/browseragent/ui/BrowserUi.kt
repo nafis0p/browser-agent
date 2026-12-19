@@ -480,7 +480,11 @@ private fun BrowserPage(
                             textAlign = TextAlign.Center,
                         )
                         Spacer(Modifier.height(12.dp))
-                        TextButton(onClick = onToggleAi) { Text("Close") }
+                        TextButton(onClick = onToggleAi) {
+                            AppIcon("close", size = 18.dp, fallback = "\u2715")
+                            Spacer(Modifier.width(6.dp))
+                            Text("Close")
+                        }
                     }
                 }
             } else {
@@ -512,7 +516,11 @@ private fun HistoryScreen(vm: AgentViewModel, browser: BrowserController, onOpen
                 shape = RoundedCornerShape(24.dp),
                 modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = { confirmClear = true }) { Text("Clear") }
+            TextButton(onClick = { confirmClear = true }) {
+                AppIcon("close", size = 18.dp, fallback = "\u2715")
+                Spacer(Modifier.width(6.dp))
+                Text("Clear")
+            }
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             if (shown.isEmpty()) {

@@ -283,9 +283,17 @@ internal fun AppearanceSettings(vm: AgentViewModel, prefs: AppPrefs) {
                 ) {
                     OutlinedButton(
                         onClick = { runCatching { imagePicker.launch(arrayOf("image/*")) } },
-                    ) { Text(if (prefs.homeBgImage.isEmpty()) "Choose image" else "Change image") }
+                    ) {
+                        AppIcon("open_in_app", size = 18.dp, fallback = "\ud83d\uddbc\ufe0f")
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (prefs.homeBgImage.isEmpty()) "Choose image" else "Change image")
+                    }
                     if (prefs.homeBgImage.isNotEmpty()) {
-                        TextButton(onClick = { prefs.chooseHomeBgImage("") }) { Text("Remove") }
+                        TextButton(onClick = { prefs.chooseHomeBgImage("") }) {
+                            AppIcon("close", size = 18.dp, fallback = "\u2715")
+                            Spacer(Modifier.width(6.dp))
+                            Text("Remove")
+                        }
                     }
                 }
                 Text(
@@ -318,7 +326,11 @@ internal fun AppearanceSettings(vm: AgentViewModel, prefs: AppPrefs) {
                 size = 100f
                 prefs.chooseTextSize(100)
             },
-        ) { Text("Back to 100%") }
+        ) {
+            AppIcon("refresh", size = 18.dp, fallback = "\u21bb")
+            Spacer(Modifier.width(6.dp))
+            Text("Back to 100%")
+        }
     }
 }
 
@@ -351,7 +363,11 @@ internal fun HomeSettings(vm: AgentViewModel) {
                 vm.store.homepage = homepage.trim()
                 note = "Homepage saved."
             },
-        ) { Text("Save homepage") }
+        ) {
+            AppIcon("save", size = 18.dp, fallback = "\ud83d\udcbe")
+            Spacer(Modifier.width(6.dp))
+            Text("Save homepage")
+        }
 
         HorizontalDivider(Modifier.padding(vertical = 4.dp))
 
@@ -380,13 +396,21 @@ internal fun HomeSettings(vm: AgentViewModel) {
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    TextButton(onClick = { rows = rows.filter { it.id != r.id } }) { Text("Remove") }
+                    TextButton(onClick = { rows = rows.filter { it.id != r.id } }) {
+                        AppIcon("close", size = 18.dp, fallback = "\u2715")
+                        Spacer(Modifier.width(6.dp))
+                        Text("Remove")
+                    }
                 }
             }
         }
         OutlinedButton(
             onClick = { rows = rows + SRow(UUID.randomUUID().toString(), "", "https://") },
-        ) { Text("Add shortcut") }
+        ) {
+            AppIcon("new_tab", size = 18.dp, fallback = "+")
+            Spacer(Modifier.width(6.dp))
+            Text("Add shortcut")
+        }
         Button(
             onClick = {
                 vm.saveShortcuts(
@@ -396,7 +420,11 @@ internal fun HomeSettings(vm: AgentViewModel) {
                 note = "Shortcuts saved."
             },
             modifier = Modifier.fillMaxWidth(),
-        ) { Text("Save shortcuts") }
+        ) {
+            AppIcon("save", size = 18.dp, fallback = "\ud83d\udcbe")
+            Spacer(Modifier.width(6.dp))
+            Text("Save shortcuts")
+        }
 
         if (note.isNotEmpty()) Text(note, color = cs.primary)
         Spacer(Modifier.height(24.dp))
@@ -444,7 +472,11 @@ internal fun SearchSettings(vm: AgentViewModel, prefs: AppPrefs) {
                         prefs.saveEngines(prefs.customEngines.filter { it != c })
                         if (selected) vm.chooseSearch("duckduckgo", "")
                     },
-                ) { Text("Delete") }
+                ) {
+                    AppIcon("close", size = 18.dp, fallback = "\u2715")
+                    Spacer(Modifier.width(6.dp))
+                    Text("Delete")
+                }
             }
         }
 
@@ -515,7 +547,11 @@ internal fun SearchSettings(vm: AgentViewModel, prefs: AppPrefs) {
                 }
             },
             enabled = toSearchTemplate(newUrl) != null,
-        ) { Text("Add search engine") }
+        ) {
+            AppIcon("new_tab", size = 18.dp, fallback = "+")
+            Spacer(Modifier.width(6.dp))
+            Text("Add search engine")
+        }
 
         if (note.isNotEmpty()) Text(note, color = cs.primary)
         Spacer(Modifier.height(24.dp))
@@ -628,7 +664,11 @@ internal fun PermissionsSettings(prefs: AppPrefs) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(site, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                        TextButton(onClick = { resetSite(site) }) { Text("Reset") }
+                        TextButton(onClick = { resetSite(site) }) {
+                            AppIcon("refresh", size = 18.dp, fallback = "\u21bb")
+                            Spacer(Modifier.width(6.dp))
+                            Text("Reset")
+                        }
                     }
                     for (kind in SitePermissions.KINDS) {
                         PermissionRow(permissionLabel(kind), perms.get(site, kind)) { value ->
@@ -646,7 +686,11 @@ internal fun PermissionsSettings(prefs: AppPrefs) {
                     perms.resetAll()
                     note = "All site permissions were cleared."
                 },
-            ) { Text("Reset all site permissions") }
+            ) {
+                AppIcon("refresh", size = 18.dp, fallback = "\u21bb")
+                Spacer(Modifier.width(6.dp))
+                Text("Reset all site permissions")
+            }
         }
 
         HorizontalDivider(Modifier.padding(vertical = 4.dp))
@@ -670,7 +714,11 @@ internal fun PermissionsSettings(prefs: AppPrefs) {
                     Toast.makeText(ctx, "Open Android Settings > Apps > Browser Agent", Toast.LENGTH_LONG).show()
                 }
             },
-        ) { Text("Open Android app settings") }
+        ) {
+            AppIcon("setting", size = 18.dp, fallback = "\u2699\ufe0f")
+            Spacer(Modifier.width(6.dp))
+            Text("Open Android app settings")
+        }
 
         if (note.isNotEmpty()) Text(note, color = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.height(24.dp))
@@ -725,7 +773,11 @@ internal fun BrowserPrivacySettings(vm: AgentViewModel, prefs: AppPrefs) {
                     }
                 }
             },
-        ) { Text("Make this the default browser") }
+        ) {
+            AppIcon("globe", size = 18.dp, fallback = "\ud83c\udf10")
+            Spacer(Modifier.width(6.dp))
+            Text("Make this the default browser")
+        }
 
         HorizontalDivider(Modifier.padding(vertical = 4.dp))
 
@@ -765,7 +817,11 @@ internal fun BrowserPrivacySettings(vm: AgentViewModel, prefs: AppPrefs) {
                     }
                 }
             },
-        ) { Text("Clear cookies, site data and cache now") }
+        ) {
+            AppIcon("close", size = 18.dp, fallback = "\u2715")
+            Spacer(Modifier.width(6.dp))
+            Text("Clear cookies, site data and cache now")
+        }
 
         HorizontalDivider(Modifier.padding(vertical = 4.dp))
 
@@ -845,13 +901,21 @@ internal fun BrowserPrivacySettings(vm: AgentViewModel, prefs: AppPrefs) {
                 vm.history.clear()
                 note = "Browsing history cleared."
             },
-        ) { Text("Clear browsing history") }
+        ) {
+            AppIcon("history", size = 18.dp, fallback = "\ud83d\udd52")
+            Spacer(Modifier.width(6.dp))
+            Text("Clear browsing history")
+        }
         TextButton(
             onClick = {
                 vm.chats.clear()
                 note = "All saved AI chats deleted."
             },
-        ) { Text("Delete all saved AI chats") }
+        ) {
+            AppIcon("close", size = 18.dp, fallback = "\u2715")
+            Spacer(Modifier.width(6.dp))
+            Text("Delete all saved AI chats")
+        }
 
         if (note.isNotEmpty()) Text(note, color = cs.primary)
         Spacer(Modifier.height(24.dp))

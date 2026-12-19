@@ -131,7 +131,11 @@ internal fun SiteInfoDialog(browser: BrowserController) {
                                 browser.extensions.siteData.forgetFirefoxPermissions(site)
                                 Toast.makeText(ctx, "Permissions reset", Toast.LENGTH_SHORT).show()
                             },
-                        ) { Text("Reset all permissions") }
+                        ) {
+                            AppIcon("refresh", size = 18.dp, fallback = "\u21bb")
+                            Spacer(Modifier.width(6.dp))
+                            Text("Reset all permissions")
+                        }
                     }
                     "cookies" -> {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -147,6 +151,8 @@ internal fun SiteInfoDialog(browser: BrowserController) {
                             Switch(checked = blocked, onCheckedChange = { setBlocked(it) })
                         }
                         OutlinedButton(onClick = { confirmClear = true }, modifier = Modifier.fillMaxWidth()) {
+                            AppIcon("close", size = 18.dp, fallback = "\u2715")
+                            Spacer(Modifier.width(6.dp))
                             Text("Clear cookies and site data")
                         }
                         Text(

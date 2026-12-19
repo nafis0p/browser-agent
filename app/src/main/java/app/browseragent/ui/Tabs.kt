@@ -580,7 +580,11 @@ internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
                         },
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(24.dp),
-                    ) { Text("Ungroup") }
+                    ) {
+                        AppIcon("tabs", size = 18.dp, fallback = "\u25a6")
+                        Spacer(Modifier.width(6.dp))
+                        Text("Ungroup")
+                    }
                     Button(
                         onClick = {
                             if (browser.newTabInGroup(activeGroup.id)) onDone() else limitReached()
@@ -894,6 +898,7 @@ private fun TabCard(
                         }
                         DropdownMenuItem(
                             text = { Text("Close other tabs") },
+                            leadingIcon = { AppIcon("close", size = 18.dp, fallback = "\u2715") },
                             enabled = canCloseOthers,
                             onClick = {
                                 menuOpen = false
@@ -902,6 +907,7 @@ private fun TabCard(
                         )
                         DropdownMenuItem(
                             text = { Text("Close tabs to the right") },
+                            leadingIcon = { AppIcon("close", size = 18.dp, fallback = "\u2715") },
                             enabled = canCloseRight,
                             onClick = {
                                 menuOpen = false
@@ -1026,7 +1032,11 @@ private fun GroupPickerDialog(
                     TextButton(onClick = {
                         browser.removeFromGroup(tab)
                         onDismiss()
-                    }) { Text("Remove from tab group") }
+                    }) {
+                        AppIcon("close", size = 18.dp, fallback = "\u2715")
+                        Spacer(Modifier.width(6.dp))
+                        Text("Remove from tab group")
+                    }
                 }
                 HorizontalDivider()
                 OutlinedButton(onClick = onNewGroup, modifier = Modifier.fillMaxWidth()) {
@@ -1086,7 +1096,13 @@ private fun GroupEditDialog(
                 }
             }
         },
-        confirmButton = { Button(onClick = { onSave(name, color) }) { Text(confirmLabel) } },
+        confirmButton = {
+            Button(onClick = { onSave(name, color) }) {
+                AppIcon("save", size = 16.dp, fallback = "\ud83d\udcbe")
+                Spacer(Modifier.width(4.dp))
+                Text(confirmLabel)
+            }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
@@ -1150,7 +1166,11 @@ internal fun ErrorPage(browser: BrowserController, err: PageError) {
         }
         if (notFound) {
             Spacer(Modifier.height(4.dp))
-            TextButton(onClick = { browser.dismissError() }) { Text("Show the site's own page") }
+            TextButton(onClick = { browser.dismissError() }) {
+                AppIcon("open_in_app", size = 18.dp, fallback = "\u2197")
+                Spacer(Modifier.width(6.dp))
+                Text("Show the site's own page")
+            }
         }
     }
 }

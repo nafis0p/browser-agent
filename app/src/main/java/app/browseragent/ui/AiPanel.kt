@@ -54,7 +54,7 @@ internal fun AiPanel(vm: AgentViewModel, modifier: Modifier, onClose: () -> Unit
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         vm.aliases.forEach { a ->
-                            MenuRow(a.name) {
+                            MenuRow(a.name, icon = "sparkles", iconFallback = "\u2728") {
                                 vm.setActive(a.name)
                                 menuOpen = false
                             }
@@ -83,7 +83,12 @@ internal fun AiPanel(vm: AgentViewModel, modifier: Modifier, onClose: () -> Unit
                             editing = -1
                             vm.newChat()
                         }
-                        MenuRow("Share my activity with AI", checked = vm.prefs.shareActivity) {
+                        MenuRow(
+                            "Share my activity with AI",
+                            checked = vm.prefs.shareActivity,
+                            icon = "share",
+                            iconFallback = "\u2197",
+                        ) {
                             moreOpen = false
                             vm.prefs.chooseShareActivity(!vm.prefs.shareActivity)
                         }
@@ -168,7 +173,11 @@ internal fun AiPanel(vm: AgentViewModel, modifier: Modifier, onClose: () -> Unit
                     )
                     Spacer(Modifier.width(8.dp))
                     if (vm.running) {
-                        Button(onClick = { vm.stop() }) { Text("Stop") }
+                        Button(onClick = { vm.stop() }) {
+                            AppIcon("close", size = 18.dp, fallback = "\u25a0")
+                            Spacer(Modifier.width(6.dp))
+                            Text("Stop")
+                        }
                     } else {
                         Button(
                             onClick = {
@@ -177,7 +186,11 @@ internal fun AiPanel(vm: AgentViewModel, modifier: Modifier, onClose: () -> Unit
                                     input = ""
                                 }
                             },
-                        ) { Text("Send") }
+                        ) {
+                            AppIcon("arrow-forward", size = 18.dp, fallback = "\u27a4")
+                            Spacer(Modifier.width(6.dp))
+                            Text("Send")
+                        }
                     }
                 }
             }

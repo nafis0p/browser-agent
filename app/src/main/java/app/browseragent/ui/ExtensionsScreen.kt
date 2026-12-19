@@ -3,6 +3,7 @@ package app.browseragent.ui
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -220,16 +221,27 @@ private fun InstalledRow(item: ExtItem, browser: BrowserController, onOpenTab: (
                     onCheckedChange = { browser.extensions.setAllowedInPrivate(item, it) },
                 )
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 6.dp).horizontalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 val options = item.optionsUrl
                 if (options != null && options.isNotBlank()) {
                     TextButton(
                         onClick = {
                             if (browser.openExtensionSettings(item.ext)) onOpenTab()
                         },
-                    ) { Text("Settings") }
+                    ) {
+                        AppIcon("setting", size = 18.dp, fallback = "\u2699\ufe0f")
+                        Spacer(Modifier.width(6.dp))
+                        Text("Settings")
+                    }
                 }
-                TextButton(onClick = { details = true }) { Text("Details") }
+                TextButton(onClick = { details = true }) {
+                    AppIcon("info", size = 18.dp, fallback = "i")
+                    Spacer(Modifier.width(6.dp))
+                    Text("Details")
+                }
                 TextButton(
                     enabled = browser.extensions.busy == null,
                     onClick = {
@@ -237,8 +249,16 @@ private fun InstalledRow(item: ExtItem, browser: BrowserController, onOpenTab: (
                             Toast.makeText(ctx, message, Toast.LENGTH_LONG).show()
                         }
                     },
-                ) { Text("Update") }
-                TextButton(onClick = { confirmRemove = true }) { Text("Remove") }
+                ) {
+                    AppIcon("refresh", size = 18.dp, fallback = "\u21bb")
+                    Spacer(Modifier.width(6.dp))
+                    Text("Update")
+                }
+                TextButton(onClick = { confirmRemove = true }) {
+                    AppIcon("close", size = 18.dp, fallback = "\u2715")
+                    Spacer(Modifier.width(6.dp))
+                    Text("Remove")
+                }
             }
         }
     }
@@ -323,12 +343,16 @@ private fun ExtensionDetailsDialog(
                 val home = item.homepageUrl
                 if (!home.isNullOrBlank()) {
                     TextButton(onClick = { onClose(); browser.newTab(home); onOpenTab() }) {
+                        AppIcon("open_in_app", size = 18.dp, fallback = "\u2197")
+                        Spacer(Modifier.width(6.dp))
                         Text("Open homepage")
                     }
                 }
                 val amo = item.amoUrl
                 if (!amo.isNullOrBlank()) {
                     TextButton(onClick = { onClose(); browser.newTab(amo); onOpenTab() }) {
+                        AppIcon("open_in_app", size = 18.dp, fallback = "\u2197")
+                        Spacer(Modifier.width(6.dp))
                         Text("Open add-on page")
                     }
                 }
@@ -457,7 +481,11 @@ internal fun ExtensionStoreScreen(browser: BrowserController) {
                         }
                         Spacer(Modifier.width(8.dp))
                         if (have) {
-                            OutlinedButton(onClick = {}, enabled = false) { Text("Added") }
+                            OutlinedButton(onClick = {}, enabled = false) {
+                                AppIcon("star_filled", size = 18.dp, fallback = "\u2713")
+                                Spacer(Modifier.width(6.dp))
+                                Text("Added")
+                            }
                         } else {
                             Button(
                                 enabled = busy == null,
@@ -470,7 +498,11 @@ internal fun ExtensionStoreScreen(browser: BrowserController) {
                                         ).show()
                                     }
                                 },
-                            ) { Text("Add") }
+                            ) {
+                                AppIcon("new_tab", size = 18.dp, fallback = "+")
+                                Spacer(Modifier.width(6.dp))
+                                Text("Add")
+                            }
                         }
                     }
                     if (a.summary.isNotBlank()) {

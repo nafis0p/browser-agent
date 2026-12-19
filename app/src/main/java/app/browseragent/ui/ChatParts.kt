@@ -115,9 +115,9 @@ internal fun StepsGroup(lines: List<LogEntry>, expanded: Boolean, onToggle: () -
 @Composable
 internal fun EmptyChat(modifier: Modifier, onPick: (String) -> Unit) {
     val ideas = listOf(
-        "Summarize this page" to "Read the current page and give me a short summary.",
-        "What can I do here?" to "Look at this page and tell me which actions are possible here.",
-        "Fill the form on this page" to "Find the form on this page and fill it in with my personal data placeholders.",
+        Triple("Summarize this page", "Read the current page and give me a short summary.", "sparkles"),
+        Triple("What can I do here?", "Look at this page and tell me which actions are possible here.", "search_in_page"),
+        Triple("Fill the form on this page", "Find the form on this page and fill it in with my personal data placeholders.", "edit"),
     )
     Column(
         modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
@@ -138,8 +138,10 @@ internal fun EmptyChat(modifier: Modifier, onPick: (String) -> Unit) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(12.dp))
-        for ((label, prompt) in ideas) {
+        for ((label, prompt, icon) in ideas) {
             FilledTonalButton(onClick = { onPick(prompt) }, modifier = Modifier.padding(vertical = 2.dp)) {
+                AppIcon(icon, size = 18.dp, fallback = "\u2726")
+                Spacer(Modifier.width(6.dp))
                 Text(label)
             }
         }
@@ -164,8 +166,16 @@ internal fun EditBox(
             maxLines = 10,
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = onCancel) { Text("Cancel") }
-            Button(onClick = onSave) { Text(saveLabel) }
+            TextButton(onClick = onCancel) {
+                AppIcon("close", size = 16.dp, fallback = "\u2715")
+                Spacer(Modifier.width(4.dp))
+                Text("Cancel")
+            }
+            Button(onClick = onSave) {
+                AppIcon("save", size = 16.dp, fallback = "\ud83d\udcbe")
+                Spacer(Modifier.width(4.dp))
+                Text(saveLabel)
+            }
         }
     }
 }
@@ -199,6 +209,8 @@ internal fun Bubble(
                 }
                 Row {
                     TextButton(onClick = { onCopy(e.text) }) {
+                        AppIcon("copy", size = 16.dp, fallback = "\ud83d\udccb")
+                        Spacer(Modifier.width(4.dp))
                         Text("Copy", style = MaterialTheme.typography.labelSmall)
                     }
                     if (!busy) {
@@ -222,6 +234,8 @@ internal fun Bubble(
                 }
                 Row {
                     TextButton(onClick = { onCopy(e.text) }) {
+                        AppIcon("copy", size = 16.dp, fallback = "\ud83d\udccb")
+                        Spacer(Modifier.width(4.dp))
                         Text("Copy", style = MaterialTheme.typography.labelSmall)
                     }
                     if (!busy) {
@@ -241,6 +255,8 @@ internal fun Bubble(
                 }
             }
             TextButton(onClick = { onCopy(e.text) }) {
+                AppIcon("copy", size = 16.dp, fallback = "\ud83d\udccb")
+                Spacer(Modifier.width(4.dp))
                 Text("Copy", style = MaterialTheme.typography.labelSmall)
             }
         }

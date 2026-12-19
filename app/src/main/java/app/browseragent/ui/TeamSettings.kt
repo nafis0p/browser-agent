@@ -4,9 +4,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -50,11 +52,14 @@ private fun RoleCard(
             HelpTitle(title, help, style = MaterialTheme.typography.titleMedium)
             Box {
                 OutlinedButton(onClick = { menu = true }) {
+                    AppIcon("sparkles", size = 18.dp, fallback = "\u2728")
+                    Spacer(Modifier.width(6.dp))
                     Text("Model: " + alias.ifBlank { "active model" })
                 }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(
                         text = { Text("Use the active model") },
+                        leadingIcon = { AppIcon("sparkles", size = 18.dp, fallback = "\u2728") },
                         onClick = {
                             alias = ""
                             menu = false
@@ -64,6 +69,7 @@ private fun RoleCard(
                     for (n in aliasNames) {
                         DropdownMenuItem(
                             text = { Text(n) },
+                            leadingIcon = { AppIcon("sparkles", size = 18.dp, fallback = "\u2728") },
                             onClick = {
                                 alias = n
                                 menu = false
@@ -91,14 +97,22 @@ private fun RoleCard(
                         onSave(alias, if (p.isEmpty() || p == default.trim()) null else prompt)
                         note = "Saved."
                     },
-                ) { Text("Save") }
+                ) {
+                    AppIcon("save", size = 16.dp, fallback = "\ud83d\udcbe")
+                    Spacer(Modifier.width(4.dp))
+                    Text("Save")
+                }
                 OutlinedButton(
                     onClick = {
                         prompt = default
                         onSave(alias, null)
                         note = "Instructions reset to the default."
                     },
-                ) { Text("Reset instructions") }
+                ) {
+                    AppIcon("refresh", size = 16.dp, fallback = "\u21bb")
+                    Spacer(Modifier.width(4.dp))
+                    Text("Reset instructions")
+                }
             }
             if (note.isNotEmpty()) Text(note, color = MaterialTheme.colorScheme.primary)
         }
@@ -125,14 +139,22 @@ fun TeamSettingsScreen(vm: AgentViewModel) {
         )
 
         if (mode == "single") {
-            Button(onClick = {}, modifier = Modifier.fillMaxWidth()) { Text("Single agent (selected)") }
+            Button(onClick = {}, modifier = Modifier.fillMaxWidth()) {
+                AppIcon("sparkles", size = 18.dp, fallback = "\u2728")
+                Spacer(Modifier.width(6.dp))
+                Text("Single agent (selected)")
+            }
             OutlinedButton(
                 onClick = {
                     mode = "team"
                     vm.store.teamMode = "team"
                 },
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text("Planner + executor + checker") }
+            ) {
+                AppIcon("tabs", size = 18.dp, fallback = "\u25a6")
+                Spacer(Modifier.width(6.dp))
+                Text("Planner + executor + checker")
+            }
         } else {
             OutlinedButton(
                 onClick = {
@@ -140,8 +162,14 @@ fun TeamSettingsScreen(vm: AgentViewModel) {
                     vm.store.teamMode = "single"
                 },
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text("Single agent") }
+            ) {
+                AppIcon("sparkles", size = 18.dp, fallback = "\u2728")
+                Spacer(Modifier.width(6.dp))
+                Text("Single agent")
+            }
             Button(onClick = {}, modifier = Modifier.fillMaxWidth()) {
+                AppIcon("tabs", size = 18.dp, fallback = "\u25a6")
+                Spacer(Modifier.width(6.dp))
                 Text("Planner + executor + checker (selected)")
             }
         }

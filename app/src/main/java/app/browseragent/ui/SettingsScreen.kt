@@ -1,5 +1,6 @@
 package app.browseragent.ui
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -92,7 +94,7 @@ fun SettingsScreen(vm: AgentViewModel) {
             maxLines = 14,
             modifier = Modifier.fillMaxWidth(),
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
             Button(
                 onClick = {
                     val p = prompt.trim()
@@ -100,14 +102,22 @@ fun SettingsScreen(vm: AgentViewModel) {
                         if (p.isEmpty() || p == DEFAULT_SYSTEM_PROMPT.trim()) null else prompt
                     promptNote = "Saved."
                 },
-            ) { Text("Save prompt") }
+            ) {
+                AppIcon("save", size = 18.dp, fallback = "\ud83d\udcbe")
+                Spacer(Modifier.width(6.dp))
+                Text("Save prompt")
+            }
             OutlinedButton(
                 onClick = {
                     prompt = DEFAULT_SYSTEM_PROMPT
                     vm.store.systemPrompt = null
                     promptNote = "Reset to the default prompt."
                 },
-            ) { Text("Reset to default") }
+            ) {
+                AppIcon("refresh", size = 18.dp, fallback = "\u21bb")
+                Spacer(Modifier.width(6.dp))
+                Text("Reset to default")
+            }
         }
         if (promptNote.isNotEmpty()) Text(promptNote, color = MaterialTheme.colorScheme.primary)
 
@@ -144,7 +154,11 @@ fun SettingsScreen(vm: AgentViewModel) {
                                 rows = rows.filter { it.id != r.id }
                                 vaultNote = ""
                             },
-                        ) { Text("Delete") }
+                        ) {
+                            AppIcon("close", size = 18.dp, fallback = "\u2715")
+                            Spacer(Modifier.width(6.dp))
+                            Text("Delete")
+                        }
                     }
                 }
             }
@@ -154,7 +168,11 @@ fun SettingsScreen(vm: AgentViewModel) {
                 rows = rows + VRow(UUID.randomUUID().toString(), "", "", true)
                 vaultNote = ""
             },
-        ) { Text("Add custom placeholder") }
+        ) {
+            AppIcon("new_tab", size = 18.dp, fallback = "+")
+            Spacer(Modifier.width(6.dp))
+            Text("Add custom placeholder")
+        }
 
         Button(
             onClick = {
@@ -167,14 +185,22 @@ fun SettingsScreen(vm: AgentViewModel) {
                 vaultNote = "Saved " + map.size + " value(s)."
             },
             modifier = Modifier.fillMaxWidth(),
-        ) { Text("Save personal data") }
+        ) {
+            AppIcon("save", size = 18.dp, fallback = "\ud83d\udcbe")
+            Spacer(Modifier.width(6.dp))
+            Text("Save personal data")
+        }
         TextButton(
             onClick = {
                 rows = rows.map { it.copy(value = "") }
                 vm.store.vault = emptyMap()
                 vaultNote = "All personal data cleared."
             },
-        ) { Text("Clear all personal data") }
+        ) {
+            AppIcon("close", size = 18.dp, fallback = "\u2715")
+            Spacer(Modifier.width(6.dp))
+            Text("Clear all personal data")
+        }
         if (vaultNote.isNotEmpty()) Text(vaultNote, color = MaterialTheme.colorScheme.primary)
 
         Spacer(Modifier.height(24.dp))

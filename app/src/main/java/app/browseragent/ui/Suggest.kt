@@ -233,6 +233,10 @@ internal fun CurrentUrlRow(url: String, onOpen: () -> Unit, onCopy: () -> Unit) 
             overflow = TextOverflow.Ellipsis,
             color = cs.primary,
         )
-        TextButton(onClick = onCopy) { Text("Copy") }
+        TextButton(onClick = onCopy) {
+            AppIcon("copy", size = 16.dp, fallback = "\ud83d\udccb")
+            Spacer(Modifier.width(4.dp))
+            Text("Copy")
+        }
     }
 }
