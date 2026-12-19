@@ -11,6 +11,8 @@ The second release.
 - Background media playback: audio and video keep playing when you switch tabs or leave the app, with notification controls to pause or stop. Turn it off under Settings > Tabs & gestures > Media if you prefer media to pause when you leave.
 - Per-page orientation locks: pages that ask for portrait or landscape rotate the screen only when they ask, instead of forcing landscape everywhere.
 - Site panel pages for permissions, cookies and site data, and app redirects.
+- Top tab bar like Chrome desktop (favicon, truncated title and close button) that switches tabs and hides together with the toolbar when scroll-to-hide is on.
+- Move a private tab to a normal tab from the browser menu, the private start page or the private tab overview (same address, fresh normal tab; the private session is closed).
 - Extension fixes: every extension has its own "Allow in private tabs" switch (off by default), extension settings pages open directly in a tab, and extension popups close reliably (including when the extension opens its own settings page).
 - Final UI polish: consistent icons across the app, clearer password and control buttons, download and AI controls, and cleaner empty states.
 

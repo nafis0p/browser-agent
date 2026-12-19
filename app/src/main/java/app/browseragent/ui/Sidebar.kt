@@ -228,6 +228,12 @@ internal fun SideMenu(
                             Toast.makeText(ctx, "Tab limit reached", Toast.LENGTH_SHORT).show()
                         }
                     }
+                    if (browser.current.isPrivate) {
+                        SideRow("Move this tab to Normal tab", icon = "open_in_app", fallback = "\u2197") {
+                            onClose()
+                            browser.movePrivateTabToNormal()
+                        }
+                    }
                     val privateCount = browser.privateTabCount()
                     if (privateCount > 0) {
                         SideRow("Close private tabs (" + privateCount + ")", icon = "incognito", fallback = "\u2715") {

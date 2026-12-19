@@ -6,10 +6,11 @@ A private-first web browser for Android, built on the Firefox engine (GeckoView)
 
 **Browsing**
 - Firefox engine, tabs (with tab sleep to save memory), tab groups (name, colour, add tabs, open, ungroup or close), private tabs, find in page, page zoom per site, text size, desktop site, print, offline pages, bookmarks, history, passwords.
+- A Chrome-desktop-style top tab bar: each tab shows its favicon, a truncated title and a close button; tap a tab to switch to it. It hides together with the toolbar when the scroll-to-hide setting is on.
 - Tab groups: create and name a group, pick a colour, add tabs, open the grouped tabs together, then edit, ungroup or close the whole group.
 - Downloads with pause and resume, a progress notification with buttons, and a choice of where files go.
 - Background media playback (on by default): audio and video keep playing when you switch tabs or leave the app, with a notification to pause or stop them. Turn it off under Settings > Tabs & gestures > Media.
-- Private tabs: an ongoing "Incognito is open" notification is shown while private tabs are open; tap it to close all private tabs at once.
+- Private tabs: an ongoing "Incognito is open" notification is shown while private tabs are open; tap it to close all private tabs at once. Any private tab can be moved to a normal tab from the menu or the private start page: the same address opens in a normal tab and the private session is closed.
 - Per-page orientation locks: a page or fullscreen video can ask for portrait or landscape, and the rest of the browser follows the phone.
 - Extensions from addons.mozilla.org (uBlock Origin works), popups and sign-in windows, HTTP login boxes, file and camera uploads, colour, date and time inputs, form suggestions and datalists.
 - Extensions open their own settings (options) page directly in a tab, and their popups close cleanly (with Close, Back, or when the extension sends you to its settings page). Every extension has an "Allow in private tabs" switch under Extensions; it is off by default.

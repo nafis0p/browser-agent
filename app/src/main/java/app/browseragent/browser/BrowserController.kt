@@ -986,6 +986,42 @@ class BrowserController(context: Context) {
         return true
     }
 
+    /**
+     * Moves the private tab that is shown to the normal window: a fresh normal tab opens the same
+     * address and the private tab is closed, because a private Firefox session (and its data) must
+     * never become a normal one. The normal tab is shown. False when the shown tab is not private
+     * or the normal window already has as many tabs as allowed.
+     */
+    fun movePrivateTabToNormal(): Boolean {
+        if (!privateWindow) return false
+        val list = privateTabs
+        val index = currentIndex
+        if (index !in list.indices) return false
+        val src = list[index]
+        if (!src.isPrivate) return false
+        if (normalTabs.size >= MAX_TABS) {
+            Toast.makeText(appContext, "Tab limit reached", Toast.LENGTH_SHORT).show()
+            return false
+        }
+        val group = if (src.groupId >= 0 && groups.containsKey(src.groupId)) src.groupId else -1
+        val tab = BrowserTab(
+            nextTabId++, this, runtime,
+            if (src.isHome) null else src.url,
+            src.title,
+            restoredGroup = group,
+        )
+        normalTabs.add(tab)
+        normalIndex = normalTabs.lastIndex
+        list.removeAt(index)
+        thumbs.remove(src.id)
+        if (privateIndex > list.lastIndex) privateIndex = list.lastIndex.coerceAtLeast(0)
+        privateWindow = false
+        showTab(normalIndex)
+        src.destroy()
+        noteUser("moved a tab from private to normal")
+        return true
+    }
+
     /** Opens a new private tab (the private start page, or the given address). */
     fun newPrivateTab(raw: String? = null): Boolean = newTab(raw, true)
 

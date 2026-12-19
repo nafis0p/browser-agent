@@ -18,7 +18,11 @@ import androidx.compose.ui.unit.dp
 
 /** The start page of a private tab: dark, with a short explanation. */
 @Composable
-internal fun PrivateStartPage(aiAvailable: Boolean = false, onAskAi: () -> Unit = {}) {
+internal fun PrivateStartPage(
+    aiAvailable: Boolean = false,
+    onAskAi: () -> Unit = {},
+    onMoveToNormal: () -> Unit = {},
+) {
     MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFB39DFF))) {
         Surface(Modifier.fillMaxSize()) {
             Column(
@@ -69,6 +73,15 @@ internal fun PrivateStartPage(aiAvailable: Boolean = false, onAskAi: () -> Unit 
                             }
                         }
                     }
+                }
+                Spacer(Modifier.height(12.dp))
+                OutlinedButton(
+                    onClick = onMoveToNormal,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    AppIcon("open_in_app", size = 18.dp, fallback = "\u2197")
+                    Spacer(Modifier.width(8.dp))
+                    Text("Move this tab to Normal tab")
                 }
             }
         }

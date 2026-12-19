@@ -266,62 +266,67 @@ private fun BrowserPage(
             // The only bar: address bar, AI, tabs, menu. A private tab has a dark bar.
             val barScheme = if (privateTab) darkColorScheme(primary = Color(0xFFB39DFF)) else cs
             MaterialTheme(colorScheme = barScheme) {
-                Column(
-                    if (swipeTabs) {
-                        // The gesture takes the pointer even when the touch starts on the address
-                        // bar (its text field would otherwise swallow it) and only claims it when
-                        // the movement is clearly horizontal, so taps and vertical drags still
-                        // belong to the bar's own controls. The distance is in dp, so it feels the
-                        // same on every screen.
-                        Modifier.pointerInput(Unit) {
-                            val threshold = 64.dp.toPx()
-                            awaitEachGesture {
-                                val down = awaitFirstDown(requireUnconsumed = false)
-                                val slop = viewConfiguration.touchSlop
-                                val startX = down.position.x
-                                var lastX = startX
-                                var drag = 0f
-                                var claimed = false
-                                while (true) {
-                                    val event = awaitPointerEvent()
-                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                    if (!change.pressed) {
-                                        if (claimed) change.consume()
-                                        break
-                                    }
-                                    val x = change.position.x
-                                    if (!claimed) {
-                                        val dx = x - startX
-                                        val dy = change.position.y - down.position.y
-                                        if (abs(dx) > slop && abs(dx) > abs(dy)) {
-                                            claimed = true
-                                            drag = dx
-                                            change.consume()
-                                        } else if (abs(dy) > slop) {
+                Column {
+                    // The tab strip is part of the toolbar block, so it also hides when the toolbar
+                    // is hidden by scrolling (and in full screen).
+                    TabStrip(browser)
+                    Column(
+                        if (swipeTabs) {
+                            // The gesture takes the pointer even when the touch starts on the
+                            // address bar (its text field would otherwise swallow it) and only
+                            // claims it when the movement is clearly horizontal, so taps and
+                            // vertical drags still belong to the bar's own controls. The distance
+                            // is in dp, so it feels the same on every screen.
+                            Modifier.pointerInput(Unit) {
+                                val threshold = 64.dp.toPx()
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                    val slop = viewConfiguration.touchSlop
+                                    val startX = down.position.x
+                                    var lastX = startX
+                                    var drag = 0f
+                                    var claimed = false
+                                    while (true) {
+                                        val event = awaitPointerEvent()
+                                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                        if (!change.pressed) {
+                                            if (claimed) change.consume()
                                             break
                                         }
-                                    } else {
-                                        drag += x - lastX
-                                        change.consume()
+                                        val x = change.position.x
+                                        if (!claimed) {
+                                            val dx = x - startX
+                                            val dy = change.position.y - down.position.y
+                                            if (abs(dx) > slop && abs(dx) > abs(dy)) {
+                                                claimed = true
+                                                drag = dx
+                                                change.consume()
+                                            } else if (abs(dy) > slop) {
+                                                break
+                                            }
+                                        } else {
+                                            drag += x - lastX
+                                            change.consume()
+                                        }
+                                        lastX = x
                                     }
-                                    lastX = x
-                                }
-                                if (claimed) {
-                                    val i = browser.currentIndex
-                                    if (drag < -threshold && i < browser.tabs.lastIndex) {
-                                        browser.selectTab(i + 1)
-                                    } else if (drag > threshold && i > 0) {
-                                        browser.selectTab(i - 1)
+                                    if (claimed) {
+                                        val i = browser.currentIndex
+                                        if (drag < -threshold && i < browser.tabs.lastIndex) {
+                                            browser.selectTab(i + 1)
+                                        } else if (drag > threshold && i > 0) {
+                                            browser.selectTab(i - 1)
+                                        }
                                     }
                                 }
                             }
-                        }
-                    } else {
-                        Modifier
-                    },
-                ) {
-                    TopBar(vm, browser, aiOpen && aiAvailable, onToggleAi, go, onMenu, address)
-                    ProgressLine(browser)
+                        } else {
+                            Modifier
+                        },
+                    ) {
+                        TopBar(vm, browser, aiOpen && aiAvailable, onToggleAi, go, onMenu, address)
+                        ProgressLine(browser)
+                    }
                 }
             }
         }
@@ -379,6 +384,7 @@ private fun BrowserPage(
                     PrivateStartPage(
                         aiAvailable = aiAvailable,
                         onAskAi = { if (aiAvailable && !aiOpen) onToggleAi() },
+                        onMoveToNormal = { browser.movePrivateTabToNormal() },
                     )
                 } else {
                     StartPage(

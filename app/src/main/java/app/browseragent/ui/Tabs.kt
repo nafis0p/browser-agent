@@ -311,6 +311,10 @@ internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
                             }
                             HorizontalDivider()
                             if (privateWindow) {
+                                MenuRow("Move this tab to Normal tab", icon = "open_in_app", iconFallback = "\u2197") {
+                                    overflowMenu = false
+                                    if (browser.movePrivateTabToNormal()) onDone()
+                                }
                                 MenuRow("Close private tabs (" + privateCount + ")", icon = "close", iconFallback = "\u2715") {
                                     overflowMenu = false
                                     browser.closeAllPrivateTabs()

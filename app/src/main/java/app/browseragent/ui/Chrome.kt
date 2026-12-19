@@ -5,6 +5,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -30,11 +33,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.browseragent.agent.AgentViewModel
 import app.browseragent.browser.BrowserController
+import app.browseragent.browser.BrowserTab
 
 internal fun hostOf(u: String): String =
     u.substringAfter("://").substringBefore('/').removePrefix("www.")
@@ -297,6 +302,99 @@ internal fun MenuRow(
         },
         onClick = onClick,
     )
+}
+
+/**
+ * A Chrome-desktop-style row of tabs above the address bar: each tab has its favicon, a truncated
+ * title and a close button. Tapping a tab switches to it; the selected tab scrolls into view. It
+ * lives inside the toolbar block, so it hides together with the address bar when the page is
+ * scrolled down (and in full screen), and it uses the dark bar colours in private tabs.
+ */
+@Composable
+internal fun TabStrip(browser: BrowserController) {
+    val tabs = browser.tabs
+    if (tabs.isEmpty()) return
+    val selected = browser.currentIndex.coerceIn(0, tabs.lastIndex)
+    val listState = rememberLazyListState()
+    LaunchedEffect(selected, tabs.size) {
+        if (tabs.isNotEmpty()) listState.animateScrollToItem(selected.coerceIn(0, tabs.lastIndex))
+    }
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            // Fill the width while there are few tabs; with many tabs each keeps a usable width
+            // and the row scrolls sideways instead of squeezing titles away.
+            val per = maxWidth / tabs.size
+            val tabWidth = if (per < 128.dp) 128.dp else per
+            LazyRow(
+                state = listState,
+                modifier = Modifier.fillMaxWidth().height(38.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                itemsIndexed(tabs, key = { _, t -> t.id }) { i, t ->
+                    TabStripItem(
+                        tab = t,
+                        selected = i == selected,
+                        width = tabWidth,
+                        onClick = { browser.selectTab(i) },
+                        onClose = { browser.closeTab(i) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TabStripItem(
+    tab: BrowserTab,
+    selected: Boolean,
+    width: Dp,
+    onClick: () -> Unit,
+    onClose: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val title = when {
+        tab.isHome && tab.isPrivate -> "Private tab"
+        tab.isHome -> "Start page"
+        tab.title.isNotBlank() -> tab.title
+        else -> hostOf(tab.url)
+    }
+    Row(
+        Modifier
+            .width(width)
+            .height(34.dp)
+            .padding(horizontal = 2.dp)
+            .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp))
+            .background(if (selected) cs.surfaceContainerHighest else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(start = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // A start page has no site icon: skip the download attempt for about:blank.
+        Favicon(if (tab.isHome) "" else tab.url, title, 16.dp)
+        Spacer(Modifier.width(6.dp))
+        Text(
+            title,
+            Modifier.weight(1f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+            color = if (selected) cs.onSurface else cs.onSurfaceVariant,
+        )
+        Box(
+            Modifier.size(28.dp).clip(CircleShape).clickable(onClick = onClose),
+            contentAlignment = Alignment.Center,
+        ) {
+            AppIcon(
+                "close",
+                size = 14.dp,
+                tint = if (selected) cs.onSurface else cs.onSurfaceVariant,
+                fallback = "\u2715",
+                contentDescription = "Close tab",
+            )
+        }
+    }
 }
 
 /**
