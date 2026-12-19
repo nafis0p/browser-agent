@@ -35,7 +35,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import app.browseragent.browser.BrowserController
 import app.browseragent.browser.BrowserTab
-import app.browseragent.browser.PageError
 import app.browseragent.browser.TabGroup
 import kotlinx.coroutines.launch
 
@@ -1105,72 +1104,4 @@ private fun GroupEditDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
-}
-
-/** Shown instead of a page that could not be opened or does not exist (404). */
-@Composable
-internal fun ErrorPage(browser: BrowserController, err: PageError) {
-    val cs = MaterialTheme.colorScheme
-    val notFound = err.kind == "notfound"
-
-    Column(
-        Modifier.fillMaxSize().background(cs.background).verticalScroll(rememberScrollState()).padding(28.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Box(
-            Modifier.size(88.dp).clip(CircleShape).background(cs.primaryContainer.copy(alpha = 0.7f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (notFound) {
-                Text("404", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = cs.onPrimaryContainer)
-            } else {
-                AppIcon("warning", size = 42.dp, tint = cs.onPrimaryContainer, fallback = "!")
-            }
-        }
-        Spacer(Modifier.height(18.dp))
-        Text(
-            if (notFound) "Page not found" else "Can't open this page",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.SemiBold,
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            if (notFound) {
-                "The server says this page does not exist. The address may be wrong, or the page was moved or removed."
-            } else {
-                "The site could not be reached. Check your connection and the address, then try again."
-            },
-            style = MaterialTheme.typography.bodyMedium,
-            color = cs.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(10.dp))
-        Text(
-            shortUrl(err.url),
-            style = MaterialTheme.typography.labelMedium,
-            color = cs.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(24.dp))
-        Button(onClick = { browser.reload() }) {
-            AppIcon("refresh", size = 18.dp, fallback = "\u21bb")
-            Spacer(Modifier.width(6.dp))
-            Text("Try again")
-        }
-        Spacer(Modifier.height(8.dp))
-        OutlinedButton(onClick = { browser.showHome() }) {
-            AppIcon("home", size = 18.dp, fallback = "\u2302")
-            Spacer(Modifier.width(6.dp))
-            Text("Start page")
-        }
-        if (notFound) {
-            Spacer(Modifier.height(4.dp))
-            TextButton(onClick = { browser.dismissError() }) {
-                AppIcon("open_in_app", size = 18.dp, fallback = "\u2197")
-                Spacer(Modifier.width(6.dp))
-                Text("Show the site's own page")
-            }
-        }
-    }
 }
