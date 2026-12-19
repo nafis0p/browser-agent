@@ -8,6 +8,8 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,7 +18,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -24,8 +25,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.browseragent.agent.AgentViewModel
 import app.browseragent.browser.SitePermissions
 import app.browseragent.data.ACCENTS
@@ -95,64 +100,222 @@ internal fun guessSuggestUrl(raw: String): String? {
     }
 }
 
-@Composable
-private fun Choice(selected: Boolean, label: String, onClick: () -> Unit) {
-    if (selected) {
-        Button(onClick = onClick) { Text(label) }
-    } else {
-        OutlinedButton(onClick = onClick) { Text(label) }
-    }
-}
-
-@Composable
-private fun EngineRow(name: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    Row(
-        modifier.clickable(onClick = onClick),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RadioButton(selected = selected, onClick = onClick)
-        Text(name)
-    }
-}
-
-/** A title with a short explanation behind an "i" button, and a switch. */
-@Composable
-private fun SwitchLine(title: String, sub: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-        if (sub.isNotEmpty()) InfoButton(sub, alignToEnd = true)
-        Spacer(Modifier.width(8.dp))
-        Switch(checked = checked, onCheckedChange = onChange)
-    }
-}
-
-/** A choice with a title and a short explanation behind an "i" button (one of several, like a radio button). */
-@Composable
-private fun ChoiceLine(title: String, sub: String, selected: Boolean, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RadioButton(selected = selected, onClick = onClick)
-        Text(
-            title,
-            Modifier.weight(1f).padding(vertical = 12.dp),
-            style = MaterialTheme.typography.titleSmall,
-        )
-        if (sub.isNotEmpty()) InfoButton(sub, alignToEnd = true)
-    }
-}
-
-@Composable
-private fun Page(content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        content = content,
-    )
-}
-
 // ==================================================================== Appearance
+
+/** A small visual mock-up of the start page with the chosen theme, accent, background and layout. */
+@Composable
+private fun AppearancePreview(vm: AgentViewModel, prefs: AppPrefs) {
+    val cs = MaterialTheme.colorScheme
+    val bg = rememberHomeBackground(prefs)
+    val onBg = if (!bg.custom) cs.onSurface else if (bg.dark) Color.White else Color(0xFF15171A)
+    val accent = accentColorOf(vm.accent, prefs)
+    val name = prefs.startGreetingName.trim()
+    val greetingText = if (name.isEmpty()) "Good morning" else "Good morning, $name"
+    val columns = prefs.startColumns.coerceIn(2, 4)
+
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(214.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(bg.brush ?: SolidColor(cs.background)),
+    ) {
+        val img = bg.image
+        if (img != null) {
+            Image(
+                bitmap = img,
+                contentDescription = null,
+                modifier = Modifier.matchParentSize(),
+                contentScale = ContentScale.Crop,
+            )
+        }
+        Column(Modifier.fillMaxSize().padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    shape = RoundedCornerShape(13.dp),
+                    color = cs.surfaceContainerHighest.copy(alpha = 0.9f),
+                    modifier = Modifier.weight(1f).height(26.dp),
+                ) {
+                    Row(
+                        Modifier.fillMaxSize().padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AppIcon("sheild", size = 12.dp, tint = cs.onSurfaceVariant, fallback = "\ud83d\udee1")
+                        Spacer(Modifier.width(4.dp))
+                        Text("Search or type URL", fontSize = 10.sp, color = cs.onSurfaceVariant)
+                    }
+                }
+                Spacer(Modifier.width(6.dp))
+                Box(
+                    Modifier.size(26.dp).clip(CircleShape).background(accent),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AppIcon("sparkles", size = 14.dp, tint = Color.White, fallback = "\u2726")
+                }
+                Spacer(Modifier.width(6.dp))
+                Box(
+                    Modifier.size(26.dp).clip(CircleShape).background(cs.surfaceContainerHighest.copy(alpha = 0.9f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AppIcon("tabs", size = 14.dp, tint = cs.onSurfaceVariant, fallback = "\u25a2")
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            if (prefs.startGreeting) {
+                Text(
+                    greetingText,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = onBg,
+                )
+                Spacer(Modifier.height(10.dp))
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                repeat(columns) { i ->
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(
+                            Modifier.size(32.dp).clip(CircleShape)
+                                .background(cs.surfaceContainerHighest.copy(alpha = 0.85f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            AppIcon("globe", size = 16.dp, tint = accent, fallback = "\ud83c\udf10")
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Box(
+                            Modifier.width(34.dp).height(4.dp).clip(CircleShape)
+                                .background(onBg.copy(alpha = if (i == 0) 0.55f else 0.35f)),
+                        )
+                    }
+                }
+            }
+            if (prefs.startRecent) {
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "Recently visited",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = onBg,
+                )
+                Spacer(Modifier.height(4.dp))
+                repeat(2) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier.size(12.dp).clip(CircleShape)
+                                .background(cs.surfaceContainerHighest.copy(alpha = 0.85f)),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Box(
+                            Modifier.width(130.dp).height(6.dp).clip(CircleShape)
+                                .background(onBg.copy(alpha = 0.26f)),
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemeOption(
+    label: String,
+    selected: Boolean,
+    split: Boolean,
+    dark: Boolean,
+    accent: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(16.dp)
+    Surface(
+        shape = shape,
+        color = if (selected) cs.primaryContainer.copy(alpha = 0.55f) else cs.surfaceContainerHigh,
+        border = BorderStroke(
+            if (selected) 2.dp else 1.dp,
+            if (selected) cs.primary else cs.outlineVariant.copy(alpha = 0.5f),
+        ),
+        modifier = modifier.clip(shape).clickable(onClick = onClick),
+    ) {
+        Column(
+            Modifier.padding(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(
+                        when {
+                            split -> Color(0xFFF6F2FA)
+                            dark -> Color(0xFF151518)
+                            else -> Color(0xFFFBF9FE)
+                        },
+                    ),
+            ) {
+                if (split) {
+                    Box(
+                        Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth(0.5f)
+                            .align(Alignment.CenterEnd)
+                            .background(Color(0xFF19191D)),
+                    )
+                }
+                Column(
+                    Modifier.align(Alignment.Center).padding(horizontal = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Box(
+                        Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(accent),
+                    )
+                    Box(
+                        Modifier.fillMaxWidth(0.68f).height(4.dp).clip(CircleShape)
+                            .background(if (dark || split) Color.White.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.25f)),
+                    )
+                    Box(
+                        Modifier.fillMaxWidth(0.42f).height(4.dp).clip(CircleShape)
+                            .background(if (dark || split) Color.White.copy(alpha = 0.30f) else Color.Black.copy(alpha = 0.15f)),
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                color = if (selected) cs.primary else cs.onSurface,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ColorChannelSlider(
+    label: String,
+    value: Float,
+    color: Color,
+    onChange: (Float) -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.size(10.dp).clip(CircleShape).background(color),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(label, Modifier.width(44.dp), style = MaterialTheme.typography.labelMedium)
+        Slider(
+            value = value,
+            onValueChange = onChange,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            ((value * 255f).roundToInt().coerceIn(0, 255)).toString(),
+            Modifier.width(34.dp),
+            style = MaterialTheme.typography.labelSmall,
+        )
+    }
+}
 
 /** Theme, accent colour, start-page background and the size of the text of web pages. */
 @Composable
@@ -168,266 +331,541 @@ internal fun AppearanceSettings(vm: AgentViewModel, prefs: AppPrefs) {
             prefs.chooseHomeBgImage(uri.toString())
         }
     }
-    Page {
-        Text("Theme", style = MaterialTheme.typography.titleLarge)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for ((key, label) in listOf("system" to "System", "light" to "Light", "dark" to "Dark")) {
-                Choice(vm.themeMode == key, label) { vm.chooseTheme(key) }
-            }
-        }
+    val accent = accentColorOf(vm.accent, prefs)
+    val custom = prefs.customAccentColor
+    val selectedAccentName = if (vm.accent == "custom") {
+        "Custom"
+    } else {
+        ACCENTS.firstOrNull { it.key == vm.accent }?.name ?: "Orange"
+    }
 
-        HorizontalDivider(Modifier.padding(vertical = 4.dp))
+    fun setCustom(argb: Int) {
+        prefs.chooseCustomAccent(argb)
+        if (vm.accent != "custom") vm.chooseAccent("custom")
+    }
 
-        Text("Accent colour", style = MaterialTheme.typography.titleLarge)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            for (a in ACCENTS) {
-                Box(
-                    Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(Color(a.argb))
-                        .then(
-                            if (vm.accent == a.key) {
-                                Modifier.border(3.dp, cs.onBackground, CircleShape)
-                            } else {
-                                Modifier
-                            },
-                        )
-                        .clickable { vm.chooseAccent(a.key) },
-                )
-            }
-        }
-
-        HorizontalDivider(Modifier.padding(vertical = 4.dp))
-
-        HelpTitle(
-            "Home page background",
-            "What the start page shows behind the greeting and shortcuts. Default follows the theme. " +
-                "You can pick a plain colour, a gradient, a radial glow, or a photo from your phone. " +
-                "The private-tab start page stays dark.",
-        )
-        Row(
-            Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+    SettingsPage {
+        SettingsSection(
+            "Live preview",
+            "See your theme, accent, start-page background and layout together.",
+            "eye",
+            "\ud83d\udc41",
         ) {
-            for ((key, label) in listOf(
-                "default" to "Default",
-                "color" to "Colour",
-                "gradient" to "Gradient",
-                "radial" to "Radial",
-                "image" to "Image",
-            )) {
-                Choice(prefs.homeBgKind == key, label) { prefs.chooseHomeBgKind(key) }
-            }
-        }
-        when (prefs.homeBgKind) {
-            "color" -> Row(
-                Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                for (argb in HOME_COLOR_PRESETS) {
-                    val selected = prefs.homeBgColor == argb
-                    val shape = CircleShape
+            Column(Modifier.padding(12.dp)) {
+                AppearancePreview(vm, prefs)
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
-                        Modifier
-                            .size(40.dp)
-                            .clip(shape)
-                            .background(Color(argb))
-                            .then(
-                                if (selected) {
-                                    Modifier.border(3.dp, cs.onBackground, shape)
-                                } else {
-                                    Modifier.border(1.dp, cs.outlineVariant, shape)
-                                },
-                            )
-                            .clickable { prefs.chooseHomeBgColor(argb) },
+                        Modifier.size(10.dp).clip(CircleShape).background(accent),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        selectedAccentName + " accent  \u00b7  " +
+                            if (vm.themeMode == "system") "Follows the system theme" else vm.themeMode.replaceFirstChar { it.uppercase() } + " theme",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
                     )
                 }
             }
-            "gradient", "radial" -> {
-                val radial = prefs.homeBgKind == "radial"
-                Row(
-                    Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    for ((first, second) in HOME_GRADIENT_PRESETS) {
-                        val selected = prefs.homeBgColor == first && prefs.homeBgColor2 == second
-                        val brush = if (radial) {
-                            Brush.radialGradient(listOf(Color(first), Color(second)))
-                        } else {
-                            Brush.linearGradient(listOf(Color(first), Color(second)))
-                        }
-                        val shape = RoundedCornerShape(10.dp)
-                        Box(
-                            Modifier
-                                .size(width = 64.dp, height = 40.dp)
-                                .clip(shape)
-                                .background(brush)
-                                .then(
+        }
+
+        SettingsSection("Theme", "Choose light, dark, or follow the phone.", "pallet", "\ud83c\udfa8") {
+            Row(
+                Modifier.fillMaxWidth().padding(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                ThemeOption(
+                    "System",
+                    vm.themeMode == "system",
+                    split = true,
+                    dark = false,
+                    accent = accent,
+                    modifier = Modifier.weight(1f),
+                ) { vm.chooseTheme("system") }
+                ThemeOption(
+                    "Light",
+                    vm.themeMode == "light",
+                    split = false,
+                    dark = false,
+                    accent = accent,
+                    modifier = Modifier.weight(1f),
+                ) { vm.chooseTheme("light") }
+                ThemeOption(
+                    "Dark",
+                    vm.themeMode == "dark",
+                    split = false,
+                    dark = true,
+                    accent = accent,
+                    modifier = Modifier.weight(1f),
+                ) { vm.chooseTheme("dark") }
+            }
+            SettingsDivider()
+            SettingsSwitchRow(
+                title = "Pure black in dark mode",
+                subtitle = "Uses true black backgrounds for dark mode. Great for OLED screens and saves power.",
+                checked = prefs.amoledBlack,
+                onChange = { prefs.chooseAmoledBlack(it) },
+                icon = "eye-slashed",
+                fallback = "\u25d0",
+            )
+        }
+
+        SettingsSection(
+            "Accent colour",
+            "Used for buttons, switches, links and highlights throughout the app.",
+            "pallet",
+            "\ud83c\udfa8",
+        ) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(22.dp).clip(CircleShape).background(accent))
+                    Spacer(Modifier.width(8.dp))
+                    Text(selectedAccentName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    for (row in ACCENTS.chunked(6)) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            for (a in row) {
+                                val selected = vm.accent == a.key
+                                Box(
+                                    Modifier
+                                        .size(38.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(a.argb))
+                                        .border(
+                                            if (selected) 3.dp else 1.dp,
+                                            if (selected) cs.onSurface else cs.outlineVariant,
+                                            CircleShape,
+                                        )
+                                        .clickable { vm.chooseAccent(a.key) },
+                                    contentAlignment = Alignment.Center,
+                                ) {
                                     if (selected) {
-                                        Modifier.border(3.dp, cs.onBackground, shape)
-                                    } else {
-                                        Modifier.border(1.dp, cs.outlineVariant, shape)
-                                    },
+                                        Text("\u2713", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                SettingsDivider()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(Color(custom))
+                            .border(
+                                if (vm.accent == "custom") 3.dp else 1.dp,
+                                if (vm.accent == "custom") cs.onSurface else cs.outlineVariant,
+                                CircleShape,
+                            ),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Custom colour", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "#" + Integer.toHexString(custom and 0xFFFFFF).uppercase().padStart(6, '0'),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
+                    if (vm.accent != "custom") {
+                        TextButton(onClick = { vm.chooseAccent("custom") }) {
+                            AppIcon("pallet", size = 16.dp, fallback = "\ud83c\udfa8")
+                            Spacer(Modifier.width(4.dp))
+                            Text("Use")
+                        }
+                    } else {
+                        Text("In use", style = MaterialTheme.typography.labelMedium, color = cs.primary)
+                    }
+                }
+                ColorChannelSlider(
+                    "Red",
+                    ((custom shr 16) and 0xFF) / 255f,
+                    Color(0xFFE53935),
+                ) { v ->
+                    val r = (v * 255f).roundToInt().coerceIn(0, 255)
+                    val g = (custom shr 8) and 0xFF
+                    val b = custom and 0xFF
+                    setCustom((0xFF shl 24) or (r shl 16) or (g shl 8) or b)
+                }
+                ColorChannelSlider(
+                    "Green",
+                    ((custom shr 8) and 0xFF) / 255f,
+                    Color(0xFF43A047),
+                ) { v ->
+                    val r = (custom shr 16) and 0xFF
+                    val g = (v * 255f).roundToInt().coerceIn(0, 255)
+                    val b = custom and 0xFF
+                    setCustom((0xFF shl 24) or (r shl 16) or (g shl 8) or b)
+                }
+                ColorChannelSlider(
+                    "Blue",
+                    (custom and 0xFF) / 255f,
+                    Color(0xFF1E88E5),
+                ) { v ->
+                    val r = (custom shr 16) and 0xFF
+                    val g = (custom shr 8) and 0xFF
+                    val b = (v * 255f).roundToInt().coerceIn(0, 255)
+                    setCustom((0xFF shl 24) or (r shl 16) or (g shl 8) or b)
+                }
+            }
+        }
+
+        SettingsSection(
+            "Text size",
+            "Makes the text of every web page bigger or smaller. Page zoom in the menu works for one site only.",
+            "zoom",
+            "\ud83d\udd0d",
+        ) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        size.roundToInt().toString() + "%",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        onClick = {
+                            size = 100f
+                            prefs.chooseTextSize(100)
+                        },
+                    ) {
+                        AppIcon("refresh", size = 17.dp, fallback = "\u21bb")
+                        Spacer(Modifier.width(4.dp))
+                        Text("Back to 100%")
+                    }
+                }
+                Slider(
+                    value = size,
+                    onValueChange = { size = (it / 5f).roundToInt() * 5f },
+                    onValueChangeFinished = { prefs.chooseTextSize(size.roundToInt()) },
+                    valueRange = 50f..200f,
+                )
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = cs.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        "The quick brown fox jumps over the lazy dog.",
+                        Modifier.padding(12.dp),
+                        fontSize = (15f * size / 100f).sp,
+                        color = cs.onSurface,
+                    )
+                }
+            }
+        }
+
+        SettingsSection(
+            "Start page background",
+            "What the start page shows behind the greeting and shortcuts. Private tabs keep their dark start page.",
+            "home",
+            "\u2302",
+        ) {
+            Column {
+                SettingsChipRow {
+                    for ((key, label, icon, fallback) in listOf(
+                        listOf("default", "Default", "home", "\u2302"),
+                        listOf("color", "Colour", "pallet", "\ud83c\udfa8"),
+                        listOf("gradient", "Gradient", "sparkles", "\u2728"),
+                        listOf("radial", "Radial", "eye", "\ud83d\udc41"),
+                        listOf("image", "Image", "open_in_app", "\ud83d\uddbc"),
+                    )) {
+                        SettingsChip(prefs.homeBgKind == key, label, icon, fallback) {
+                            prefs.chooseHomeBgKind(key)
+                        }
+                    }
+                }
+                when (prefs.homeBgKind) {
+                    "color" -> Column(
+                        Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        for (row in HOME_COLOR_PRESETS.chunked(8)) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                for (argb in row) {
+                                    val selected = prefs.homeBgColor == argb
+                                    Box(
+                                        Modifier
+                                            .size(32.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(argb))
+                                            .border(
+                                                if (selected) 3.dp else 1.dp,
+                                                if (selected) cs.onSurface else cs.outlineVariant,
+                                                CircleShape,
+                                            )
+                                            .clickable { prefs.chooseHomeBgColor(argb) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    "gradient", "radial" -> {
+                        val radial = prefs.homeBgKind == "radial"
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(start = 14.dp, end = 14.dp, bottom = 14.dp)
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            for ((first, second) in HOME_GRADIENT_PRESETS) {
+                                val selected = prefs.homeBgColor == first && prefs.homeBgColor2 == second
+                                val brush = if (radial) {
+                                    Brush.radialGradient(listOf(Color(first), Color(second)))
+                                } else {
+                                    Brush.linearGradient(listOf(Color(first), Color(second)))
+                                }
+                                val shape = RoundedCornerShape(12.dp)
+                                Box(
+                                    Modifier
+                                        .size(width = 72.dp, height = 44.dp)
+                                        .clip(shape)
+                                        .background(brush)
+                                        .border(
+                                            if (selected) 3.dp else 1.dp,
+                                            if (selected) cs.onSurface else cs.outlineVariant,
+                                            shape,
+                                        )
+                                        .clickable { prefs.chooseHomeBgGradient(first, second, radial) },
                                 )
-                                .clickable { prefs.chooseHomeBgGradient(first, second, radial) },
+                            }
+                        }
+                    }
+                    "image" -> Column(
+                        Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            OutlinedButton(
+                                onClick = { runCatching { imagePicker.launch(arrayOf("image/*")) } },
+                            ) {
+                                AppIcon("open_in_app", size = 18.dp, fallback = "\ud83d\uddbc")
+                                Spacer(Modifier.width(6.dp))
+                                Text(if (prefs.homeBgImage.isEmpty()) "Choose image" else "Change image")
+                            }
+                            if (prefs.homeBgImage.isNotEmpty()) {
+                                TextButton(onClick = { prefs.chooseHomeBgImage("") }) {
+                                    AppIcon("close", size = 18.dp, fallback = "\u2715")
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Remove")
+                                }
+                            }
+                        }
+                        Text(
+                            if (prefs.homeBgImage.isEmpty()) {
+                                "Pick a photo stored on your phone. The app only reads it to show the start page; it stays on the device."
+                            } else {
+                                "Photo selected. It stays on your phone and is only read to show the start page."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
                         )
                     }
                 }
             }
-            "image" -> {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    OutlinedButton(
-                        onClick = { runCatching { imagePicker.launch(arrayOf("image/*")) } },
-                    ) {
-                        AppIcon("open_in_app", size = 18.dp, fallback = "\ud83d\uddbc\ufe0f")
-                        Spacer(Modifier.width(6.dp))
-                        Text(if (prefs.homeBgImage.isEmpty()) "Choose image" else "Change image")
-                    }
-                    if (prefs.homeBgImage.isNotEmpty()) {
-                        TextButton(onClick = { prefs.chooseHomeBgImage("") }) {
-                            AppIcon("close", size = 18.dp, fallback = "\u2715")
-                            Spacer(Modifier.width(6.dp))
-                            Text("Remove")
-                        }
-                    }
-                }
-                Text(
-                    if (prefs.homeBgImage.isEmpty()) {
-                        "Pick a photo stored on your phone. The app only reads it to show the start page; it stays on the device."
-                    } else {
-                        "Photo selected. It stays on your phone and is only read to show the start page."
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                )
-            }
-        }
-
-        HorizontalDivider(Modifier.padding(vertical = 4.dp))
-
-        HelpTitle(
-            "Text size",
-            "Makes the text of every web page bigger or smaller. Page zoom in the menu works for one site only.",
-        )
-        Text(size.roundToInt().toString() + "%", style = MaterialTheme.typography.titleMedium)
-        Slider(
-            value = size,
-            onValueChange = { size = (it / 5f).roundToInt() * 5f },
-            onValueChangeFinished = { prefs.chooseTextSize(size.roundToInt()) },
-            valueRange = 50f..200f,
-        )
-        TextButton(
-            onClick = {
-                size = 100f
-                prefs.chooseTextSize(100)
-            },
-        ) {
-            AppIcon("refresh", size = 18.dp, fallback = "\u21bb")
-            Spacer(Modifier.width(6.dp))
-            Text("Back to 100%")
         }
     }
 }
 
 // ==================================================================== Home page
 
-/** The homepage and the shortcuts of the start page. */
+/** The homepage, the start-page sections and shortcuts. */
 @Composable
-internal fun HomeSettings(vm: AgentViewModel) {
+internal fun HomeSettings(vm: AgentViewModel, prefs: AppPrefs) {
     val cs = MaterialTheme.colorScheme
     var homepage by remember { mutableStateOf(vm.store.homepage) }
     var rows by remember {
         mutableStateOf(vm.shortcuts.map { SRow(UUID.randomUUID().toString(), it.title, it.url) })
     }
-    var note by remember { mutableStateOf("") }
+    var homeNote by remember { mutableStateOf("") }
+    var shortcutsNote by remember { mutableStateOf("") }
 
-    Page {
-        HelpTitle(
+    SettingsPage {
+        SettingsSection(
             "Homepage",
             "The page that opens when you start the app and have no open tabs. Leave it empty to show the built-in start page.",
-        )
-        OutlinedTextField(
-            value = homepage,
-            onValueChange = { homepage = it },
-            singleLine = true,
-            placeholder = { Text("https://example.com") },
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Button(
-            onClick = {
-                vm.store.homepage = homepage.trim()
-                note = "Homepage saved."
-            },
+            "home",
+            "\u2302",
         ) {
-            AppIcon("save", size = 18.dp, fallback = "\ud83d\udcbe")
-            Spacer(Modifier.width(6.dp))
-            Text("Save homepage")
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = homepage,
+                    onValueChange = { homepage = it },
+                    singleLine = true,
+                    label = { Text("Homepage address") },
+                    placeholder = { Text("https://example.com") },
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Button(
+                    onClick = {
+                        vm.store.homepage = homepage.trim()
+                        homeNote = "Homepage saved."
+                    },
+                ) {
+                    AppIcon("save", size = 18.dp, fallback = "\ud83d\udcbe")
+                    Spacer(Modifier.width(6.dp))
+                    Text("Save homepage")
+                }
+                SettingsNote(homeNote)
+            }
         }
 
-        HorizontalDivider(Modifier.padding(vertical = 4.dp))
-
-        HelpTitle(
-            "Start-page shortcuts",
-            "You can also pin the open page from the menu in the browser.",
-        )
-        for (r in rows) {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        SettingsSection(
+            "Start page",
+            "Choose what appears on the built-in start page.",
+            "pallet",
+            "\ud83c\udfa8",
+        ) {
+            SettingsSwitchRow(
+                title = "Greeting",
+                subtitle = "Show a time-of-day greeting at the top of the start page.",
+                checked = prefs.startGreeting,
+                onChange = { prefs.chooseStartGreeting(it) },
+                icon = "chat_history",
+                fallback = "\ud83d\udc4b",
+            )
+            if (prefs.startGreeting) {
+                Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp)) {
                     OutlinedTextField(
-                        value = r.title,
-                        onValueChange = { v ->
-                            rows = rows.map { if (it.id == r.id) it.copy(title = v) else it }
-                        },
-                        label = { Text("Name") },
+                        value = prefs.startGreetingName,
+                        onValueChange = { prefs.chooseStartGreetingName(it) },
                         singleLine = true,
+                        label = { Text("Your name (optional)") },
+                        placeholder = { Text("e.g. Alex") },
+                        shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    OutlinedTextField(
-                        value = r.url,
-                        onValueChange = { v ->
-                            rows = rows.map { if (it.id == r.id) it.copy(url = v) else it }
-                        },
-                        label = { Text("Address") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    TextButton(onClick = { rows = rows.filter { it.id != r.id } }) {
-                        AppIcon("close", size = 18.dp, fallback = "\u2715")
-                        Spacer(Modifier.width(6.dp))
-                        Text("Remove")
+                }
+            }
+            SettingsDivider()
+            SettingsSwitchRow(
+                title = "Recently visited",
+                subtitle = "Show your latest pages under the shortcuts for one-tap access.",
+                checked = prefs.startRecent,
+                onChange = { prefs.chooseStartRecent(it) },
+                icon = "history",
+                fallback = "\ud83d\udd52",
+            )
+            SettingsDivider()
+            SettingsSwitchRow(
+                title = "AI card",
+                subtitle = "Show the Ask AI card on the start page when the AI assistant is turned on.",
+                checked = prefs.startAiCard,
+                onChange = { prefs.chooseStartAiCard(it) },
+                icon = "sparkles",
+                fallback = "\u2726",
+            )
+            SettingsDivider()
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Shortcut columns", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "How many shortcut tiles fit in each row.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (n in 2..4) {
+                        SettingsChip(prefs.startColumns == n, n.toString() + " columns", "tabs", "\u25a6") {
+                            prefs.chooseStartColumns(n)
+                        }
                     }
                 }
             }
         }
-        OutlinedButton(
-            onClick = { rows = rows + SRow(UUID.randomUUID().toString(), "", "https://") },
-        ) {
-            AppIcon("new_tab", size = 18.dp, fallback = "+")
-            Spacer(Modifier.width(6.dp))
-            Text("Add shortcut")
-        }
-        Button(
-            onClick = {
-                vm.saveShortcuts(
-                    rows.filter { it.title.isNotBlank() && it.url.isNotBlank() }
-                        .map { Shortcut(it.title.trim(), it.url.trim()) },
-                )
-                note = "Shortcuts saved."
-            },
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            AppIcon("save", size = 18.dp, fallback = "\ud83d\udcbe")
-            Spacer(Modifier.width(6.dp))
-            Text("Save shortcuts")
-        }
 
-        if (note.isNotEmpty()) Text(note, color = cs.primary)
-        Spacer(Modifier.height(24.dp))
+        SettingsSection(
+            "Start-page shortcuts",
+            "You can also pin the open page from the menu in the browser.",
+            "star",
+            "\u2b50",
+        ) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                for ((index, r) in rows.withIndex()) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = cs.surfaceContainerHigh,
+                        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                SettingsIconBadge("star_filled", "\u2b50", size = 28.dp, iconSize = 15.dp)
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    "Shortcut " + (index + 1),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TextButton(onClick = { rows = rows.filter { it.id != r.id } }) {
+                                    AppIcon("close", size = 16.dp, fallback = "\u2715")
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Remove")
+                                }
+                            }
+                            OutlinedTextField(
+                                value = r.title,
+                                onValueChange = { v ->
+                                    rows = rows.map { if (it.id == r.id) it.copy(title = v) else it }
+                                },
+                                label = { Text("Name") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            OutlinedTextField(
+                                value = r.url,
+                                onValueChange = { v ->
+                                    rows = rows.map { if (it.id == r.id) it.copy(url = v) else it }
+                                },
+                                label = { Text("Address") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                }
+                OutlinedButton(
+                    onClick = { rows = rows + SRow(UUID.randomUUID().toString(), "", "https://") },
+                ) {
+                    AppIcon("new_tab", size = 18.dp, fallback = "+")
+                    Spacer(Modifier.width(6.dp))
+                    Text("Add shortcut")
+                }
+                Button(
+                    onClick = {
+                        vm.saveShortcuts(
+                            rows.filter { it.title.isNotBlank() && it.url.isNotBlank() }
+                                .map { Shortcut(it.title.trim(), it.url.trim()) },
+                        )
+                        shortcutsNote = "Shortcuts saved."
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    AppIcon("save", size = 18.dp, fallback = "\ud83d\udcbe")
+                    Spacer(Modifier.width(6.dp))
+                    Text("Save shortcuts")
+                }
+                SettingsNote(shortcutsNote)
+            }
+        }
     }
 }
 
@@ -449,112 +887,140 @@ internal fun SearchSettings(vm: AgentViewModel, prefs: AppPrefs) {
         }
     }
 
-    Page {
-        HelpTitle(
+    SettingsPage {
+        SettingsSection(
             "Search engine",
-            "While you type in the address bar, a row under the suggestions lets you search with another engine for one search only.",
-        )
-        for (e in SEARCH_ENGINES) {
-            EngineRow(e.name, vm.searchEngine == e.key, Modifier.fillMaxWidth()) {
-                vm.chooseSearch(e.key, "")
-            }
-        }
-        for (c in prefs.customEngines) {
-            val selected = vm.searchEngine == "custom" && vm.store.customSearchUrl == c.template
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                EngineRow(
-                    if (c.suggest.isBlank()) c.name + "  (no suggestions)" else c.name,
-                    selected,
-                    Modifier.weight(1f),
-                ) { vm.chooseSearch("custom", c.template) }
-                TextButton(
-                    onClick = {
-                        prefs.saveEngines(prefs.customEngines.filter { it != c })
-                        if (selected) vm.chooseSearch("duckduckgo", "")
-                    },
-                ) {
-                    AppIcon("close", size = 18.dp, fallback = "\u2715")
-                    Spacer(Modifier.width(6.dp))
-                    Text("Delete")
+            "Used for searches from the address bar. While typing, a row under the suggestions lets you search with another engine once.",
+            "search",
+            "\ud83d\udd0d",
+        ) {
+            Column(Modifier.padding(vertical = 6.dp)) {
+                SEARCH_ENGINES.forEachIndexed { index, e ->
+                    if (index > 0) SettingsDivider()
+                    SettingsChoiceRow(
+                        title = e.name,
+                        selected = vm.searchEngine == e.key,
+                        onClick = { vm.chooseSearch(e.key, "") },
+                        icon = "globe",
+                        fallback = "\ud83c\udf10",
+                    )
+                }
+                for (c in prefs.customEngines) {
+                    val selected = vm.searchEngine == "custom" && vm.store.customSearchUrl == c.template
+                    SettingsDivider()
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) {
+                            SettingsChoiceRow(
+                                title = if (c.suggest.isBlank()) c.name + "  (no suggestions)" else c.name,
+                                selected = selected,
+                                onClick = { vm.chooseSearch("custom", c.template) },
+                                icon = "globe",
+                                fallback = "\ud83c\udf10",
+                            )
+                        }
+                        TextButton(
+                            onClick = {
+                                prefs.saveEngines(prefs.customEngines.filter { it != c })
+                                if (selected) vm.chooseSearch("duckduckgo", "")
+                            },
+                        ) {
+                            AppIcon("close", size = 16.dp, fallback = "\u2715")
+                            Spacer(Modifier.width(4.dp))
+                            Text("Delete")
+                        }
+                    }
                 }
             }
         }
 
-        HorizontalDivider(Modifier.padding(vertical = 4.dp))
-
-        SwitchLine(
-            "Search suggestions",
-            "While you type in the address bar, the search engine is asked for ideas. Off: nothing you type is sent before you press Go.",
-            prefs.suggestionsOn,
-        ) { prefs.chooseSuggestions(it) }
-
-        HorizontalDivider(Modifier.padding(vertical = 4.dp))
-
-        HelpTitle(
-            "Add a search engine",
-            "Search for the word test on that site, copy the address of the results page and paste it " +
-                "below. The app finds the search word and replaces it with %s for you. You can also paste " +
-                "an address that already contains %s. The suggestions address returns ideas while you type " +
-                "(it must answer in the common OpenSearch format); leave it empty for no suggestions.",
-            style = MaterialTheme.typography.titleMedium,
-        )
-        OutlinedTextField(
-            value = newName,
-            onValueChange = { newName = it },
-            singleLine = true,
-            label = { Text("Name (optional)") },
-            modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedTextField(
-            value = newUrl,
-            onValueChange = { newUrl = it },
-            singleLine = true,
-            label = { Text("Address of a results page") },
-            placeholder = { Text("https://example.com/search?q=test") },
-            modifier = Modifier.fillMaxWidth(),
-        )
-        if (newUrl.isNotBlank()) {
-            val preview = toSearchTemplate(newUrl)
-            Text(
-                if (preview != null) {
-                    "Will search: " + preview
-                } else {
-                    "Could not find the search word. Add %s where the search text goes."
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = if (preview != null) cs.primary else cs.error,
+        SettingsSection(
+            "Typing suggestions",
+            "Ask the search engine for ideas while you type.",
+            "search_in_page",
+            "\ud83d\udd0e",
+        ) {
+            SettingsSwitchRow(
+                title = "Search suggestions",
+                subtitle = "Off: nothing you type is sent to the search engine before you press Go.",
+                checked = prefs.suggestionsOn,
+                onChange = { prefs.chooseSuggestions(it) },
+                icon = "search",
+                fallback = "\ud83d\udd0d",
             )
         }
-        OutlinedTextField(
-            value = newSuggest,
-            onValueChange = { newSuggest = it },
-            singleLine = true,
-            label = { Text("Suggestions address (optional)") },
-            placeholder = { Text("https://example.com/suggest?q=%s") },
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Button(
-            onClick = {
-                val t = toSearchTemplate(newUrl)
-                if (t != null) {
-                    val name = newName.trim().ifBlank { hostOf(t) }
-                    prefs.saveEngines(prefs.customEngines + CustomEngine(name, t, newSuggest.trim()))
-                    vm.chooseSearch("custom", t)
-                    newName = ""
-                    newUrl = ""
-                    newSuggest = ""
-                    note = "Added '" + name + "' and selected it."
-                }
-            },
-            enabled = toSearchTemplate(newUrl) != null,
-        ) {
-            AppIcon("new_tab", size = 18.dp, fallback = "+")
-            Spacer(Modifier.width(6.dp))
-            Text("Add search engine")
-        }
 
-        if (note.isNotEmpty()) Text(note, color = cs.primary)
-        Spacer(Modifier.height(24.dp))
+        SettingsSection(
+            "Add a search engine",
+            "Search for a word on a site, copy the results address and paste it below.",
+            "new_tab",
+            "+",
+        ) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SettingsHint(
+                    "The app finds the search word and replaces it with %s for you. You can also paste an " +
+                        "address that already contains %s. The suggestions address returns ideas while you type " +
+                        "(OpenSearch format); leave it empty for no suggestions.",
+                )
+                OutlinedTextField(
+                    value = newName,
+                    onValueChange = { newName = it },
+                    singleLine = true,
+                    label = { Text("Name (optional)") },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = newUrl,
+                    onValueChange = { newUrl = it },
+                    singleLine = true,
+                    label = { Text("Address of a results page") },
+                    placeholder = { Text("https://example.com/search?q=test") },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (newUrl.isNotBlank()) {
+                    val preview = toSearchTemplate(newUrl)
+                    Text(
+                        if (preview != null) {
+                            "Will search: " + preview
+                        } else {
+                            "Could not find the search word. Add %s where the search text goes."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (preview != null) cs.primary else cs.error,
+                    )
+                }
+                OutlinedTextField(
+                    value = newSuggest,
+                    onValueChange = { newSuggest = it },
+                    singleLine = true,
+                    label = { Text("Suggestions address (optional)") },
+                    placeholder = { Text("https://example.com/suggest?q=%s") },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Button(
+                    onClick = {
+                        val t = toSearchTemplate(newUrl)
+                        if (t != null) {
+                            val name = newName.trim().ifBlank { hostOf(t) }
+                            prefs.saveEngines(prefs.customEngines + CustomEngine(name, t, newSuggest.trim()))
+                            vm.chooseSearch("custom", t)
+                            newName = ""
+                            newUrl = ""
+                            newSuggest = ""
+                            note = "Added '" + name + "' and selected it."
+                        }
+                    },
+                    enabled = toSearchTemplate(newUrl) != null,
+                ) {
+                    AppIcon("new_tab", size = 18.dp, fallback = "+")
+                    Spacer(Modifier.width(6.dp))
+                    Text("Add search engine")
+                }
+                SettingsNote(note)
+            }
+        }
     }
 }
 
@@ -569,55 +1035,109 @@ private val SLEEP_CHOICES = listOf(
     60 to "After 1 hour",
 )
 
-/** Gestures, and when unused tabs go to sleep to save memory. */
+/** Gestures, the toolbar, tab sleep and background media. */
 @Composable
 internal fun TabSettings(prefs: AppPrefs) {
-    Page {
-        Text("Gestures", style = MaterialTheme.typography.titleLarge)
-        SwitchLine(
-            "Pull to refresh",
-            "Pull a page down when it is at the very top to load it again.",
-            prefs.pullToRefresh,
-        ) { prefs.choosePullToRefresh(it) }
-        SwitchLine(
-            "Hide the toolbar while scrolling",
-            "The bar at the top slides away when you scroll down a page and comes back when you scroll up, so pages get more room.",
-            prefs.hideBarOnScroll,
-        ) { prefs.chooseHideBarOnScroll(it) }
-        SwitchLine(
-            "Slide to switch tabs",
-            "Swipe left or right on the toolbar to go to the next or the previous tab.",
-            prefs.swipeTabs,
-        ) { prefs.chooseSwipeTabs(it) }
+    SettingsPage {
+        SettingsSection(
+            "Gestures",
+            "Make the browser feel natural.",
+            "refresh",
+            "\u21bb",
+        ) {
+            SettingsSwitchRow(
+                title = "Pull to refresh",
+                subtitle = "Pull a page down when it is at the very top to load it again.",
+                checked = prefs.pullToRefresh,
+                onChange = { prefs.choosePullToRefresh(it) },
+                icon = "refresh",
+                fallback = "\u21bb",
+            )
+            SettingsDivider()
+            SettingsSwitchRow(
+                title = "Hide the toolbar while scrolling",
+                subtitle = "The bar at the top slides away when you scroll down and comes back when you scroll up, so pages get more room.",
+                checked = prefs.hideBarOnScroll,
+                onChange = { prefs.chooseHideBarOnScroll(it) },
+                icon = "chevron-up",
+                fallback = "\u2303",
+            )
+            SettingsDivider()
+            SettingsSwitchRow(
+                title = "Slide to switch tabs",
+                subtitle = "Swipe left or right on the toolbar to go to the next or previous tab.",
+                checked = prefs.swipeTabs,
+                onChange = { prefs.chooseSwipeTabs(it) },
+                icon = "tabs",
+                fallback = "\u25a6",
+            )
+        }
 
-        HorizontalDivider(Modifier.padding(vertical = 4.dp))
+        SettingsSection(
+            "Toolbar",
+            "Choose what appears around the address bar.",
+            "setting",
+            "\u2699",
+        ) {
+            SettingsSwitchRow(
+                title = "Show the tab strip",
+                subtitle = "A row of open tabs above the address bar, like a desktop browser.",
+                checked = prefs.showTabStrip,
+                onChange = { prefs.chooseShowTabStrip(it) },
+                icon = "tabs",
+                fallback = "\u25a6",
+            )
+            SettingsDivider()
+            SettingsSwitchRow(
+                title = "Show the AI button",
+                subtitle = "The sparkles button in the toolbar. The AI stays available from the side menu.",
+                checked = prefs.showAiButton,
+                onChange = { prefs.chooseShowAiButton(it) },
+                icon = "sparkles",
+                fallback = "\u2726",
+            )
+        }
 
-        HelpTitle(
-            "Put unused tabs to sleep",
-            "A tab you are not looking at frees its memory after this time. It keeps its address and " +
-                "loads again when you open it. This helps a lot when many tabs are open. Private tabs, the tab the AI " +
-                "works in and tabs playing media (while background playback is on) never sleep. At most five other tabs stay awake at the same time.",
-        )
-        for ((minutes, label) in SLEEP_CHOICES) {
-            Row(
-                Modifier.fillMaxWidth().clickable { prefs.chooseSleepMinutes(minutes) },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RadioButton(selected = prefs.sleepMinutes == minutes, onClick = { prefs.chooseSleepMinutes(minutes) })
-                Text(label)
+        SettingsSection(
+            "Tab sleep",
+            "When unused tabs go to sleep to save memory.",
+            "pause",
+            "\u23f8",
+        ) {
+            Column {
+                SettingsHint(
+                    "A tab you are not looking at frees its memory after this time. It keeps its address and " +
+                        "loads again when you open it. Private tabs, the tab the AI works in and tabs playing media " +
+                        "(while background playback is on) never sleep. At most five other tabs stay awake.",
+                )
+                SettingsDivider()
+                SLEEP_CHOICES.forEachIndexed { index, (minutes, label) ->
+                    if (index > 0) SettingsDivider()
+                    SettingsChoiceRow(
+                        title = label,
+                        selected = prefs.sleepMinutes == minutes,
+                        onClick = { prefs.chooseSleepMinutes(minutes) },
+                    )
+                }
             }
         }
 
-        HorizontalDivider(Modifier.padding(vertical = 4.dp))
-
-        Text("Media", style = MaterialTheme.typography.titleLarge)
-        SwitchLine(
-            "Play media in the background",
-            "On: audio and video keep playing when you switch tabs or leave the app. A notification " +
-                "lets you pause or stop them. Off: media pauses when you switch tabs or leave the app.",
-            prefs.backgroundPlayback,
-        ) { prefs.chooseBackgroundPlayback(it) }
-        Spacer(Modifier.height(24.dp))
+        SettingsSection(
+            "Media",
+            "Control what happens when you switch tabs or leave the app.",
+            "eye",
+            "\u25b6",
+        ) {
+            SettingsSwitchRow(
+                title = "Play media in the background",
+                subtitle = "On: audio and video keep playing when you switch tabs or leave the app. A notification " +
+                    "lets you pause or stop them. Off: media pauses when you switch tabs or leave the app.",
+                checked = prefs.backgroundPlayback,
+                onChange = { prefs.chooseBackgroundPlayback(it) },
+                icon = "offline",
+                fallback = "\u25b6",
+            )
+        }
     }
 }
 
@@ -644,84 +1164,99 @@ internal fun PermissionsSettings(prefs: AppPrefs) {
         note = "The site asks again next time."
     }
 
-    Page {
-        HelpTitle(
+    SettingsPage {
+        SettingsSection(
             "Site permissions",
-            "Sites ask before they use your location, camera or microphone, or send notifications. " +
-                "Your answer is remembered for that site. Clear it here to make the site ask again.",
-        )
-
-        val sites = perms.sites()
-        if (sites.isEmpty()) {
-            EmptyState(
-                icon = "sheild",
-                title = "No site has asked yet",
-                message = "Sites you visit will show their permission choices here.",
-            )
-        }
-        for (site in sites) {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(site, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                        TextButton(onClick = { resetSite(site) }) {
-                            AppIcon("refresh", size = 18.dp, fallback = "\u21bb")
-                            Spacer(Modifier.width(6.dp))
-                            Text("Reset")
-                        }
-                    }
-                    for (kind in SitePermissions.KINDS) {
-                        PermissionRow(permissionLabel(kind), perms.get(site, kind)) { value ->
-                            perms.set(site, kind, value)
-                            prefs.onForgetPermissions?.invoke(site)
-                        }
-                    }
-                }
-            }
-        }
-        if (sites.isNotEmpty()) {
-            OutlinedButton(
-                onClick = {
-                    for (site in sites) prefs.onForgetPermissions?.invoke(site)
-                    perms.resetAll()
-                    note = "All site permissions were cleared."
-                },
-            ) {
-                AppIcon("refresh", size = 18.dp, fallback = "\u21bb")
-                Spacer(Modifier.width(6.dp))
-                Text("Reset all site permissions")
-            }
-        }
-
-        HorizontalDivider(Modifier.padding(vertical = 4.dp))
-
-        HelpTitle(
-            "Android permissions",
-            "Android also asks for location, camera, microphone and notifications the first time a " +
-                "site needs them. If a site is allowed here but Android has not given the app the " +
-                "permission, the system asks then. You can change these in Android's settings.",
-        )
-        Button(
-            onClick = {
-                try {
-                    ctx.startActivity(
-                        Intent(
-                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                            Uri.fromParts("package", ctx.packageName, null),
-                        ),
-                    )
-                } catch (e: Exception) {
-                    Toast.makeText(ctx, "Open Android Settings > Apps > Browser Agent", Toast.LENGTH_LONG).show()
-                }
-            },
+            "Sites ask before they use your location, camera, microphone or notifications. Clear an answer to make the site ask again.",
+            "pin",
+            "\ud83d\udccc",
         ) {
-            AppIcon("setting", size = 18.dp, fallback = "\u2699\ufe0f")
-            Spacer(Modifier.width(6.dp))
-            Text("Open Android app settings")
+            val sites = perms.sites()
+            if (sites.isEmpty()) {
+                EmptyState(
+                    icon = "sheild",
+                    title = "No site has asked yet",
+                    message = "Sites you visit will show their permission choices here.",
+                )
+            } else {
+                sites.forEachIndexed { index, site ->
+                    if (index > 0) SettingsDivider()
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            SettingsIconBadge("globe", "\ud83c\udf10", size = 32.dp, iconSize = 17.dp)
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                site,
+                                Modifier.weight(1f),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            TextButton(onClick = { resetSite(site) }) {
+                                AppIcon("refresh", size = 16.dp, fallback = "\u21bb")
+                                Spacer(Modifier.width(4.dp))
+                                Text("Reset")
+                            }
+                        }
+                        for (kind in SitePermissions.KINDS) {
+                            PermissionRow(permissionLabel(kind), perms.get(site, kind)) { value ->
+                                perms.set(site, kind, value)
+                                prefs.onForgetPermissions?.invoke(site)
+                            }
+                        }
+                    }
+                }
+                SettingsDivider()
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            for (site in sites) prefs.onForgetPermissions?.invoke(site)
+                            perms.resetAll()
+                            note = "All site permissions were cleared."
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        AppIcon("refresh", size = 18.dp, fallback = "\u21bb")
+                        Spacer(Modifier.width(6.dp))
+                        Text("Reset all site permissions")
+                    }
+                    SettingsNote(note)
+                }
+            }
         }
 
-        if (note.isNotEmpty()) Text(note, color = MaterialTheme.colorScheme.primary)
-        Spacer(Modifier.height(24.dp))
+        SettingsSection(
+            "Android permissions",
+            "System permissions the app itself needs.",
+            "key",
+            "\ud83d\udd11",
+        ) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SettingsHint(
+                    "Android also asks for location, camera, microphone and notifications the first time a " +
+                        "site needs them. If a site is allowed here but Android has not given the app the " +
+                        "permission, the system asks then. You can change these in Android's settings.",
+                )
+                Button(
+                    onClick = {
+                        try {
+                            ctx.startActivity(
+                                Intent(
+                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    Uri.fromParts("package", ctx.packageName, null),
+                                ),
+                            )
+                        } catch (e: Exception) {
+                            Toast.makeText(ctx, "Open Android Settings > Apps > Browser Agent", Toast.LENGTH_LONG).show()
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    AppIcon("setting", size = 18.dp, fallback = "\u2699")
+                    Spacer(Modifier.width(6.dp))
+                    Text("Open Android app settings")
+                }
+            }
+        }
     }
 }
 
@@ -737,187 +1272,254 @@ private val AI_LINK_CHOICES = listOf(
 /** Default browser, cookies, secure connections, fingerprinting, opening other apps, private tabs, and clearing data. */
 @Composable
 internal fun BrowserPrivacySettings(vm: AgentViewModel, prefs: AppPrefs) {
-    val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
     var note by remember { mutableStateOf("") }
     val roleAnswer = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { }
 
-    Page {
-        HelpTitle(
+    SettingsPage {
+        SettingsSection(
             "Default browser",
             "Make this app open the web links you tap in other apps.",
-        )
-        Button(
-            onClick = {
-                var done = false
-                if (Build.VERSION.SDK_INT >= 29) {
-                    val roles = ctx.getSystemService(RoleManager::class.java)
-                    if (roles != null && roles.isRoleAvailable(RoleManager.ROLE_BROWSER)) {
-                        try {
-                            roleAnswer.launch(roles.createRequestRoleIntent(RoleManager.ROLE_BROWSER))
-                            done = true
-                        } catch (e: Exception) {
-                            done = false
+            "globe",
+            "\ud83c\udf10",
+        ) {
+            Column(Modifier.padding(14.dp)) {
+                Button(
+                    onClick = {
+                        var done = false
+                        if (Build.VERSION.SDK_INT >= 29) {
+                            val roles = ctx.getSystemService(RoleManager::class.java)
+                            if (roles != null && roles.isRoleAvailable(RoleManager.ROLE_BROWSER)) {
+                                try {
+                                    roleAnswer.launch(roles.createRequestRoleIntent(RoleManager.ROLE_BROWSER))
+                                    done = true
+                                } catch (e: Exception) {
+                                    done = false
+                                }
+                            }
                         }
-                    }
+                        if (!done) {
+                            try {
+                                ctx.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+                            } catch (e: Exception) {
+                                Toast.makeText(
+                                    ctx,
+                                    "Open Android Settings > Apps > Default apps > Browser app",
+                                    Toast.LENGTH_LONG,
+                                ).show()
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    AppIcon("globe", size = 18.dp, fallback = "\ud83c\udf10")
+                    Spacer(Modifier.width(6.dp))
+                    Text("Make this the default browser")
                 }
-                if (!done) {
-                    try {
-                        ctx.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
-                    } catch (e: Exception) {
-                        Toast.makeText(
-                            ctx,
-                            "Open Android Settings > Apps > Default apps > Browser app",
-                            Toast.LENGTH_LONG,
-                        ).show()
-                    }
-                }
-            },
-        ) {
-            AppIcon("globe", size = 18.dp, fallback = "\ud83c\udf10")
-            Spacer(Modifier.width(6.dp))
-            Text("Make this the default browser")
-        }
-
-        HorizontalDivider(Modifier.padding(vertical = 4.dp))
-
-        HelpTitle(
-            "Cookies",
-            "Ads and trackers are blocked by the uBlock Origin extension (Extensions in the side menu). " +
-                "The options here cover cookies, connections and fingerprinting, not a second block list.",
-        )
-        ChoiceLine(
-            "Accept all cookies",
-            "Sites can remember you (logins, carts). This is how most browsers work.",
-            prefs.cookieMode == "all",
-        ) { prefs.chooseCookieMode("all") }
-        ChoiceLine(
-            "Block third-party cookies",
-            "Only the site you are visiting can set cookies. This stops most cross-site tracking; a few sites that log in through another site may stop working.",
-            prefs.cookieMode == "third",
-        ) { prefs.chooseCookieMode("third") }
-        ChoiceLine(
-            "Block all cookies",
-            "No site can remember you, so you cannot stay logged in anywhere.",
-            prefs.cookieMode == "none",
-        ) { prefs.chooseCookieMode("none") }
-        SwitchLine(
-            "Clear cookies and site data on exit",
-            "When you close the app, the cookies, stored data and caches of all sites are removed. You will be logged out of sites.",
-            prefs.clearOnExit,
-        ) { prefs.chooseClearOnExit(it) }
-        OutlinedButton(
-            onClick = {
-                val clear = prefs.onClearData
-                if (clear == null) {
-                    note = "Clearing is not available right now."
-                } else {
-                    clear { ok ->
-                        note = if (ok) "Cookies, site data and caches cleared." else "Could not clear the data."
-                    }
-                }
-            },
-        ) {
-            AppIcon("close", size = 18.dp, fallback = "\u2715")
-            Spacer(Modifier.width(6.dp))
-            Text("Clear cookies, site data and cache now")
-        }
-
-        HorizontalDivider(Modifier.padding(vertical = 4.dp))
-
-        Text("Secure connections", style = MaterialTheme.typography.titleLarge)
-        ChoiceLine("Off", "Pages without https open as they are.", prefs.httpsMode == "off") { prefs.chooseHttpsMode("off") }
-        ChoiceLine(
-            "Only in private tabs",
-            "Private tabs refuse sites that cannot be reached with https.",
-            prefs.httpsMode == "private",
-        ) { prefs.chooseHttpsMode("private") }
-        ChoiceLine(
-            "Always",
-            "Every tab refuses sites that cannot be reached with https. You can then choose to open the page anyway.",
-            prefs.httpsMode == "always",
-        ) { prefs.chooseHttpsMode("always") }
-        SwitchLine(
-            "Global Privacy Control",
-            "Tells sites that you do not want them to sell or share your data.",
-            prefs.privacySignal,
-        ) { prefs.choosePrivacySignal(it) }
-
-        HorizontalDivider(Modifier.padding(vertical = 4.dp))
-
-        Text("Fingerprinting", style = MaterialTheme.typography.titleLarge)
-        SwitchLine(
-            "Resist fingerprinting",
-            "Sites combine details of your phone and browser to recognise you across visits. " +
-                "This makes the browser look like other browsers, so you are harder to tell apart. " +
-                "Some sites may ask you to solve a captcha or show a simpler page.",
-            prefs.resistFingerprinting,
-        ) { prefs.chooseResistFingerprinting(it) }
-
-        HorizontalDivider(Modifier.padding(vertical = 4.dp))
-
-        Text("Opening other apps", style = MaterialTheme.typography.titleLarge)
-        SwitchLine(
-            "Ask before opening in app",
-            "A link that belongs to another app (a Play Store link, a video, a chat) first asks you. Off: the app opens at once.",
-            prefs.askBeforeApp,
-        ) { prefs.chooseAskBeforeApp(it) }
-        SwitchLine(
-            "Open links in apps",
-            "A web link that an installed app handles, such as a video link, opens in that app. Off: such links stay in the browser. You can always use Open in app in the menu.",
-            prefs.openWebLinksInApps,
-        ) { prefs.chooseOpenWebLinksInApps(it) }
-
-        HorizontalDivider(Modifier.padding(vertical = 4.dp))
-
-        HelpTitle(
-            "Links in AI answers",
-            "What happens when you tap a link in an answer of the AI.",
-        )
-        for ((value, label) in AI_LINK_CHOICES) {
-            Row(
-                Modifier.fillMaxWidth().clickable { AiLinks.chooseAction(value) },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RadioButton(selected = AiLinks.action == value, onClick = { AiLinks.chooseAction(value) })
-                Text(label)
             }
         }
 
-        HorizontalDivider(Modifier.padding(vertical = 4.dp))
-
-        Text("Private tabs", style = MaterialTheme.typography.titleLarge)
-        SwitchLine(
-            "Block screenshots in private tabs",
-            "Screenshots and screen recording show a black screen, and the app switcher hides the page.",
-            prefs.blockPrivateScreenshots,
-        ) { prefs.choosePrivateScreenshots(it) }
-
-        HorizontalDivider(Modifier.padding(vertical = 4.dp))
-
-        Text("Your data", style = MaterialTheme.typography.titleLarge)
-        TextButton(
-            onClick = {
-                vm.history.clear()
-                note = "Browsing history cleared."
-            },
+        SettingsSection(
+            "Cookies & tracking",
+            "Ads and trackers are blocked by the uBlock Origin extension (Extensions in the side menu). These options cover cookies, connections and fingerprinting.",
+            "sheild",
+            "\ud83d\udee1",
         ) {
-            AppIcon("history", size = 18.dp, fallback = "\ud83d\udd52")
-            Spacer(Modifier.width(6.dp))
-            Text("Clear browsing history")
-        }
-        TextButton(
-            onClick = {
-                vm.chats.clear()
-                note = "All saved AI chats deleted."
-            },
-        ) {
-            AppIcon("close", size = 18.dp, fallback = "\u2715")
-            Spacer(Modifier.width(6.dp))
-            Text("Delete all saved AI chats")
+            SettingsChoiceRow(
+                title = "Accept all cookies",
+                subtitle = "Sites can remember you (logins, carts). This is how most browsers work.",
+                selected = prefs.cookieMode == "all",
+                onClick = { prefs.chooseCookieMode("all") },
+            )
+            SettingsDivider()
+            SettingsChoiceRow(
+                title = "Block third-party cookies",
+                subtitle = "Only the site you are visiting can set cookies. This stops most cross-site tracking; a few sites that log in through another site may stop working.",
+                selected = prefs.cookieMode == "third",
+                onClick = { prefs.chooseCookieMode("third") },
+            )
+            SettingsDivider()
+            SettingsChoiceRow(
+                title = "Block all cookies",
+                subtitle = "No site can remember you, so you cannot stay logged in anywhere.",
+                selected = prefs.cookieMode == "none",
+                onClick = { prefs.chooseCookieMode("none") },
+            )
+            SettingsDivider()
+            SettingsSwitchRow(
+                title = "Clear cookies and site data on exit",
+                subtitle = "When you close the app, the cookies, stored data and caches of all sites are removed. You will be logged out of sites.",
+                checked = prefs.clearOnExit,
+                onChange = { prefs.chooseClearOnExit(it) },
+                icon = "close",
+                fallback = "\u2715",
+            )
+            SettingsDivider()
+            Column(Modifier.padding(14.dp)) {
+                OutlinedButton(
+                    onClick = {
+                        val clear = prefs.onClearData
+                        if (clear == null) {
+                            note = "Clearing is not available right now."
+                        } else {
+                            clear { ok ->
+                                note = if (ok) "Cookies, site data and caches cleared." else "Could not clear the data."
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    AppIcon("close", size = 18.dp, fallback = "\u2715")
+                    Spacer(Modifier.width(6.dp))
+                    Text("Clear cookies, site data and cache now")
+                }
+            }
         }
 
-        if (note.isNotEmpty()) Text(note, color = cs.primary)
-        Spacer(Modifier.height(24.dp))
+        SettingsSection(
+            "Secure connections",
+            "Control HTTPS and the privacy signal sent to sites.",
+            "sheild",
+            "\ud83d\udd12",
+        ) {
+            SettingsChoiceRow(
+                title = "Off",
+                subtitle = "Pages without https open as they are.",
+                selected = prefs.httpsMode == "off",
+                onClick = { prefs.chooseHttpsMode("off") },
+            )
+            SettingsDivider()
+            SettingsChoiceRow(
+                title = "Only in private tabs",
+                subtitle = "Private tabs refuse sites that cannot be reached with https.",
+                selected = prefs.httpsMode == "private",
+                onClick = { prefs.chooseHttpsMode("private") },
+            )
+            SettingsDivider()
+            SettingsChoiceRow(
+                title = "Always",
+                subtitle = "Every tab refuses sites that cannot be reached with https. You can then choose to open the page anyway.",
+                selected = prefs.httpsMode == "always",
+                onClick = { prefs.chooseHttpsMode("always") },
+            )
+            SettingsDivider()
+            SettingsSwitchRow(
+                title = "Global Privacy Control",
+                subtitle = "Tells sites that you do not want them to sell or share your data.",
+                checked = prefs.privacySignal,
+                onChange = { prefs.choosePrivacySignal(it) },
+                icon = "sheild",
+                fallback = "\ud83d\udee1",
+            )
+        }
+
+        SettingsSection(
+            "Fingerprinting",
+            "Make it harder for sites to recognise your phone across visits.",
+            "eye",
+            "\ud83d\udc41",
+        ) {
+            SettingsSwitchRow(
+                title = "Resist fingerprinting",
+                subtitle = "Sites combine details of your phone and browser to recognise you across visits. " +
+                    "This makes the browser look like other browsers, so you are harder to tell apart. " +
+                    "Some sites may ask you to solve a captcha or show a simpler page.",
+                checked = prefs.resistFingerprinting,
+                onChange = { prefs.chooseResistFingerprinting(it) },
+                icon = "eye-slashed",
+                fallback = "\ud83d\udc41",
+            )
+        }
+
+        SettingsSection(
+            "Opening other apps",
+            "Choose when web links leave the browser.",
+            "open_in_app",
+            "\u2197",
+        ) {
+            SettingsSwitchRow(
+                title = "Ask before opening in app",
+                subtitle = "A link that belongs to another app (a Play Store link, a video, a chat) first asks you. Off: the app opens at once.",
+                checked = prefs.askBeforeApp,
+                onChange = { prefs.chooseAskBeforeApp(it) },
+                icon = "info",
+                fallback = "\u24d8",
+            )
+            SettingsDivider()
+            SettingsSwitchRow(
+                title = "Open links in apps",
+                subtitle = "A web link that an installed app handles, such as a video link, opens in that app. Off: such links stay in the browser. You can always use Open in app in the menu.",
+                checked = prefs.openWebLinksInApps,
+                onChange = { prefs.chooseOpenWebLinksInApps(it) },
+                icon = "desktop",
+                fallback = "\ud83d\udcbb",
+            )
+        }
+
+        SettingsSection(
+            "Links in AI answers",
+            "What happens when you tap a link in an answer of the AI.",
+            "sparkles",
+            "\u2726",
+        ) {
+            AI_LINK_CHOICES.forEachIndexed { index, (value, label) ->
+                if (index > 0) SettingsDivider()
+                SettingsChoiceRow(
+                    title = label,
+                    selected = AiLinks.action == value,
+                    onClick = { AiLinks.chooseAction(value) },
+                )
+            }
+        }
+
+        SettingsSection(
+            "Private tabs",
+            "Extra protection while you browse privately.",
+            "incognito",
+            "\ud83d\udd76",
+        ) {
+            SettingsSwitchRow(
+                title = "Block screenshots in private tabs",
+                subtitle = "Screenshots and screen recording show a black screen, and the app switcher hides the page.",
+                checked = prefs.blockPrivateScreenshots,
+                onChange = { prefs.choosePrivateScreenshots(it) },
+                icon = "eye-slashed",
+                fallback = "\ud83d\ude48",
+            )
+        }
+
+        SettingsSection(
+            "Your data",
+            "Remove saved browsing and AI history from this device.",
+            "history",
+            "\ud83d\udd52",
+        ) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = {
+                        vm.history.clear()
+                        note = "Browsing history cleared."
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    AppIcon("history", size = 18.dp, fallback = "\ud83d\udd52")
+                    Spacer(Modifier.width(6.dp))
+                    Text("Clear browsing history")
+                }
+                OutlinedButton(
+                    onClick = {
+                        vm.chats.clear()
+                        note = "All saved AI chats deleted."
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    AppIcon("close", size = 18.dp, fallback = "\u2715")
+                    Spacer(Modifier.width(6.dp))
+                    Text("Delete all saved AI chats")
+                }
+            }
+        }
+
+        SettingsNote(note)
     }
 }

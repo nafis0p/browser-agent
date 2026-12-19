@@ -169,21 +169,35 @@ class MainActivity : ComponentActivity() {
                 "dark" -> true
                 else -> isSystemInDarkTheme()
             }
-            val accent = ACCENTS.firstOrNull { it.key == vm.accent } ?: ACCENTS[0]
-            val primary = Color(accent.argb)
+            val accentKey = vm.accent
+            val accentColor = if (accentKey == "custom") {
+                Color(vm.prefs.customAccentColor)
+            } else {
+                Color((ACCENTS.firstOrNull { it.key == accentKey } ?: ACCENTS[0]).argb)
+            }
+            val pureBlack = vm.prefs.amoledBlack
             val scheme = if (dark) {
+                val base = darkColorScheme()
                 darkColorScheme(
-                    primary = primary,
+                    primary = accentColor,
                     onPrimary = Color.White,
-                    primaryContainer = primary.copy(alpha = 0.30f),
+                    primaryContainer = accentColor.copy(alpha = 0.30f),
                     onPrimaryContainer = Color.White,
+                    background = if (pureBlack) Color.Black else base.background,
+                    surface = if (pureBlack) Color.Black else base.surface,
+                    surfaceVariant = if (pureBlack) Color(0xFF121212) else base.surfaceVariant,
+                    surfaceContainerLowest = if (pureBlack) Color.Black else base.surfaceContainerLowest,
+                    surfaceContainerLow = if (pureBlack) Color(0xFF0A0A0A) else base.surfaceContainerLow,
+                    surfaceContainer = if (pureBlack) Color(0xFF0D0D0D) else base.surfaceContainer,
+                    surfaceContainerHigh = if (pureBlack) Color(0xFF141414) else base.surfaceContainerHigh,
+                    surfaceContainerHighest = if (pureBlack) Color(0xFF1A1A1A) else base.surfaceContainerHighest,
                 )
             } else {
                 lightColorScheme(
-                    primary = primary,
+                    primary = accentColor,
                     onPrimary = Color.White,
-                    primaryContainer = primary.copy(alpha = 0.18f),
-                    onPrimaryContainer = primary,
+                    primaryContainer = accentColor.copy(alpha = 0.18f),
+                    onPrimaryContainer = accentColor,
                 )
             }
             MaterialTheme(colorScheme = scheme) { AppRoot(vm, browser, vm.prefs) }

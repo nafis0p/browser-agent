@@ -78,6 +78,46 @@ class AppPrefs(context: Context) {
     var suggestionsOn by mutableStateOf(sp.getBoolean("suggestions_on", true))
         private set
 
+    // ---------------------------------------------------------------- appearance and layout
+
+    /** True: dark mode uses true black backgrounds, which suits OLED screens. */
+    var amoledBlack by mutableStateOf(sp.getBoolean("amoled_black", false))
+        private set
+
+    /** The ARGB colour of the custom accent (used when the chosen accent is "custom"). */
+    var customAccentColor by mutableStateOf(sp.getInt("custom_accent_color", 0xFFFB542B.toInt()))
+        private set
+
+    /** True: show the row of tabs above the address bar. */
+    var showTabStrip by mutableStateOf(sp.getBoolean("show_tab_strip", true))
+        private set
+
+    /** True: show the AI button in the toolbar (the AI stays available from the side menu). */
+    var showAiButton by mutableStateOf(sp.getBoolean("show_ai_button", true))
+        private set
+
+    // ---------------------------------------------------------------- start page
+
+    /** True: show the time-of-day greeting on the start page. */
+    var startGreeting by mutableStateOf(sp.getBoolean("start_greeting", true))
+        private set
+
+    /** Optional name added to the greeting ("Good morning, Alex"). */
+    var startGreetingName by mutableStateOf(sp.getString("start_greeting_name", "") ?: "")
+        private set
+
+    /** True: show recently visited pages on the start page. */
+    var startRecent by mutableStateOf(sp.getBoolean("start_recent", true))
+        private set
+
+    /** True: show the "Ask AI" card on the start page. */
+    var startAiCard by mutableStateOf(sp.getBoolean("start_ai_card", true))
+        private set
+
+    /** How many shortcut tiles fit in a row on the start page (2, 3 or 4). */
+    var startColumns by mutableStateOf(sp.getInt("start_columns", 3).coerceIn(2, 4))
+        private set
+
     // ---------------------------------------------------------------- gestures
 
     /** True: pulling a page down at the very top reloads it. */
@@ -182,6 +222,51 @@ class AppPrefs(context: Context) {
     fun chooseSuggestions(on: Boolean) {
         suggestionsOn = on
         sp.edit().putBoolean("suggestions_on", on).apply()
+    }
+
+    fun chooseAmoledBlack(on: Boolean) {
+        amoledBlack = on
+        sp.edit().putBoolean("amoled_black", on).apply()
+    }
+
+    fun chooseCustomAccent(argb: Int) {
+        customAccentColor = argb
+        sp.edit().putInt("custom_accent_color", argb).apply()
+    }
+
+    fun chooseShowTabStrip(on: Boolean) {
+        showTabStrip = on
+        sp.edit().putBoolean("show_tab_strip", on).apply()
+    }
+
+    fun chooseShowAiButton(on: Boolean) {
+        showAiButton = on
+        sp.edit().putBoolean("show_ai_button", on).apply()
+    }
+
+    fun chooseStartGreeting(on: Boolean) {
+        startGreeting = on
+        sp.edit().putBoolean("start_greeting", on).apply()
+    }
+
+    fun chooseStartGreetingName(name: String) {
+        startGreetingName = name
+        sp.edit().putString("start_greeting_name", name).apply()
+    }
+
+    fun chooseStartRecent(on: Boolean) {
+        startRecent = on
+        sp.edit().putBoolean("start_recent", on).apply()
+    }
+
+    fun chooseStartAiCard(on: Boolean) {
+        startAiCard = on
+        sp.edit().putBoolean("start_ai_card", on).apply()
+    }
+
+    fun chooseStartColumns(columns: Int) {
+        startColumns = columns.coerceIn(2, 4)
+        sp.edit().putInt("start_columns", startColumns).apply()
     }
 
     fun choosePullToRefresh(on: Boolean) {

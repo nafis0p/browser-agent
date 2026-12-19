@@ -1,6 +1,8 @@
 package app.browseragent.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,14 +12,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Card
-import androidx.compose.material3.IconButton
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,9 +26,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.browseragent.agent.AgentViewModel
+import app.browseragent.data.ACCENTS
 import app.browseragent.data.AppPrefs
 
 private enum class SPage {
@@ -42,11 +46,174 @@ private fun parentOf(p: SPage): SPage = when (p) {
     else -> SPage.AI
 }
 
+private data class PageHeader(
+    val title: String,
+    val subtitle: String,
+    val icon: String,
+    val fallback: String,
+)
+
+private fun headerOf(p: SPage): PageHeader = when (p) {
+    SPage.HUB -> PageHeader("Settings", "Personalise Browser Agent", "setting", "\u2699\ufe0f")
+    SPage.APPEARANCE -> PageHeader("Appearance", "Theme, colour, background and text", "pallet", "\ud83c\udfa8")
+    SPage.HOME -> PageHeader("Home & start page", "Homepage, greeting, sections and shortcuts", "home", "\u2302")
+    SPage.SEARCH -> PageHeader("Search", "Engines, suggestions and your own engines", "search", "\ud83d\udd0d")
+    SPage.TABS -> PageHeader("Tabs & gestures", "Toolbar, gestures, tab sleep and media", "tabs", "\u25a2")
+    SPage.PERMISSIONS -> PageHeader("Permissions", "Sites and Android app permissions", "pin", "\u270b")
+    SPage.BPRIVACY -> PageHeader("Privacy & security", "Cookies, connections, private tabs and data", "sheild", "\ud83d\udee1\ufe0f")
+    SPage.BACKUP -> PageHeader("Backup & restore", "One encrypted file for your data", "save", "\ud83d\udcbe")
+    SPage.AI -> PageHeader("AI settings", "Models, agent, tools and privacy", "sparkles", "\u2726")
+    SPage.PROVIDERS -> PageHeader("Providers & models", "API keys and fallback routes", "key", "\ud83d\udd11")
+    SPage.FRAMEWORK -> PageHeader("Agent framework", "Single agent or a team of three", "extension", "\ud83e\udde9")
+    SPage.PROMPT -> PageHeader("Instructions & data", "System prompt and personal placeholders", "new_chat", "\u2728")
+    SPage.MCP -> PageHeader("MCP servers", "Extra tools for the AI", "open_in_app", "\u2197")
+    SPage.PRIVACY -> PageHeader("Behaviour & privacy", "What the AI may do and learn", "sheild", "\ud83d\udee1\ufe0f")
+}
+
+private data class HubEntry(
+    val page: SPage,
+    val title: String,
+    val subtitle: String,
+    val icon: String,
+    val fallback: String,
+)
+
+private data class HubSection(val title: String, val entries: List<HubEntry>)
+
+private val MAIN_SECTIONS = listOf(
+    HubSection(
+        "Browser",
+        listOf(
+            HubEntry(
+                SPage.APPEARANCE,
+                "Appearance",
+                "Theme, accent colour, pure black mode, start-page background and text size",
+                "pallet",
+                "\ud83c\udfa8",
+            ),
+            HubEntry(
+                SPage.HOME,
+                "Home & start page",
+                "Homepage, greeting, recent pages, AI card, columns and shortcuts",
+                "home",
+                "\u2302",
+            ),
+            HubEntry(
+                SPage.SEARCH,
+                "Search",
+                "Search engine, suggestions while typing and your own search engines",
+                "search",
+                "\ud83d\udd0d",
+            ),
+            HubEntry(
+                SPage.TABS,
+                "Tabs & gestures",
+                "Tab bar, toolbar buttons, pull to refresh, swipe tabs, sleep and background media",
+                "tabs",
+                "\u25a2",
+            ),
+            HubEntry(
+                SPage.PERMISSIONS,
+                "Permissions",
+                "Location, camera, microphone and notifications: the sites you answered, and Android's own permissions",
+                "pin",
+                "\u270b",
+            ),
+            HubEntry(
+                SPage.BPRIVACY,
+                "Privacy & security",
+                "Fingerprinting, cookies, secure connections, other apps, private tabs and clearing data",
+                "sheild",
+                "\ud83d\udee1\ufe0f",
+            ),
+        ),
+    ),
+    HubSection(
+        "AI",
+        listOf(
+            HubEntry(
+                SPage.AI,
+                "AI settings",
+                "Providers, agent framework, instructions, tools, behaviour and privacy",
+                "setting",
+                "\u2699\ufe0f",
+            ),
+        ),
+    ),
+    HubSection(
+        "Data",
+        listOf(
+            HubEntry(
+                SPage.BACKUP,
+                "Backup & restore",
+                "Save providers, keys, settings, bookmarks and passwords in one encrypted file",
+                "save",
+                "\ud83d\udcbe",
+            ),
+        ),
+    ),
+)
+
+private val AI_SECTIONS = listOf(
+    HubSection(
+        "Configuration",
+        listOf(
+            HubEntry(
+                SPage.PROVIDERS,
+                "Providers & models",
+                "API keys and the fallback routes between providers",
+                "key",
+                "\ud83d\udd11",
+            ),
+            HubEntry(
+                SPage.FRAMEWORK,
+                "Agent framework",
+                "One agent, or a team: planner + executor + checker, each with its own model and instructions",
+                "extension",
+                "\ud83e\udde9",
+            ),
+            HubEntry(
+                SPage.PROMPT,
+                "Instructions & personal data",
+                "System prompt, and the placeholders for email, password, phone, card...",
+                "new_chat",
+                "\u2728",
+            ),
+            HubEntry(
+                SPage.MCP,
+                "MCP servers",
+                "Extra tools for the AI",
+                "open_in_app",
+                "\u2197",
+            ),
+        ),
+    ),
+    HubSection(
+        "Safety & data",
+        listOf(
+            HubEntry(
+                SPage.PRIVACY,
+                "Behaviour & privacy",
+                "Turn the AI on or off, choose whether it works in private tabs, and whether it is told what you do by hand",
+                "sheild",
+                "\ud83d\udee1\ufe0f",
+            ),
+            HubEntry(
+                SPage.BACKUP,
+                "Backup & restore",
+                "Save providers, keys and models in an encrypted file, or restore them",
+                "save",
+                "\ud83d\udcbe",
+            ),
+        ),
+    ),
+)
+
 /**
  * All settings pages live here.
  * Settings
- *   Appearance / Home page and shortcuts / Search / Tabs (gestures, sleep) / Permissions /
- *   Privacy and security
+ *   Appearance / Home & start page / Search / Tabs & gestures / Permissions /
+ *   Privacy & security
  *   AI settings
  *     Providers and models / Agent framework / Instructions and personal data / MCP servers /
  *     Behaviour and privacy
@@ -56,193 +223,173 @@ private fun parentOf(p: SPage): SPage = when (p) {
 fun SettingsNav(vm: AgentViewModel, prefs: AppPrefs, onExit: () -> Unit) {
     var page by remember { mutableStateOf(SPage.HUB) }
     BackHandler(enabled = page != SPage.HUB) { page = parentOf(page) }
+    val head = headerOf(page)
 
-    val title = when (page) {
-        SPage.HUB -> "Settings"
-        SPage.APPEARANCE -> "Appearance"
-        SPage.HOME -> "Home page & shortcuts"
-        SPage.SEARCH -> "Search"
-        SPage.TABS -> "Tabs & gestures"
-        SPage.PERMISSIONS -> "Permissions"
-        SPage.BPRIVACY -> "Privacy & security"
-        SPage.BACKUP -> "Backup & restore"
-        SPage.AI -> "AI settings"
-        SPage.PROVIDERS -> "Providers & models"
-        SPage.FRAMEWORK -> "Agent framework"
-        SPage.PROMPT -> "Instructions & data"
-        SPage.MCP -> "MCP servers"
-        SPage.PRIVACY -> "Behaviour & privacy"
-    }
-
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = { if (page == SPage.HUB) onExit() else page = parentOf(page) }) {
-                AppIcon("arrow-back", size = 22.dp, fallback = "\u2190", contentDescription = "Back")
+    SettingsBackdrop {
+        Column(Modifier.fillMaxSize()) {
+            SettingsHeader(head.title, head.subtitle, head.icon, head.fallback) {
+                if (page == SPage.HUB) onExit() else page = parentOf(page)
             }
-            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        HorizontalDivider()
-        Box(Modifier.weight(1f)) {
-            when (page) {
-                SPage.HUB -> MainHub { page = it }
-                SPage.APPEARANCE -> AppearanceSettings(vm, prefs)
-                SPage.HOME -> HomeSettings(vm)
-                SPage.SEARCH -> SearchSettings(vm, prefs)
-                SPage.TABS -> TabSettings(prefs)
-                SPage.PERMISSIONS -> PermissionsSettings(prefs)
-                SPage.BPRIVACY -> BrowserPrivacySettings(vm, prefs)
-                SPage.BACKUP -> BackupSettings(vm)
-                SPage.AI -> AiHub { page = it }
-                SPage.PROVIDERS -> ProvidersScreen(vm)
-                SPage.FRAMEWORK -> TeamSettingsScreen(vm)
-                SPage.PROMPT -> SettingsScreen(vm)
-                SPage.MCP -> McpScreen(vm)
-                SPage.PRIVACY -> AiPrivacyScreen(vm)
+            Box(Modifier.weight(1f)) {
+                when (page) {
+                    SPage.HUB -> MainHub(vm, prefs) { page = it }
+                    SPage.APPEARANCE -> AppearanceSettings(vm, prefs)
+                    SPage.HOME -> HomeSettings(vm, prefs)
+                    SPage.SEARCH -> SearchSettings(vm, prefs)
+                    SPage.TABS -> TabSettings(prefs)
+                    SPage.PERMISSIONS -> PermissionsSettings(prefs)
+                    SPage.BPRIVACY -> BrowserPrivacySettings(vm, prefs)
+                    SPage.BACKUP -> BackupSettings(vm)
+                    SPage.AI -> AiHub { page = it }
+                    SPage.PROVIDERS -> ProvidersScreen(vm)
+                    SPage.FRAMEWORK -> TeamSettingsScreen(vm)
+                    SPage.PROMPT -> SettingsScreen(vm)
+                    SPage.MCP -> McpScreen(vm)
+                    SPage.PRIVACY -> AiPrivacyScreen(vm)
+                }
             }
         }
     }
 }
 
 @Composable
-private fun MainHub(go: (SPage) -> Unit) {
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text("Browser", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-        HubRow(
-            "Appearance",
-            "Theme, accent colour, start-page background and the size of the text",
-            "pallet",
-            "\ud83c\udfa8",
-        ) { go(SPage.APPEARANCE) }
-        HubRow(
-            "Home page & shortcuts",
-            "The page that opens at the start and the shortcuts on the start page",
-            "home",
-            "\u2302",
-        ) { go(SPage.HOME) }
-        HubRow(
-            "Search",
-            "Search engine, suggestions while typing, your own search engines",
-            "search",
-            "\ud83d\udd0d",
-        ) { go(SPage.SEARCH) }
-        HubRow(
-            "Tabs & gestures",
-            "Pull to refresh, hide the toolbar, slide to switch tabs, tab sleep, background media",
-            "tabs",
-            "\u25a2",
-        ) { go(SPage.TABS) }
-        HubRow(
-            "Permissions",
-            "Location, camera, microphone and notifications: the sites you answered, and Android's own permissions",
-            "pin",
-            "\u270b",
-        ) { go(SPage.PERMISSIONS) }
-        HubRow(
-            "Privacy & security",
-            "Fingerprinting, cookies, secure connections, other apps, private tabs, clearing data",
-            "sheild",
-            "\ud83d\udee1\ufe0f",
-        ) { go(SPage.BPRIVACY) }
-
-        Text(
-            "AI",
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(top = 8.dp),
-        )
-        HubRow(
-            "AI settings",
-            "Providers, agent framework, instructions, tools, behaviour and privacy",
-            "setting",
-            "\u2699\ufe0f",
-        ) { go(SPage.AI) }
-
-        Text(
-            "Data",
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(top = 8.dp),
-        )
-        HubRow(
-            "Backup & restore",
-            "Save your AI providers, keys, models, settings, bookmarks and passwords in one encrypted file, and restore them",
-            "save",
-            "\ud83d\udcbe",
-        ) { go(SPage.BACKUP) }
+private fun MainHub(vm: AgentViewModel, prefs: AppPrefs, go: (SPage) -> Unit) {
+    SettingsPage {
+        SettingsHero(vm, prefs) { go(SPage.APPEARANCE) }
+        HubList(MAIN_SECTIONS, go)
     }
 }
 
 @Composable
 private fun AiHub(go: (SPage) -> Unit) {
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+    SettingsPage {
+        HubList(AI_SECTIONS, go)
+    }
+}
+
+/** A quick summary card at the top of the settings hub; tapping it opens Appearance. */
+@Composable
+private fun SettingsHero(vm: AgentViewModel, prefs: AppPrefs, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val accentColor = accentColorOf(vm.accent, prefs)
+    val themeName = when (vm.themeMode) {
+        "light" -> "Light"
+        "dark" -> if (prefs.amoledBlack) "Pure black" else "Dark"
+        else -> if (prefs.amoledBlack) "System · pure black" else "System"
+    }
+    val accentName = if (vm.accent == "custom") {
+        "Custom accent"
+    } else {
+        (ACCENTS.firstOrNull { it.key == vm.accent }?.name ?: "Orange") + " accent"
+    }
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        cs.primaryContainer.copy(alpha = 0.9f),
+                        cs.surfaceContainerHigh,
+                        cs.surfaceContainer,
+                    ),
+                ),
+            )
+            .clickable(onClick = onClick)
+            .padding(16.dp),
     ) {
-        HubRow(
-            "Providers & models",
-            "API keys and the fallback routes between providers",
-            "key",
-            "\ud83d\udd11",
-        ) { go(SPage.PROVIDERS) }
-        HubRow(
-            "Agent framework",
-            "One agent, or a team: planner + executor + checker, each with its own model and instructions",
-            "extension",
-            "\ud83e\udde9",
-        ) { go(SPage.FRAMEWORK) }
-        HubRow(
-            "Instructions & personal data",
-            "System prompt, and the placeholders for email, password, phone, card...",
-            "new_chat",
-            "\u2728",
-        ) { go(SPage.PROMPT) }
-        HubRow(
-            "MCP servers",
-            "Extra tools for the AI",
-            "open_in_app",
-            "\u2197",
-        ) { go(SPage.MCP) }
-        HubRow(
-            "Behaviour & privacy",
-            "Turn the AI on or off, choose whether it works in private tabs, and whether it is told what you do by hand",
-            "sheild",
-            "\ud83d\udee1\ufe0f",
-        ) { go(SPage.PRIVACY) }
-        HubRow(
-            "Backup & restore",
-            "Save providers, keys and models in an encrypted file, or restore them",
-            "save",
-            "\ud83d\udcbe",
-        ) { go(SPage.BACKUP) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = cs.surface.copy(alpha = 0.65f),
+                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.35f)),
+            ) {
+                Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
+                    AppIcon("pallet", size = 26.dp, tint = cs.primary, fallback = "\ud83c\udfa8")
+                }
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "Make it yours",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                Spacer(Modifier.size(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.size(10.dp).clip(CircleShape).background(accentColor),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        themeName + " theme  \u00b7  " + accentName,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.size(2.dp))
+                Text(
+                    "Tap to change theme, colour, background and text",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            AppIcon("chevron-right", size = 20.dp, tint = cs.onSurfaceVariant, fallback = "\u203a")
+        }
     }
 }
 
 @Composable
-private fun HubRow(title: String, sub: String, icon: String, fallback: String, onClick: () -> Unit) {
-    Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            AppIcon(icon, size = 24.dp, tint = MaterialTheme.colorScheme.primary, fallback = fallback)
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleMedium)
-                Text(
-                    sub,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            AppIcon(
-                "chevron-right",
-                size = 18.dp,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                fallback = "\u203a",
+private fun HubList(sections: List<HubSection>, go: (SPage) -> Unit) {
+    var query by remember { mutableStateOf("") }
+    val q = query.trim().lowercase()
+    val shown = if (q.isEmpty()) {
+        sections
+    } else {
+        sections.map { section ->
+            section.copy(
+                entries = section.entries.filter { entry ->
+                    entry.title.lowercase().contains(q) ||
+                        entry.subtitle.lowercase().contains(q) ||
+                        section.title.lowercase().contains(q)
+                },
             )
+        }.filter { it.entries.isNotEmpty() }
+    }
+
+    SettingsSearchField(query) { query = it }
+
+    if (shown.isEmpty()) {
+        EmptyState(
+            icon = "search",
+            title = "No settings found",
+            message = "Try another word, such as theme, privacy, tabs or AI.",
+        )
+        return
+    }
+
+    for (section in shown) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                section.title.uppercase(),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(start = 6.dp, top = 2.dp),
+            )
+            SettingsCard {
+                section.entries.forEachIndexed { index, entry ->
+                    if (index > 0) SettingsDivider()
+                    SettingsRow(
+                        title = entry.title,
+                        subtitle = entry.subtitle,
+                        icon = entry.icon,
+                        fallback = entry.fallback,
+                        showChevron = true,
+                    ) { go(entry.page) }
+                }
+            }
         }
     }
 }

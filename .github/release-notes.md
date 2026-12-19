@@ -16,6 +16,8 @@ The second release.
 - Extension fixes: every extension has its own "Allow in private tabs" switch (off by default), extension settings pages open directly in a tab, and extension popups close reliably (including when the extension opens its own settings page).
 - Final UI polish: consistent icons across the app, clearer password and control buttons, download and AI controls, and cleaner empty states.
 - Redesigned built-in error pages: a cleaner no-network page and 404 page with the address, clear actions and helpful suggestions.
+- New appearance and start-page customization: a pure black mode for OLED screens in dark theme, a custom accent colour with RGB sliders alongside more colour presets, show or hide the top tab strip and the toolbar AI button, and start-page options for the greeting with an optional name, recently visited pages, the AI card, 2/3/4 shortcut columns, backgrounds and text size.
+- Redesigned settings: a searchable settings hub with grouped cards, clearer page headers, a live appearance preview with theme cards, and a consistent look across browser, AI, agent, provider and backup settings.
 
 **Known limits**
 - Ask AI on videos is experimental: reading captions can fail on some videos (YouTube changes this often).

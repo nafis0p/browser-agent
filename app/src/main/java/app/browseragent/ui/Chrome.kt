@@ -423,7 +423,7 @@ internal fun TopBar(
             }
             AddressBar(browser, address, Modifier.weight(1f))
             if (!address.editing) {
-                val aiHere = vm.prefs.agentEnabled &&
+                val aiHere = vm.prefs.agentEnabled && vm.prefs.showAiButton &&
                     (!browser.current.isPrivate || vm.prefs.aiInPrivate)
                 if (aiHere) AiButton(aiOpen, vm.running, 42.dp, onToggleAi)
                 TabButton(browser.tabs.size, 38.dp) { go(Page.TABS) }

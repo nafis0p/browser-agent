@@ -1,24 +1,15 @@
 package app.browseragent.ui
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -54,6 +45,7 @@ private fun Field(
         onValueChange = onChange,
         label = { Text(label) },
         singleLine = true,
+        shape = RoundedCornerShape(14.dp),
         modifier = Modifier.fillMaxWidth(),
         visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
     )
@@ -76,131 +68,147 @@ internal fun ProvidersScreen(vm: AgentViewModel) {
         )
     }
     var saved by remember { mutableStateOf(false) }
+    val cs = MaterialTheme.colorScheme
 
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        HelpTitle(
+    SettingsPage {
+        SettingsSection(
             "Providers",
-            "Any OpenAI-compatible API. Keys are stored encrypted on this device. " +
-                "Use models that support tool calling.",
-        )
-        for (p in providers) {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Field("Name", p.name) { v ->
-                        providers = providers.map { if (it.id == p.id) it.copy(name = v) else it }
-                        saved = false
-                    }
-                    Field("Base URL (e.g. https://api.groq.com/openai/v1)", p.baseUrl) { v ->
-                        providers = providers.map { if (it.id == p.id) it.copy(baseUrl = v) else it }
-                        saved = false
-                    }
-                    Field("API key", p.apiKey, secret = true) { v ->
-                        providers = providers.map { if (it.id == p.id) it.copy(apiKey = v) else it }
-                        saved = false
-                    }
-                    TextButton(
-                        onClick = {
-                            providers = providers.filter { it.id != p.id }
-                            saved = false
-                        },
-                    ) {
-                        AppIcon("close", size = 18.dp, fallback = "\u2715")
-                        Spacer(Modifier.width(6.dp))
-                        Text("Delete provider")
-                    }
-                }
-            }
-        }
-        OutlinedButton(
-            onClick = {
-                providers = providers + Provider(UUID.randomUUID().toString(), "", "https://")
-                saved = false
-            },
+            "Any OpenAI-compatible API. Keys are stored encrypted on this device; use models that support tool calling.",
+            "key",
+            "\ud83d\udd11",
         ) {
-            AppIcon("new_tab", size = 18.dp, fallback = "+")
-            Spacer(Modifier.width(6.dp))
-            Text("Add provider")
-        }
-
-        HorizontalDivider()
-
-        HelpTitle(
-            "Models",
-            "Each model is tried route by route until one works (429 or errors fall through to the next). " +
-                "One route per line, written as  Provider: model-id",
-        )
-        for (e in aliasEdits) {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Field("Model name", e.name) { v ->
-                        aliasEdits = aliasEdits.map { if (it.id == e.id) it.copy(name = v) else it }
-                        saved = false
-                    }
-                    OutlinedTextField(
-                        value = e.routes,
-                        onValueChange = { v ->
-                            aliasEdits = aliasEdits.map { if (it.id == e.id) it.copy(routes = v) else it }
-                            saved = false
-                        },
-                        label = { Text("Routes (Provider: model-id)") },
-                        minLines = 3,
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                for (p in providers) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = cs.surfaceContainerHigh,
                         modifier = Modifier.fillMaxWidth(),
-                    )
-                    TextButton(
-                        onClick = {
-                            aliasEdits = aliasEdits.filter { it.id != e.id }
-                            saved = false
-                        },
                     ) {
-                        AppIcon("close", size = 18.dp, fallback = "\u2715")
-                        Spacer(Modifier.width(6.dp))
-                        Text("Delete model")
+                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Field("Name", p.name) { v ->
+                                providers = providers.map { if (it.id == p.id) it.copy(name = v) else it }
+                                saved = false
+                            }
+                            Field("Base URL (e.g. https://api.groq.com/openai/v1)", p.baseUrl) { v ->
+                                providers = providers.map { if (it.id == p.id) it.copy(baseUrl = v) else it }
+                                saved = false
+                            }
+                            Field("API key", p.apiKey, secret = true) { v ->
+                                providers = providers.map { if (it.id == p.id) it.copy(apiKey = v) else it }
+                                saved = false
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                TextButton(
+                                    onClick = {
+                                        providers = providers.filter { it.id != p.id }
+                                        saved = false
+                                    },
+                                ) {
+                                    AppIcon("close", size = 16.dp, fallback = "\u2715")
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Delete provider")
+                                }
+                            }
+                        }
                     }
+                }
+                OutlinedButton(
+                    onClick = {
+                        providers = providers + Provider(UUID.randomUUID().toString(), "", "https://")
+                        saved = false
+                    },
+                ) {
+                    AppIcon("new_tab", size = 18.dp, fallback = "+")
+                    Spacer(Modifier.width(6.dp))
+                    Text("Add provider")
                 }
             }
         }
-        OutlinedButton(
-            onClick = {
-                aliasEdits = aliasEdits + AliasEdit(UUID.randomUUID().toString(), "", "")
-                saved = false
-            },
-        ) {
-            AppIcon("new_tab", size = 18.dp, fallback = "+")
-            Spacer(Modifier.width(6.dp))
-            Text("Add model")
-        }
 
-        Button(
-            onClick = {
-                val cleanProviders = providers.filter { it.name.isNotBlank() && it.baseUrl.isNotBlank() }
-                val cleanAliases = aliasEdits.filter { it.name.isNotBlank() }.map { e ->
-                    ModelAlias(
-                        e.name.trim(),
-                        e.routes.lines().mapNotNull { line ->
-                            val i = line.indexOf(':')
-                            if (i <= 0) {
-                                null
-                            } else {
-                                val r = Route(line.substring(0, i).trim(), line.substring(i + 1).trim())
-                                if (r.model.isEmpty()) null else r
-                            }
-                        },
-                    )
-                }
-                vm.saveSettings(cleanProviders, cleanAliases)
-                saved = true
-            },
-            modifier = Modifier.fillMaxWidth(),
+        SettingsSection(
+            "Models",
+            "Each model is tried route by route until one works (429 or errors fall through to the next).",
+            "extension",
+            "\ud83e\udde9",
         ) {
-            AppIcon("save", size = 18.dp, fallback = "\ud83d\udcbe")
-            Spacer(Modifier.width(6.dp))
-            Text("Save")
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SettingsHint("One route per line, written as  Provider: model-id")
+                for (e in aliasEdits) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = cs.surfaceContainerHigh,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Field("Model name", e.name) { v ->
+                                aliasEdits = aliasEdits.map { if (it.id == e.id) it.copy(name = v) else it }
+                                saved = false
+                            }
+                            OutlinedTextField(
+                                value = e.routes,
+                                onValueChange = { v ->
+                                    aliasEdits = aliasEdits.map { if (it.id == e.id) it.copy(routes = v) else it }
+                                    saved = false
+                                },
+                                label = { Text("Routes (Provider: model-id)") },
+                                minLines = 3,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                TextButton(
+                                    onClick = {
+                                        aliasEdits = aliasEdits.filter { it.id != e.id }
+                                        saved = false
+                                    },
+                                ) {
+                                    AppIcon("close", size = 16.dp, fallback = "\u2715")
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Delete model")
+                                }
+                            }
+                        }
+                    }
+                }
+                OutlinedButton(
+                    onClick = {
+                        aliasEdits = aliasEdits + AliasEdit(UUID.randomUUID().toString(), "", "")
+                        saved = false
+                    },
+                ) {
+                    AppIcon("new_tab", size = 18.dp, fallback = "+")
+                    Spacer(Modifier.width(6.dp))
+                    Text("Add model")
+                }
+                Button(
+                    onClick = {
+                        val cleanProviders = providers.filter { it.name.isNotBlank() && it.baseUrl.isNotBlank() }
+                        val cleanAliases = aliasEdits.filter { it.name.isNotBlank() }.map { e ->
+                            ModelAlias(
+                                e.name.trim(),
+                                e.routes.lines().mapNotNull { line ->
+                                    val i = line.indexOf(':')
+                                    if (i <= 0) {
+                                        null
+                                    } else {
+                                        val r = Route(line.substring(0, i).trim(), line.substring(i + 1).trim())
+                                        if (r.model.isEmpty()) null else r
+                                    }
+                                },
+                            )
+                        }
+                        vm.saveSettings(cleanProviders, cleanAliases)
+                        saved = true
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    AppIcon("save", size = 18.dp, fallback = "\ud83d\udcbe")
+                    Spacer(Modifier.width(6.dp))
+                    Text("Save")
+                }
+                SettingsNote(if (saved) "Saved." else "")
+            }
         }
-        if (saved) Text("Saved.", color = MaterialTheme.colorScheme.primary)
-        Spacer(Modifier.height(24.dp))
     }
 }
 
@@ -265,6 +273,7 @@ private fun McpToolAccordion(
 @Composable
 internal fun McpScreen(vm: AgentViewModel) {
     var servers by remember { mutableStateOf(vm.store.mcpServers) }
+    val cs = MaterialTheme.colorScheme
 
     fun persist() {
         vm.store.mcpServers = servers.filter { it.name.isNotBlank() && it.url.isNotBlank() }
@@ -282,90 +291,98 @@ internal fun McpScreen(vm: AgentViewModel) {
         if (vm.mcpTools.isEmpty() && vm.store.mcpServers.any { it.enabled }) vm.testMcp()
     }
 
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        HelpTitle(
+    SettingsPage {
+        SettingsSection(
             "MCP servers",
-            "Remote servers only (a Streamable HTTP URL). Local stdio servers cannot run on a phone. " +
-                "Save and test to load a server's tools; then choose for each tool: Always allow, Ask, or Block.",
-        )
-        for (s in servers) {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Field("Name", s.name) { v ->
-                        servers = servers.map { if (it.id == s.id) it.copy(name = v) else it }
-                    }
-                    Field("Server URL", s.url) { v ->
-                        servers = servers.map { if (it.id == s.id) it.copy(url = v) else it }
-                    }
-                    Field("Header name", s.headerName) { v ->
-                        servers = servers.map { if (it.id == s.id) it.copy(headerName = v) else it }
-                    }
-                    Field("Header value (e.g. Bearer your-token)", s.headerValue, secret = true) { v ->
-                        servers = servers.map { if (it.id == s.id) it.copy(headerValue = v) else it }
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Switch(
-                            checked = s.enabled,
-                            onCheckedChange = { c ->
-                                servers = servers.map { if (it.id == s.id) it.copy(enabled = c) else it }
-                            },
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text("Enabled")
-                        Spacer(Modifier.weight(1f))
-                        TextButton(onClick = { servers = servers.filter { it.id != s.id } }) {
-                            AppIcon("close", size = 18.dp, fallback = "\u2715")
-                            Spacer(Modifier.width(6.dp))
-                            Text("Delete")
-                        }
-                    }
+            "Remote Streamable HTTP servers only. Save and test to load a server's tools; then choose Always allow, Ask or Block for each tool.",
+            "open_in_app",
+            "\u2197",
+        ) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SettingsHint(
+                    "Local stdio servers cannot run on a phone. The tool permissions apply to the AI when it asks to run them.",
+                )
+                for (s in servers) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = cs.surfaceContainerHigh,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Field("Name", s.name) { v ->
+                                servers = servers.map { if (it.id == s.id) it.copy(name = v) else it }
+                            }
+                            Field("Server URL", s.url) { v ->
+                                servers = servers.map { if (it.id == s.id) it.copy(url = v) else it }
+                            }
+                            Field("Header name", s.headerName) { v ->
+                                servers = servers.map { if (it.id == s.id) it.copy(headerName = v) else it }
+                            }
+                            Field("Header value (e.g. Bearer your-token)", s.headerValue, secret = true) { v ->
+                                servers = servers.map { if (it.id == s.id) it.copy(headerValue = v) else it }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Switch(
+                                    checked = s.enabled,
+                                    onCheckedChange = { c ->
+                                        servers = servers.map { if (it.id == s.id) it.copy(enabled = c) else it }
+                                    },
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text("Enabled")
+                                Spacer(Modifier.weight(1f))
+                                TextButton(onClick = { servers = servers.filter { it.id != s.id } }) {
+                                    AppIcon("close", size = 16.dp, fallback = "\u2715")
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Delete")
+                                }
+                            }
 
-                    val tools = vm.mcpTools[s.id]
-                    if (tools != null) {
-                        HorizontalDivider()
-                        Text("Tools", style = MaterialTheme.typography.titleSmall)
-                        if (tools.isEmpty()) {
-                            Text("No tools were found.", style = MaterialTheme.typography.bodySmall)
-                        }
-                        for (t in tools) {
-                            val policy = s.toolPolicies[t.name] ?: ToolPolicy.defaultFor(t.readOnly)
-                            key(t.name) {
-                                McpToolAccordion(
-                                    name = t.name,
-                                    description = t.description,
-                                    policy = policy,
-                                ) { value -> setPolicy(s.id, t.name, value) }
+                            val tools = vm.mcpTools[s.id]
+                            if (tools != null) {
+                                HorizontalDivider()
+                                Text("Tools", style = MaterialTheme.typography.titleSmall)
+                                if (tools.isEmpty()) {
+                                    Text("No tools were found.", style = MaterialTheme.typography.bodySmall)
+                                }
+                                for (t in tools) {
+                                    val policy = s.toolPolicies[t.name] ?: ToolPolicy.defaultFor(t.readOnly)
+                                    key(t.name) {
+                                        McpToolAccordion(
+                                            name = t.name,
+                                            description = t.description,
+                                            policy = policy,
+                                        ) { value -> setPolicy(s.id, t.name, value) }
+                                    }
+                                }
                             }
                         }
                     }
                 }
+                OutlinedButton(
+                    onClick = {
+                        servers = servers + McpServer(UUID.randomUUID().toString(), "", "https://")
+                    },
+                ) {
+                    AppIcon("new_tab", size = 18.dp, fallback = "+")
+                    Spacer(Modifier.width(6.dp))
+                    Text("Add server")
+                }
+                Button(
+                    onClick = {
+                        persist()
+                        vm.testMcp()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    AppIcon("save", size = 18.dp, fallback = "\ud83d\udcbe")
+                    Spacer(Modifier.width(6.dp))
+                    Text("Save and test connection")
+                }
+                if (vm.mcpStatus.isNotBlank()) {
+                    Text(vm.mcpStatus, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                }
             }
         }
-        OutlinedButton(
-            onClick = {
-                servers = servers + McpServer(UUID.randomUUID().toString(), "", "https://")
-            },
-        ) {
-            AppIcon("new_tab", size = 18.dp, fallback = "+")
-            Spacer(Modifier.width(6.dp))
-            Text("Add server")
-        }
-
-        Button(
-            onClick = {
-                persist()
-                vm.testMcp()
-            },
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            AppIcon("save", size = 18.dp, fallback = "\ud83d\udcbe")
-            Spacer(Modifier.width(6.dp))
-            Text("Save and test connection")
-        }
-        if (vm.mcpStatus.isNotBlank()) Text(vm.mcpStatus, style = MaterialTheme.typography.bodySmall)
-        Spacer(Modifier.height(24.dp))
     }
 }

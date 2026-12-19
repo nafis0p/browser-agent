@@ -31,11 +31,16 @@ data class Accent(val key: String, val name: String, val argb: Long)
 
 val ACCENTS: List<Accent> = listOf(
     Accent("orange", "Orange", 0xFFFB542B),
-    Accent("blue", "Blue", 0xFF1A73E8),
-    Accent("violet", "Violet", 0xFF7C4DFF),
-    Accent("green", "Green", 0xFF2E7D32),
+    Accent("red", "Red", 0xFFE53935),
     Accent("pink", "Pink", 0xFFD81B60),
+    Accent("violet", "Violet", 0xFF7C4DFF),
+    Accent("indigo", "Indigo", 0xFF3949AB),
+    Accent("blue", "Blue", 0xFF1A73E8),
+    Accent("cyan", "Cyan", 0xFF0097A7),
     Accent("teal", "Teal", 0xFF00796B),
+    Accent("green", "Green", 0xFF2E7D32),
+    Accent("amber", "Amber", 0xFFFFA000),
+    Accent("slate", "Slate", 0xFF546E7A),
 )
 
 /** Settings persisted in encrypted shared preferences (keys never stored in plain text). */

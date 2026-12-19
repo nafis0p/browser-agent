@@ -37,10 +37,13 @@ internal fun StartPage(
     onAskAi: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val prefs = vm.prefs
     val recent = vm.history.entries.distinctBy { it.url }.take(5)
-    val bg = rememberHomeBackground(vm.prefs)
+    val bg = rememberHomeBackground(prefs)
     val onBg = if (!bg.custom) cs.onSurface else if (bg.dark) Color.White else Color(0xFF15171A)
     val onBgMuted = if (!bg.custom) cs.onSurfaceVariant else onBg.copy(alpha = 0.78f)
+    val columns = prefs.startColumns.coerceIn(2, 4)
+    val greetingName = prefs.startGreetingName.trim()
 
     val bgImage = bg.image
     Box(Modifier.fillMaxSize().background(bg.brush ?: SolidColor(cs.background))) {
@@ -62,26 +65,28 @@ internal fun StartPage(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Spacer(Modifier.height(24.dp))
-            Text(
-                greeting(),
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                color = onBg,
-            )
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(if (prefs.startGreeting) 24.dp else 12.dp))
+            if (prefs.startGreeting) {
+                Text(
+                    if (greetingName.isEmpty()) greeting() else greeting() + ", " + greetingName,
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = onBg,
+                )
+                Spacer(Modifier.height(20.dp))
+            }
 
-            for (row in vm.shortcuts.chunked(3)) {
+            for (row in vm.shortcuts.chunked(columns)) {
                 Row(Modifier.fillMaxWidth()) {
                     for (s in row) {
                         ShortcutTile(s, onBg, Modifier.weight(1f)) { browser.load(s.url) }
                     }
-                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
             Spacer(Modifier.height(20.dp))
 
-            if (showAi) {
+            if (showAi && prefs.startAiCard) {
                 Card(Modifier.fillMaxWidth().clickable(onClick = onAskAi)) {
                     Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(
@@ -103,7 +108,7 @@ internal fun StartPage(
                 }
             }
 
-            if (recent.isNotEmpty()) {
+            if (prefs.startRecent && recent.isNotEmpty()) {
                 Spacer(Modifier.height(20.dp))
                 Text(
                     "Recently visited",

@@ -228,6 +228,7 @@ private fun BrowserPage(
         (vm.prefs.hideBarOnScroll && smoothDown && !address.editing && !browser.findOpen && !home &&
             browser.pageError == null)
     val blockShots = privateTab && vm.prefs.blockPrivateScreenshots
+    val showTabStrip = vm.prefs.showTabStrip
     // Swiping left or right on the toolbar switches to the next or previous tab.
     val swipeTabs = vm.prefs.swipeTabs && !address.editing
 
@@ -269,7 +270,7 @@ private fun BrowserPage(
                 Column {
                     // The tab strip is part of the toolbar block, so it also hides when the toolbar
                     // is hidden by scrolling (and in full screen).
-                    TabStrip(browser)
+                    if (showTabStrip) TabStrip(browser)
                     Column(
                         if (swipeTabs) {
                             // The gesture takes the pointer even when the touch starts on the
