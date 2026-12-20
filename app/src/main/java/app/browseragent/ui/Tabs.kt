@@ -755,7 +755,7 @@ internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
                             contentColor = cs.onError,
                         ),
                     ) {
-                        AppIcon("close", size = 18.dp, fallback = "\u2715")
+                        AppIcon("delete_bin", size = 18.dp, fallback = "\u2715")
                         Spacer(Modifier.width(6.dp))
                         Text("Delete (" + selectedTabs.size + ")")
                     }
