@@ -374,6 +374,9 @@ class BrowserController(context: Context) {
 
     private fun allTabs(): List<BrowserTab> = normalTabs + privateTabs
 
+    /** Every open tab, in the normal and in the private window (used by tab selection). */
+    fun allOpenTabs(): List<BrowserTab> = allTabs()
+
     /** Every tab in a group, in both the normal and the private window. */
     fun groupTabs(groupId: Int): List<BrowserTab> = allTabs().filter { it.groupId == groupId }
 
@@ -940,6 +943,30 @@ class BrowserController(context: Context) {
         }
         groups.remove(groupId)
         tabsChanged()
+    }
+
+    /**
+     * Bookmarks the real pages of the given tabs. Private tabs and internal pages are skipped so
+     * private browsing never leaks into the saved bookmarks. Returns how many new bookmarks were added.
+     */
+    fun bookmarkTabs(tabs: List<BrowserTab>): Int {
+        val marks = Bookmarks.get(appContext)
+        var added = 0
+        for (t in tabs) {
+            if (t.isPrivate || t.isHome) continue
+            val u = t.url.trim()
+            if (u.isBlank() || u == "about:blank" || u.startsWith("about:") || u.startsWith("moz-extension://")) continue
+            if (marks.isBookmarked(u)) continue
+            marks.add(t.title, u)
+            added++
+        }
+        return added
+    }
+
+    /** Bookmarks every page of a tab group (all normal tabs, both windows). */
+    fun bookmarkGroup(groupId: Int): Int {
+        if (!groups.containsKey(groupId)) return 0
+        return bookmarkTabs(groupTabs(groupId))
     }
 
     /** Closes every tab of the group (in both windows). The group goes with them. */

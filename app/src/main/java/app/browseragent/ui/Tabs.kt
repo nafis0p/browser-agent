@@ -93,11 +93,15 @@ internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
         TabsUiRequest.groupId = -1
     }
 
-    // The card that is being dragged, where it is in the list, and how far the finger moved it.
+    // The card that is being dragged, how far the finger moved it, and which group it is over.
     var dragId by remember { mutableStateOf<Int?>(null) }
-    var dragIndex by remember { mutableStateOf(-1) }
+    var dragExpectedIndex by remember { mutableStateOf(-1) }
+    var dragOverGroupId by remember { mutableStateOf(-1) }
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
     var lastDragEnd by remember { mutableStateOf(0L) }
+
+    // Tabs picked with the circle on their cards (for deleting or bookmarking together).
+    var selectedIds by remember { mutableStateOf(setOf<Int>()) }
 
     // Dialogs of tab groups: add a tab to a group, make a new group, rename / recolour a group.
     var groupPickerTab by remember { mutableStateOf<BrowserTab?>(null) }
@@ -107,10 +111,10 @@ internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
     val filtering = query.isNotBlank()
     val q = query.trim()
     val allTabs = browser.tabs
-    val windowGroups = browser.tabGroups.filter { g -> allTabs.any { it.groupId == g.id } }
-    val activeGroup = browser.tabGroups.firstOrNull { it.id == openGroupId }
-    val knownGroupIds = windowGroups.map { it.id }.toSet()
-    val ungrouped = allTabs.filter { it.groupId !in knownGroupIds }
+    val allGroups = browser.tabGroups
+    val activeGroup = allGroups.firstOrNull { it.id == openGroupId }
+    val ungrouped = allTabs.filter { browser.groupOf(it) == null }
+    val selectedTabs = browser.allOpenTabs().filter { it.id in selectedIds }
     val matches = allTabs.filter { t ->
         if (!filtering) {
             true
@@ -127,7 +131,12 @@ internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
     LaunchedEffect(openGroupId) {
         gridState.scrollToItem(0)
     }
+    LaunchedEffect(privateWindow, groupsMode, openGroupId) {
+        selectedIds = emptySet()
+    }
     LaunchedEffect(allTabs.map { it.id }) {
+        val alive = browser.allOpenTabs().map { it.id }.toSet()
+        if (selectedIds.any { it !in alive }) selectedIds = selectedIds.filter { it in alive }.toSet()
         val pick = groupPickerTab
         if (pick != null && allTabs.none { it.id == pick.id }) groupPickerTab = null
         val ng = newGroupTab
@@ -183,6 +192,35 @@ internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
     fun closeRight(t: BrowserTab) {
         val i = browser.tabs.indexOf(t)
         if (i >= 0) browser.closeTabsToRight(i)
+    }
+
+    fun togglePick(t: BrowserTab) {
+        selectedIds = if (t.id in selectedIds) selectedIds - t.id else selectedIds + t.id
+    }
+
+    fun deleteSelected() {
+        val targets = browser.allOpenTabs().filter { it.id in selectedIds }
+        if (targets.isEmpty()) {
+            selectedIds = emptySet()
+            return
+        }
+        selectedIds = emptySet()
+        for (t in targets) browser.closeTabObject(t)
+        val message = if (targets.size == 1) "Tab closed" else targets.size.toString() + " tabs closed"
+        Toast.makeText(ctx, message, Toast.LENGTH_SHORT).show()
+    }
+
+    fun bookmarkSelected() {
+        val targets = browser.allOpenTabs().filter { it.id in selectedIds }
+        val n = browser.bookmarkTabs(targets)
+        val message = if (n > 0) "Bookmarked " + n + (if (n == 1) " tab" else " tabs") else "No new pages to bookmark"
+        Toast.makeText(ctx, message, Toast.LENGTH_SHORT).show()
+    }
+
+    fun bookmarkGroupNow(groupId: Int) {
+        val n = browser.bookmarkGroup(groupId)
+        val message = if (n > 0) "Bookmarked " + n + (if (n == 1) " tab" else " tabs") + " from this group" else "No new pages to bookmark in this group"
+        Toast.makeText(ctx, message, Toast.LENGTH_SHORT).show()
     }
 
     fun limitReached() {
@@ -249,7 +287,11 @@ internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
                                 groupMenu = false
                                 editingGroup = activeGroup
                             }
-                            MenuRow("Ungroup", icon = "tabs") {
+                            MenuRow("Bookmark all tabs", icon = "bookmark") {
+                                groupMenu = false
+                                bookmarkGroupNow(activeGroup.id)
+                            }
+                            MenuRow("Disband group", icon = "tabs") {
                                 groupMenu = false
                                 browser.ungroup(activeGroup.id)
                                 openGroupId = -1
@@ -434,6 +476,8 @@ internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
                                 onCloseRight = { closeRight(t) },
                                 onGroup = { groupPickerTab = t },
                                 onUngroup = { browser.removeFromGroup(t) },
+                                picked = t.id in selectedIds,
+                                onPickToggle = { togglePick(t) },
                             )
                         }
                     }
@@ -477,6 +521,7 @@ internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
                                     onEdit = { editingGroup = g },
                                     onUngroup = { browser.ungroup(g.id) },
                                     onClose = { browser.closeGroup(g.id) },
+                                    onBookmarkAll = { bookmarkGroupNow(g.id) },
                                 )
                             }
                         }
@@ -515,12 +560,13 @@ internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
                                     onCloseRight = { closeRight(t) },
                                     onGroup = { groupPickerTab = t },
                                     onUngroup = if (t.groupId >= 0) ({ browser.removeFromGroup(t) }) else null,
+                                    picked = t.id in selectedIds,
+                                    onPickToggle = { togglePick(t) },
                                 )
                             }
                         }
                     }
                 } else {
-                    val dragAllowed = windowGroups.isEmpty()
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(2),
                         state = gridState,
@@ -529,7 +575,7 @@ internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        if (windowGroups.isNotEmpty()) {
+                        if (allGroups.isNotEmpty()) {
                             item(key = "groups-title", span = { GridItemSpan(maxLineSpan) }) {
                                 Text(
                                     "Tab groups",
@@ -538,9 +584,9 @@ internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
                                     modifier = Modifier.padding(start = 4.dp, top = 2.dp),
                                 )
                             }
-                            for (g in windowGroups) {
+                            for (g in allGroups) {
                                 item(key = "group-" + g.id, span = { GridItemSpan(maxLineSpan) }) {
-                                    val groupTabs = allTabs.filter { it.groupId == g.id }
+                                    val groupTabs = browser.groupTabs(g.id)
                                     GroupCard(
                                         group = g,
                                         tabs = groupTabs,
@@ -550,6 +596,8 @@ internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
                                         onEdit = { editingGroup = g },
                                         onUngroup = { browser.ungroup(g.id) },
                                         onClose = { browser.closeGroup(g.id) },
+                                        onBookmarkAll = { bookmarkGroupNow(g.id) },
+                                        dropTarget = dragOverGroupId == g.id,
                                     )
                                 }
                             }
@@ -567,53 +615,75 @@ internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
                         items(ungrouped, key = { it.id }) { t ->
                             val i = allTabs.indexOfFirst { it.id == t.id }
                             val dragging = dragId == t.id
-                            val dragModifier = if (!dragAllowed) {
-                                Modifier
-                            } else {
-                                Modifier.pointerInput(t.id) {
-                                    detectDragGesturesAfterLongPress(
-                                        onDragStart = {
-                                            dragId = t.id
-                                            dragIndex = i
-                                            dragOffset = Offset.Zero
-                                        },
-                                        onDrag = { change, delta ->
-                                            change.consume()
-                                            dragOffset += delta
-                                            val infos = gridState.layoutInfo.visibleItemsInfo
-                                            val me = infos.firstOrNull { it.key == t.id }
-                                            // After a move the layout is briefly old: wait until it catches up.
-                                            if (me != null && me.index == dragIndex) {
-                                                val cx = me.offset.x + me.size.width / 2f + dragOffset.x
-                                                val cy = me.offset.y + me.size.height / 2f + dragOffset.y
-                                                val hit = infos.firstOrNull {
-                                                    it.index != dragIndex &&
-                                                        cx >= it.offset.x && cx <= it.offset.x + it.size.width &&
-                                                        cy >= it.offset.y && cy <= it.offset.y + it.size.height
-                                                }
-                                                if (hit != null) {
-                                                    val shiftX = (me.offset.x - hit.offset.x).toFloat()
-                                                    val shiftY = (me.offset.y - hit.offset.y).toFloat()
-                                                    browser.moveTab(dragIndex, hit.index)
-                                                    dragOffset += Offset(shiftX, shiftY)
-                                                    dragIndex = hit.index
+                            val dragModifier = Modifier.pointerInput(t.id) {
+                                detectDragGesturesAfterLongPress(
+                                    onDragStart = {
+                                        dragId = t.id
+                                        dragExpectedIndex = gridState.layoutInfo.visibleItemsInfo
+                                            .firstOrNull { it.key == t.id }?.index ?: -1
+                                        dragOverGroupId = -1
+                                        dragOffset = Offset.Zero
+                                    },
+                                    onDrag = { change, delta ->
+                                        change.consume()
+                                        dragOffset += delta
+                                        val infos = gridState.layoutInfo.visibleItemsInfo
+                                        val me = infos.firstOrNull { it.key == t.id }
+                                        if (me != null && me.index == dragExpectedIndex) {
+                                            val cx = me.offset.x + me.size.width / 2f + dragOffset.x
+                                            val cy = me.offset.y + me.size.height / 2f + dragOffset.y
+                                            val hit = infos.firstOrNull {
+                                                it.key != t.id &&
+                                                    cx >= it.offset.x && cx <= it.offset.x + it.size.width &&
+                                                    cy >= it.offset.y && cy <= it.offset.y + it.size.height
+                                            }
+                                            val key = hit?.key
+                                            if (key is String && key.startsWith("group-")) {
+                                                dragOverGroupId = key.removePrefix("group-").toIntOrNull() ?: -1
+                                            } else {
+                                                dragOverGroupId = -1
+                                                if (key is Int && hit != null) {
+                                                    val from = browser.tabs.indexOfFirst { it.id == t.id }
+                                                    val to = browser.tabs.indexOfFirst { it.id == key }
+                                                    if (from >= 0 && to >= 0 && from != to) {
+                                                        browser.moveTab(from, to)
+                                                        dragOffset += Offset(
+                                                            (me.offset.x - hit.offset.x).toFloat(),
+                                                            (me.offset.y - hit.offset.y).toFloat(),
+                                                        )
+                                                        dragExpectedIndex = hit.index
+                                                    }
                                                 }
                                             }
-                                        },
-                                        onDragEnd = {
-                                            dragId = null
-                                            dragIndex = -1
-                                            dragOffset = Offset.Zero
-                                            lastDragEnd = System.currentTimeMillis()
-                                        },
-                                        onDragCancel = {
-                                            dragId = null
-                                            dragIndex = -1
-                                            dragOffset = Offset.Zero
-                                            lastDragEnd = System.currentTimeMillis()
-                                        },
-                                    )
-                                }
+                                        }
+                                    },
+                                    onDragEnd = {
+                                        val targetGroup = dragOverGroupId
+                                        val dragged = dragId?.let { id ->
+                                            browser.allOpenTabs().firstOrNull { it.id == id }
+                                        }
+                                        if (targetGroup >= 0 && dragged != null &&
+                                            browser.tabGroups.any { it.id == targetGroup }
+                                        ) {
+                                            val groupName = browser.tabGroups.firstOrNull { it.id == targetGroup }?.name
+                                            browser.addToGroup(dragged, targetGroup)
+                                            val message = "Added to " + groupName.orEmpty().ifBlank { "tab group" }
+                                            Toast.makeText(ctx, message, Toast.LENGTH_SHORT).show()
+                                        }
+                                        dragId = null
+                                        dragExpectedIndex = -1
+                                        dragOverGroupId = -1
+                                        dragOffset = Offset.Zero
+                                        lastDragEnd = System.currentTimeMillis()
+                                    },
+                                    onDragCancel = {
+                                        dragId = null
+                                        dragExpectedIndex = -1
+                                        dragOverGroupId = -1
+                                        dragOffset = Offset.Zero
+                                        lastDragEnd = System.currentTimeMillis()
+                                    },
+                                )
                             }
                             TabCard(
                                 t = t,
@@ -633,6 +703,8 @@ internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
                                 onCloseRight = { closeRight(t) },
                                 onGroup = { groupPickerTab = t },
                                 onUngroup = null,
+                                picked = t.id in selectedIds,
+                                onPickToggle = { togglePick(t) },
                                 modifier = Modifier
                                     .zIndex(if (dragging) 1f else 0f)
                                     .graphicsLayer {
@@ -656,7 +728,38 @@ internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (activeGroup != null) {
+                if (selectedTabs.isNotEmpty()) {
+                    IconButton(onClick = { selectedIds = emptySet() }) {
+                        AppIcon(
+                            "close",
+                            size = 20.dp,
+                            fallback = "\u2715",
+                            contentDescription = "Clear selection",
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = { bookmarkSelected() },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(24.dp),
+                    ) {
+                        AppIcon("bookmark", size = 18.dp)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Bookmark (" + selectedTabs.size + ")")
+                    }
+                    Button(
+                        onClick = { deleteSelected() },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(24.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = cs.error,
+                            contentColor = cs.onError,
+                        ),
+                    ) {
+                        AppIcon("close", size = 18.dp, fallback = "\u2715")
+                        Spacer(Modifier.width(6.dp))
+                        Text("Delete (" + selectedTabs.size + ")")
+                    }
+                } else if (activeGroup != null) {
                     OutlinedButton(
                         onClick = {
                             browser.ungroup(activeGroup.id)
@@ -667,7 +770,7 @@ internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
                     ) {
                         AppIcon("tabs", size = 18.dp, fallback = "\u25a6")
                         Spacer(Modifier.width(6.dp))
-                        Text("Ungroup")
+                        Text("Disband")
                     }
                     Button(
                         onClick = {
@@ -820,14 +923,19 @@ private fun GroupCard(
     onEdit: () -> Unit,
     onUngroup: () -> Unit,
     onClose: () -> Unit,
+    onBookmarkAll: () -> Unit,
+    dropTarget: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val accent = groupColor(group.color)
     var menu by remember { mutableStateOf(false) }
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = cs.surfaceContainerHigh,
-        border = BorderStroke(if (selected) 2.dp else 1.5.dp, if (selected) accent else accent.copy(alpha = 0.7f)),
+        color = if (dropTarget) accent.copy(alpha = 0.20f) else cs.surfaceContainerHigh,
+        border = BorderStroke(
+            if (dropTarget) 3.dp else if (selected) 2.dp else 1.5.dp,
+            if (dropTarget || selected) accent else accent.copy(alpha = 0.7f),
+        ),
         tonalElevation = 2.dp,
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable(onClick = onOpen),
     ) {
@@ -844,9 +952,10 @@ private fun GroupCard(
                     modifier = Modifier.weight(1f),
                 )
                 Text(
-                    tabs.size.toString() + if (tabs.size == 1) " tab" else " tabs",
+                    if (dropTarget) "Drop to add" else tabs.size.toString() + if (tabs.size == 1) " tab" else " tabs",
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = if (dropTarget) accent else cs.onSurfaceVariant,
+                    maxLines = 1,
                 )
                 Box {
                     Box(
@@ -866,7 +975,11 @@ private fun GroupCard(
                             menu = false
                             onEdit()
                         }
-                        MenuRow("Ungroup", icon = "tabs") {
+                        MenuRow("Bookmark all tabs", icon = "bookmark") {
+                            menu = false
+                            onBookmarkAll()
+                        }
+                        MenuRow("Disband group", icon = "tabs") {
                             menu = false
                             onUngroup()
                         }
@@ -928,6 +1041,8 @@ private fun TabCard(
     onCloseRight: () -> Unit,
     onGroup: () -> Unit,
     onUngroup: (() -> Unit)?,
+    picked: Boolean = false,
+    onPickToggle: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -952,6 +1067,7 @@ private fun TabCard(
         color = bg,
         tonalElevation = if (priv) 0.dp else 2.dp,
         border = when {
+            picked -> BorderStroke(2.5.dp, accent)
             selected -> BorderStroke(2.5.dp, accent)
             groupColor != null -> BorderStroke(1.5.dp, groupColor)
             else -> null
@@ -1087,6 +1203,31 @@ private fun TabCard(
                             fontSize = 11.sp,
                             color = muted,
                         )
+                    }
+                }
+                if (onPickToggle != null) {
+                    Spacer(Modifier.width(4.dp))
+                    Box(
+                        Modifier
+                            .size(24.dp)
+                            .clip(CircleShape)
+                            .background(if (picked) accent else Color.Transparent)
+                            .border(1.5.dp, if (picked) accent else muted, CircleShape)
+                            .clickable(
+                                onClickLabel = if (picked) "Deselect tab" else "Select tab",
+                                onClick = { onPickToggle?.invoke() },
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (picked) {
+                            AppIcon(
+                                "check",
+                                size = 14.dp,
+                                tint = if (priv) Color(0xFF1B1B1F) else cs.onPrimary,
+                                fallback = "\u2713",
+                                contentDescription = "Selected",
+                            )
+                        }
                     }
                 }
             }
