@@ -374,6 +374,53 @@ class BrowserController(context: Context) {
 
     private fun allTabs(): List<BrowserTab> = normalTabs + privateTabs
 
+    /** Every tab in a group, in both the normal and the private window. */
+    fun groupTabs(groupId: Int): List<BrowserTab> = allTabs().filter { it.groupId == groupId }
+
+    /** Shows a specific tab, switching windows when it belongs to the other one. */
+    fun selectTabObject(tab: BrowserTab): Boolean {
+        val list = windowTabs(tab.isPrivate)
+        val i = list.indexOf(tab)
+        if (i < 0) return false
+        if (privateWindow != tab.isPrivate) privateWindow = tab.isPrivate
+        showTab(i)
+        return true
+    }
+
+    /** Closes a specific tab, even when it is in the window that is not on screen. */
+    fun closeTabObject(tab: BrowserTab): Boolean {
+        val list = windowTabs(tab.isPrivate)
+        val i = list.indexOf(tab)
+        if (i < 0) return false
+        if (tab.isPrivate == privateWindow) {
+            closeTab(i)
+            return true
+        }
+        // The tab is in the other window: keep the window that is on screen where it is.
+        if (!tab.isPrivate && list.size == 1) {
+            val fresh = BrowserTab(nextTabId++, this, runtime)
+            list.clear()
+            list.add(fresh)
+            normalIndex = 0
+            thumbs.remove(tab.id)
+            tab.destroy()
+            tabsChanged()
+            return true
+        }
+        list.removeAt(i)
+        thumbs.remove(tab.id)
+        if (tab.isPrivate) {
+            if (i < privateIndex) privateIndex -= 1
+            if (privateIndex > list.lastIndex) privateIndex = list.lastIndex.coerceAtLeast(0)
+        } else {
+            if (i < normalIndex) normalIndex -= 1
+            if (normalIndex > list.lastIndex) normalIndex = list.lastIndex.coerceAtLeast(0)
+        }
+        tab.destroy()
+        tabsChanged()
+        return true
+    }
+
     private fun windowTabs(private: Boolean): SnapshotStateList<BrowserTab> =
         if (private) privateTabs else normalTabs
 
@@ -640,7 +687,7 @@ class BrowserController(context: Context) {
      * opened. Returns false when the add-on has no settings page or the tab limit is reached.
      */
     fun openExtensionSettings(ext: WebExtension): Boolean {
-        val url = ext.metaData?.optionsPageUrl?.takeIf { it.isNotBlank() }
+        val url = extensions.optionsPageUrl(ext)
         if (url == null) {
             Toast.makeText(appContext, "This extension has no settings page", Toast.LENGTH_SHORT).show()
             return false
@@ -895,26 +942,16 @@ class BrowserController(context: Context) {
         tabsChanged()
     }
 
-    /** Closes every tab of the group in the shown window. */
+    /** Closes every tab of the group (in both windows). The group goes with them. */
     fun closeGroup(groupId: Int) {
         if (!groups.containsKey(groupId)) return
-        val list = windowList
-        val victims = list.filter { it.groupId == groupId }
+        val victims = allTabs().filter { it.groupId == groupId }
         if (victims.isEmpty()) {
             groups.remove(groupId)
             tabsChanged()
             return
         }
-        if (list.size == victims.size) {
-            if (privateWindow) closeAllPrivateTabs() else closeAllTabs()
-            groups.remove(groupId)
-            tabsChanged()
-            return
-        }
-        for (v in victims) {
-            val i = list.indexOf(v)
-            if (i >= 0) closeTab(i)
-        }
+        for (v in victims) closeTabObject(v)
         groups.remove(groupId)
         tabsChanged()
     }

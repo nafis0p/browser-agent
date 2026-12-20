@@ -305,13 +305,71 @@ internal fun MenuRow(
 }
 
 /**
+ * The compact Chrome-style mode switch: normal tabs, incognito tabs, or tab groups. Used in the
+ * tab strip and reachable from the side menu, so the current mode can be changed at any time.
+ */
+@Composable
+internal fun TabModeMenuButton(
+    browser: BrowserController,
+    onOpenGroups: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        Row(
+            Modifier
+                .height(34.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .clickable { open = true }
+                .padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AppIcon(
+                if (browser.privateWindow) "incognito" else "tabs",
+                size = 17.dp,
+                tint = if (browser.privateWindow) Color(0xFFB39DFF) else cs.primary,
+                fallback = if (browser.privateWindow) "\ud83d\udd76" else "\u25a6",
+                contentDescription = "Switch between normal tabs, incognito and tab groups",
+            )
+            AppIcon("chevron-down", size = 12.dp, tint = cs.onSurfaceVariant, fallback = "\u25be")
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            MenuRow(
+                "Normal tabs (" + browser.normalTabCount() + ")",
+                checked = !browser.privateWindow,
+                icon = "tabs",
+                iconFallback = "\u25a6",
+            ) {
+                open = false
+                browser.showWindow(false)
+            }
+            MenuRow(
+                "Incognito (" + browser.privateTabCount() + ")",
+                checked = browser.privateWindow,
+                icon = "incognito",
+                iconFallback = "\ud83d\udd76",
+            ) {
+                open = false
+                browser.showWindow(true)
+            }
+            HorizontalDivider()
+            MenuRow("Tab groups (" + browser.tabGroups.size + ")", icon = "tabs", iconFallback = "\u25a6") {
+                open = false
+                onOpenGroups()
+            }
+        }
+    }
+}
+
+/**
  * A Chrome-desktop-style row of tabs above the address bar: each tab has its favicon, a truncated
  * title and a close button. Tapping a tab switches to it; the selected tab scrolls into view. It
  * lives inside the toolbar block, so it hides together with the address bar when the page is
  * scrolled down (and in full screen), and it uses the dark bar colours in private tabs.
  */
 @Composable
-internal fun TabStrip(browser: BrowserController) {
+internal fun TabStrip(browser: BrowserController, onOpenGroups: () -> Unit) {
     val tabs = browser.tabs
     if (tabs.isEmpty()) return
     val selected = browser.currentIndex.coerceIn(0, tabs.lastIndex)
@@ -320,24 +378,27 @@ internal fun TabStrip(browser: BrowserController) {
         if (tabs.isNotEmpty()) listState.animateScrollToItem(selected.coerceIn(0, tabs.lastIndex))
     }
     Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            // Fill the width while there are few tabs; with many tabs each keeps a usable width
-            // and the row scrolls sideways instead of squeezing titles away.
-            val per = maxWidth / tabs.size
-            val tabWidth = if (per < 128.dp) 128.dp else per
-            LazyRow(
-                state = listState,
-                modifier = Modifier.fillMaxWidth().height(38.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                itemsIndexed(tabs, key = { _, t -> t.id }) { i, t ->
-                    TabStripItem(
-                        tab = t,
-                        selected = i == selected,
-                        width = tabWidth,
-                        onClick = { browser.selectTab(i) },
-                        onClose = { browser.closeTab(i) },
-                    )
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            TabModeMenuButton(browser, onOpenGroups, Modifier.padding(start = 2.dp))
+            BoxWithConstraints(Modifier.weight(1f)) {
+                // Fill the width while there are few tabs; with many tabs each keeps a usable width
+                // and the row scrolls sideways instead of squeezing titles away.
+                val per = maxWidth / tabs.size
+                val tabWidth = if (per < 128.dp) 128.dp else per
+                LazyRow(
+                    state = listState,
+                    modifier = Modifier.fillMaxWidth().height(38.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    itemsIndexed(tabs, key = { _, t -> t.id }) { i, t ->
+                        TabStripItem(
+                            tab = t,
+                            selected = i == selected,
+                            width = tabWidth,
+                            onClick = { browser.selectTab(i) },
+                            onClose = { browser.closeTab(i) },
+                        )
+                    }
                 }
             }
         }

@@ -104,6 +104,7 @@ class MediaPlaybackManager(
     /** The Close button of the notification. */
     fun stop() {
         browser.stopPlayingMedia()
+        stopService()
     }
 
     /** Stops the service and notification (when the activity goes away). */

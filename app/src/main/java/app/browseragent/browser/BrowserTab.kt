@@ -351,7 +351,10 @@ class BrowserTab internal constructor(
                     lastLoadAt = System.currentTimeMillis()
                     this@BrowserTab.url = url
                     val newCookieSite = SitePermissions.siteOf(url)
-                    if (newCookieSite != cookieSite) clearIfCookiesBlocked(cookieSite)
+                    if (newCookieSite != cookieSite) {
+                        clearIfCookiesBlocked(cookieSite)
+                        clearIfForgetOnClose(cookieSite)
+                    }
                     cookieSite = newCookieSite
                     LoginHub.tabNavigated(this@BrowserTab)
                     if (owner.current === this@BrowserTab && !isPrivate) owner.noteUser("opened " + url.take(100))
@@ -494,13 +497,13 @@ class BrowserTab internal constructor(
     /** Pauses the page's media (used by the media notification and when leaving the app). */
     internal fun pauseMedia() {
         val ms = mediaSession ?: return
-        if (ms.isActive) ms.pause()
+        runCatching { ms.pause() }
     }
 
     /** Stops the page's media (used by the media notification). */
     internal fun stopMedia() {
         val ms = mediaSession ?: return
-        if (ms.isActive) ms.stop()
+        runCatching { if (ms.isActive) ms.stop() }
     }
 
     internal fun hasMediaSession(): Boolean = mediaSession != null
@@ -558,7 +561,7 @@ class BrowserTab internal constructor(
     internal fun resetSession() {
         val keep = if (isHome) "" else url
         clearMedia()
-        clearBlockedCookies()
+        clearClosedSiteData()
         handler.removeCallbacksAndMessages(null)
         if (opened) runCatching { session.close() }
         frames.clear()
@@ -706,7 +709,7 @@ class BrowserTab internal constructor(
 
     fun destroy() {
         clearMedia()
-        clearBlockedCookies()
+        clearClosedSiteData()
         handler.removeCallbacksAndMessages(null)
         owner.extensions.forget(id)
         if (opened) session.close()
@@ -714,15 +717,27 @@ class BrowserTab internal constructor(
 
     internal val siteSettings get() = owner.siteSettings
 
-    /** Removes the cookies and stored data of the site when the user chose to block them there. */
-    private fun clearIfCookiesBlocked(site: String) {
-        if (site.isNotBlank() && owner.siteSettings.blockCookies(site)) {
-            owner.extensions.siteData.clearCookiesAndData(site) {}
-        }
+    private fun clearSiteData(site: String) {
+        if (site.isNotBlank()) owner.extensions.siteData.clearCookiesAndData(site) {}
     }
 
-    internal fun clearBlockedCookies() {
-        clearIfCookiesBlocked(cookieSite)
+    /** Removes the cookies and stored data of the site when the user chose to block them there. */
+    private fun clearIfCookiesBlocked(site: String) {
+        if (site.isNotBlank() && owner.siteSettings.blockCookies(site)) clearSiteData(site)
+    }
+
+    /** Removes the site's data when the user chose "Forget me when I close the site". */
+    private fun clearIfForgetOnClose(site: String) {
+        if (site.isNotBlank() && owner.siteSettings.forgetOnClose(site)) clearSiteData(site)
+    }
+
+    /** The tab (and its site) is going away: clear its data if the user asked to block or forget it. */
+    internal fun clearClosedSiteData() {
+        val site = cookieSite
+        if (site.isBlank()) return
+        if (owner.siteSettings.blockCookies(site) || owner.siteSettings.forgetOnClose(site)) {
+            clearSiteData(site)
+        }
     }
 
     // ---------------------------------------------------------------- page zoom

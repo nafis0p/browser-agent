@@ -245,6 +245,34 @@ internal fun SideMenu(
                         onClose()
                         go(Page.TABS)
                     }
+                    // The same Chrome-like switch as the tab strip: normal tabs, incognito, groups.
+                    SideRow(
+                        "Normal tabs (" + browser.normalTabCount() + ")",
+                        icon = "tabs",
+                        fallback = "\u25a6",
+                        checked = !browser.privateWindow,
+                    ) {
+                        onClose()
+                        browser.showWindow(false)
+                    }
+                    SideRow(
+                        "Incognito (" + browser.privateTabCount() + ")",
+                        icon = "incognito",
+                        fallback = "\ud83d\udd76\ufe0f",
+                        checked = browser.privateWindow,
+                    ) {
+                        onClose()
+                        browser.showWindow(true)
+                    }
+                    SideRow(
+                        "Tab groups (" + browser.tabGroups.size + ")",
+                        icon = "tabs",
+                        fallback = "\u25a6",
+                    ) {
+                        onClose()
+                        TabsUiRequest.groups()
+                        go(Page.TABS)
+                    }
                     HorizontalDivider()
 
                     // Bookmark or un-bookmark the page that is shown, and the list of bookmarks.

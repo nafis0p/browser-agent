@@ -55,6 +55,8 @@ internal fun SiteInfoDialog(browser: BrowserController) {
     var page by remember(site) { mutableStateOf("root") }
     var confirmClear by remember { mutableStateOf(false) }
     val blocked = settings.blockCookies(site)
+    val cookieMode = settings.cookieMode(site)
+    val forgetOnClose = settings.forgetOnClose(site)
     val redirect = settings.appRedirect(site)
 
     fun close() {
@@ -67,20 +69,33 @@ internal fun SiteInfoDialog(browser: BrowserController) {
         browser.extensions.siteData.forgetFirefoxPermissions(site)
     }
 
-    fun setBlocked(block: Boolean) {
-        settings.chooseBlockCookies(site, block)
-        if (!block) {
-            Toast.makeText(ctx, "Cookies allowed on this site", Toast.LENGTH_SHORT).show()
-            return
+    fun chooseCookieMode(mode: String) {
+        settings.chooseCookieMode(site, mode)
+        if (mode == "all" || mode == "third") {
+            browser.extensions.siteData.clearCookiesAndData(site) { ok ->
+                Toast.makeText(
+                    ctx,
+                    if (ok) "Cookies cleared on this site" else "Cookie choice saved",
+                    Toast.LENGTH_SHORT,
+                ).show()
+                if (ok) browser.reload()
+            }
+        } else {
+            val message = when (mode) {
+                "allow" -> "Cookies allowed on this site"
+                else -> "Using the browser cookie setting"
+            }
+            Toast.makeText(ctx, message, Toast.LENGTH_SHORT).show()
         }
-        browser.extensions.siteData.clearCookiesAndData(site) { ok ->
-            Toast.makeText(
-                ctx,
-                if (ok) "Cookies blocked; site data cleared" else "Cookies blocked on this site",
-                Toast.LENGTH_SHORT,
-            ).show()
-            if (ok) browser.reload()
-        }
+    }
+
+    fun chooseForgetOnClose(forget: Boolean) {
+        settings.chooseForgetOnClose(site, forget)
+        Toast.makeText(
+            ctx,
+            if (forget) "This site's data will be cleared when you leave or close it" else "This site's data will be kept",
+            Toast.LENGTH_SHORT,
+        ).show()
     }
 
     if (page != "root") {
@@ -138,17 +153,47 @@ internal fun SiteInfoDialog(browser: BrowserController) {
                         }
                     }
                     "cookies" -> {
+                        Text(
+                            "Choose how cookies and site data are handled for " + site + ". These choices apply only to this site.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        CookieModeRow(
+                            title = "Use the browser setting",
+                            description = "Follows Settings > Privacy & security > Cookies and site data.",
+                            selected = cookieMode.isEmpty(),
+                            onClick = { chooseCookieMode("") },
+                        )
+                        CookieModeRow(
+                            title = "Block all cookies",
+                            description = "Cookies and stored data of this site are removed after each load and when you leave it.",
+                            selected = cookieMode == "all",
+                            onClick = { chooseCookieMode("all") },
+                        )
+                        CookieModeRow(
+                            title = "Block third-party cookies",
+                            description = "Cookies and stored data of this site are removed after each load and when you leave it, so other sites cannot keep using them.",
+                            selected = cookieMode == "third",
+                            onClick = { chooseCookieMode("third") },
+                        )
+                        CookieModeRow(
+                            title = "Allow all cookies",
+                            description = "This site can keep cookies and stored data until you clear them.",
+                            selected = cookieMode == "allow",
+                            onClick = { chooseCookieMode("allow") },
+                        )
+                        HorizontalDivider()
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text("Block cookies on this site", style = MaterialTheme.typography.titleSmall)
+                                Text("Forget me when I close the site", style = MaterialTheme.typography.titleSmall)
                                 Text(
-                                    "Cookies and stored data of this site are removed after each load and when you leave it.",
+                                    "Cookies and site data of this site are removed when you leave it, close its tab or close the browser.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                             Spacer(Modifier.width(10.dp))
-                            Switch(checked = blocked, onCheckedChange = { setBlocked(it) })
+                            Switch(checked = forgetOnClose, onCheckedChange = { chooseForgetOnClose(it) })
                         }
                         OutlinedButton(onClick = { confirmClear = true }, modifier = Modifier.fillMaxWidth()) {
                             AppIcon("close", size = 18.dp, fallback = "\u2715")
@@ -162,7 +207,7 @@ internal fun SiteInfoDialog(browser: BrowserController) {
                         )
                     }
                     "redirects" -> RedirectsPage(site, redirect, settings)
-                    else -> RootPage(tab.isPrivate, url, site, blocked, redirect) { page = it }
+                    else -> RootPage(tab.isPrivate, url, site, blocked, cookieMode, forgetOnClose, redirect) { page = it }
                 }
             }
         },
@@ -205,6 +250,8 @@ private fun RootPage(
     url: String,
     site: String,
     blocked: Boolean,
+    cookieMode: String,
+    forgetOnClose: Boolean,
     redirect: String,
     onOpen: (String) -> Unit,
 ) {
@@ -235,7 +282,13 @@ private fun RootPage(
             icon = "save",
             fallback = "\ud83c\udf6a",
             title = "Cookies and site data",
-            summary = if (blocked) "Blocked on this site" else "Uses the global cookie setting",
+            summary = when {
+                blocked && forgetOnClose -> "Blocked on this site \u00b7 forgets when you leave"
+                blocked -> "Blocked on this site"
+                cookieMode == "allow" -> if (forgetOnClose) "Allowed \u00b7 forgets when you leave" else "Allowed on this site"
+                forgetOnClose -> "Uses the global setting \u00b7 forgets when you leave"
+                else -> "Uses the global cookie setting"
+            },
         ) { onOpen("cookies") }
         InfoRow(
             icon = "open_in_app",
@@ -282,6 +335,33 @@ private fun InfoRow(
                 )
             }
             AppIcon("arrow-forward", size = 18.dp, tint = cs.onSurfaceVariant, fallback = "\u203a")
+        }
+    }
+}
+
+@Composable
+private fun CookieModeRow(
+    title: String,
+    description: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = if (selected) cs.secondaryContainer else cs.surfaceContainerHighest,
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick),
+    ) {
+        Row(
+            Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RadioButton(selected = selected, onClick = onClick)
+            Spacer(Modifier.width(6.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text(description, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+            }
         }
     }
 }

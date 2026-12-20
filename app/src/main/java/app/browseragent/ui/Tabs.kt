@@ -54,6 +54,17 @@ private fun groupColor(index: Int): Color = GROUP_COLORS[index.coerceIn(0, GROUP
 private val INCOGNITO_BG = Color(0xFF2B2A33)
 private val INCOGNITO_ACCENT = Color(0xFFB39DFF)
 
+/** Set before opening the tab switcher to jump straight to the tab-group view (or one group). */
+internal object TabsUiRequest {
+    var showGroups by mutableStateOf(false)
+    var groupId by mutableStateOf(-1)
+
+    fun groups() {
+        showGroups = true
+        groupId = -1
+    }
+}
+
 /**
  * The tab window, built like Chrome's modern tab switcher: a top bar with the tab count and
  * window switch, a grid of preview cards, tab groups, a search box and the New tab / Tab group
@@ -73,10 +84,14 @@ internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
 
     var query by remember { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
-    var windowMenu by remember { mutableStateOf(false) }
     var overflowMenu by remember { mutableStateOf(false) }
     var groupMenu by remember { mutableStateOf(false) }
-    var openGroupId by remember { mutableStateOf(-1) }
+    var groupsMode by remember { mutableStateOf(TabsUiRequest.showGroups) }
+    var openGroupId by remember { mutableStateOf(TabsUiRequest.groupId) }
+    LaunchedEffect(Unit) {
+        TabsUiRequest.showGroups = false
+        TabsUiRequest.groupId = -1
+    }
 
     // The card that is being dragged, where it is in the list, and how far the finger moved it.
     var dragId by remember { mutableStateOf<Int?>(null) }
@@ -93,7 +108,7 @@ internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
     val q = query.trim()
     val allTabs = browser.tabs
     val windowGroups = browser.tabGroups.filter { g -> allTabs.any { it.groupId == g.id } }
-    val activeGroup = windowGroups.firstOrNull { it.id == openGroupId }
+    val activeGroup = browser.tabGroups.firstOrNull { it.id == openGroupId }
     val knownGroupIds = windowGroups.map { it.id }.toSet()
     val ungrouped = allTabs.filter { it.groupId !in knownGroupIds }
     val matches = allTabs.filter { t ->
@@ -106,8 +121,8 @@ internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
         }
     }
 
-    LaunchedEffect(openGroupId, windowGroups) {
-        if (openGroupId != -1 && activeGroup == null) openGroupId = -1
+    LaunchedEffect(openGroupId, browser.tabGroups.toList()) {
+        if (openGroupId != -1 && browser.tabGroups.none { it.id == openGroupId }) openGroupId = -1
     }
     LaunchedEffect(openGroupId) {
         gridState.scrollToItem(0)
@@ -121,7 +136,9 @@ internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
         if (ed != null && browser.tabGroups.none { it.id == ed.id }) editingGroup = null
     }
 
-    BackHandler(enabled = openGroupId != -1) { openGroupId = -1 }
+    BackHandler(enabled = openGroupId != -1 || groupsMode) {
+        if (openGroupId != -1) openGroupId = -1 else groupsMode = false
+    }
 
     // Closes one tab and offers to undo it.
     fun closeAt(index: Int) {
@@ -140,21 +157,22 @@ internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
     }
 
     fun openTab(t: BrowserTab) {
-        val i = browser.tabs.indexOf(t)
-        if (i >= 0) {
-            browser.selectTab(i)
-            onDone()
-        }
+        if (browser.selectTabObject(t)) onDone()
     }
 
     fun closeTab(t: BrowserTab) {
         val i = browser.tabs.indexOf(t)
-        if (i >= 0) closeAt(i)
+        if (i >= 0) closeAt(i) else browser.closeTabObject(t)
     }
 
     fun duplicate(t: BrowserTab) {
         val i = browser.tabs.indexOf(t)
-        if (i >= 0) browser.duplicateTab(i)
+        if (i >= 0) {
+            browser.duplicateTab(i)
+        } else {
+            // A group can hold tabs of the other window too: duplicate it there, behind the scenes.
+            browser.openInBackground(if (t.isHome) "about:blank" else t.url, t.isPrivate)
+        }
     }
 
     fun closeOthers(t: BrowserTab) {
@@ -191,12 +209,24 @@ internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
                 Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = { if (activeGroup != null) openGroupId = -1 else onDone() }) {
+                IconButton(
+                    onClick = {
+                        when {
+                            activeGroup != null -> openGroupId = -1
+                            groupsMode -> groupsMode = false
+                            else -> onDone()
+                        }
+                    },
+                ) {
                     AppIcon(
                         "arrow-back",
                         size = 22.dp,
                         fallback = "\u2190",
-                        contentDescription = if (activeGroup != null) "Back to all tabs" else "Back",
+                        contentDescription = when {
+                            activeGroup != null -> "Back to all tabs"
+                            groupsMode -> "Back to tabs"
+                            else -> "Back"
+                        },
                     )
                 }
                 if (activeGroup != null) {
@@ -233,56 +263,67 @@ internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
                         }
                     }
                 } else {
-                    Box {
-                        Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = cs.surfaceContainerHigh,
-                            modifier = Modifier.clip(RoundedCornerShape(20.dp)).clickable { windowMenu = true },
-                        ) {
-                            Row(
-                                Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                AppIcon(
-                                    if (privateWindow) "incognito" else "tabs",
-                                    size = 18.dp,
-                                    tint = if (privateWindow) INCOGNITO_ACCENT else cs.primary,
-                                    fallback = if (privateWindow) "\ud83d\udd76" else "\u25a6",
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    if (privateWindow) "Private" else "Tabs",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                Spacer(Modifier.width(5.dp))
-                                Text(allTabs.size.toString(), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
-                            }
-                        }
-                        DropdownMenu(expanded = windowMenu, onDismissRequest = { windowMenu = false }) {
-                            MenuRow("Tabs (" + normalCount + ")", checked = !privateWindow, icon = "tabs") {
-                                windowMenu = false
-                                if (privateWindow) browser.showWindow(false)
-                            }
-                            MenuRow("Private (" + privateCount + ")", checked = privateWindow, icon = "incognito") {
-                                windowMenu = false
-                                if (!privateWindow) browser.showWindow(true)
-                            }
-                        }
-                    }
-                    Spacer(Modifier.weight(1f))
-                    IconButton(
-                        onClick = {
-                            searching = !searching
-                            if (!searching) query = ""
-                        },
+                    // The Chrome-style mode switch: normal tabs, incognito, or tab groups, at any time.
+                    Row(
+                        Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        AppIcon(
-                            if (searching) "close" else "search",
-                            size = 20.dp,
-                            fallback = if (searching) "\u2715" else "\ud83d\udd0d",
-                            contentDescription = if (searching) "Close tab search" else "Find a tab",
+                        ModeChip(
+                            label = "Normal",
+                            count = normalCount,
+                            icon = "tabs",
+                            fallback = "\u25a6",
+                            selected = !privateWindow && !groupsMode,
+                            onClick = {
+                                groupsMode = false
+                                openGroupId = -1
+                                if (privateWindow) browser.showWindow(false)
+                            },
                         )
+                        ModeChip(
+                            label = "Incognito",
+                            count = privateCount,
+                            icon = "incognito",
+                            fallback = "\ud83d\udd76",
+                            selected = privateWindow && !groupsMode,
+                            accent = INCOGNITO_ACCENT,
+                            onClick = {
+                                groupsMode = false
+                                openGroupId = -1
+                                if (!privateWindow) browser.showWindow(true)
+                            },
+                        )
+                        ModeChip(
+                            label = "Tab groups",
+                            count = browser.tabGroups.size,
+                            icon = "tabs",
+                            fallback = "\u25a6",
+                            selected = groupsMode,
+                            onClick = {
+                                openGroupId = -1
+                                groupsMode = true
+                                searching = false
+                                query = ""
+                            },
+                        )
+                    }
+                    if (!groupsMode) {
+                        IconButton(
+                            onClick = {
+                                searching = !searching
+                                if (!searching) query = ""
+                            },
+                        ) {
+                            AppIcon(
+                                if (searching) "close" else "search",
+                                size = 20.dp,
+                                fallback = if (searching) "\u2715" else "\ud83d\udd0d",
+                                contentDescription = if (searching) "Close tab search" else "Find a tab",
+                            )
+                        }
+                    } else {
+                        Spacer(Modifier.width(8.dp))
                     }
                     Box {
                         IconButton(onClick = { overflowMenu = true }) {
@@ -337,7 +378,7 @@ internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
                 }
             }
 
-            if (activeGroup == null && searching) {
+            if (activeGroup == null && !groupsMode && searching) {
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
@@ -367,7 +408,7 @@ internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
             // ---------------------------------------------------------------- tab grid
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (activeGroup != null) {
-                    val groupTabs = allTabs.filter { it.groupId == activeGroup.id }
+                    val groupTabs = browser.groupTabs(activeGroup.id)
                     val accent = groupColor(activeGroup.color)
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(2),
@@ -384,8 +425,8 @@ internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
                                 thumb = browser.thumbs[t.id],
                                 groupColor = accent,
                                 groupName = activeGroup.name,
-                                canCloseOthers = allTabs.size > 1,
-                                canCloseRight = browser.tabs.indexOf(t) < browser.tabs.lastIndex,
+                                canCloseOthers = browser.tabs.size > 1 && browser.tabs.any { it.id == t.id },
+                                canCloseRight = browser.tabs.indexOf(t) in 0 until browser.tabs.lastIndex,
                                 onOpen = { openTab(t) },
                                 onClose = { closeTab(t) },
                                 onDuplicate = { duplicate(t) },
@@ -394,6 +435,50 @@ internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
                                 onGroup = { groupPickerTab = t },
                                 onUngroup = { browser.removeFromGroup(t) },
                             )
+                        }
+                    }
+                } else if (groupsMode) {
+                    val groups = browser.tabGroups
+                    if (groups.isEmpty()) {
+                        EmptyState(
+                            icon = "tabs",
+                            title = "No tab groups",
+                            message = "Create a tab group from the Tab group button below, then add tabs to keep related pages together.",
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(2),
+                            state = gridState,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            item(key = "groups-count", span = { GridItemSpan(maxLineSpan) }) {
+                                Text(
+                                    groups.size.toString() + if (groups.size == 1) " tab group" else " tab groups",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = cs.onSurfaceVariant,
+                                    modifier = Modifier.padding(start = 4.dp, top = 2.dp),
+                                )
+                            }
+                            items(groups, key = { g -> "group-" + g.id }) { g ->
+                                val groupTabs = browser.groupTabs(g.id)
+                                GroupCard(
+                                    group = g,
+                                    tabs = groupTabs,
+                                    thumbs = browser.thumbs,
+                                    selected = groupTabs.any { it.id == browser.current.id },
+                                    onOpen = {
+                                        openGroupId = g.id
+                                        groupsMode = false
+                                    },
+                                    onEdit = { editingGroup = g },
+                                    onUngroup = { browser.ungroup(g.id) },
+                                    onClose = { browser.closeGroup(g.id) },
+                                )
+                            }
                         }
                     }
                 } else if (filtering) {
@@ -664,6 +749,43 @@ internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
                 editingGroup = null
             },
         )
+    }
+}
+
+/** One of the mode chips at the top of the tab switcher: Normal, Incognito or Tab groups. */
+@Composable
+private fun ModeChip(
+    label: String,
+    count: Int,
+    icon: String,
+    fallback: String,
+    selected: Boolean,
+    accent: Color? = null,
+    onClick: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val color = accent ?: cs.primary
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = if (selected) color.copy(alpha = 0.18f) else cs.surfaceContainerHigh,
+        border = if (selected) BorderStroke(1.dp, color.copy(alpha = 0.7f)) else null,
+        modifier = Modifier.clip(RoundedCornerShape(20.dp)).clickable(onClick = onClick),
+    ) {
+        Row(
+            Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AppIcon(icon, size = 16.dp, tint = if (selected) color else cs.onSurfaceVariant, fallback = fallback)
+            Spacer(Modifier.width(5.dp))
+            Text(
+                label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (selected) color else cs.onSurface,
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(count.toString(), style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+        }
     }
 }
 
@@ -981,7 +1103,7 @@ private fun GroupPickerDialog(
     onNewGroup: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val groups = browser.tabGroups.filter { g -> browser.tabs.any { it.groupId == g.id } }
+    val groups = browser.tabGroups
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Tab group") },
@@ -997,7 +1119,7 @@ private fun GroupPickerDialog(
                 if (groups.isNotEmpty()) {
                     Text("Add to a group", style = MaterialTheme.typography.labelLarge)
                     for (g in groups) {
-                        val count = browser.tabs.count { it.groupId == g.id }
+                        val count = browser.groupTabs(g.id).size
                         val active = tab.groupId == g.id
                         Surface(
                             shape = RoundedCornerShape(12.dp),

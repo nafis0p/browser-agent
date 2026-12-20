@@ -19,6 +19,14 @@ import app.browseragent.browser.MediaPlaybackManager
 class MediaPlaybackService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        // The browser was swiped away from the recent apps screen: stop playback and the service
+        // instead of leaving audio running with no browser window to return to.
+        MediaPlaybackManager.current?.stop()
+        stopSelf()
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val notification: Notification = MediaPlaybackManager.current?.notification()
             ?: NotificationCompat.Builder(this, MediaPlaybackManager.CHANNEL)

@@ -109,6 +109,11 @@ class MainActivity : ComponentActivity() {
         // Cookie policy, https-only mode, privacy signal and text size go into the Firefox engine now
         // and whenever the user changes them. Cookies can be cleared from the settings.
         browser.extensions.siteData.applySettings(this)
+        // Sites with "Forget me when I close the site" are cleared once at the start of a new
+        // session, in case the app was killed without its tabs being destroyed first.
+        for (site in browser.siteSettings.forgetSites()) {
+            browser.extensions.siteData.clearCookiesAndData(site) {}
+        }
         vm.prefs.onRuntimeChanged = { browser.extensions.siteData.applySettings(this) }
         vm.prefs.onClearData = { done -> browser.extensions.siteData.clearEverything(done) }
         vm.prefs.onForgetPermissions = { site ->

@@ -112,6 +112,14 @@ class Extensions(private val runtime: GeckoRuntime, context: Context) {
     /** True when the user allowed this add-on to run in private tabs. */
     fun allowsInPrivate(id: String): Boolean = privateAllowed[id] == true
 
+    /**
+     * The add-on's settings page, from its metadata or from the cached list (some callbacks carry
+     * an extension object whose metadata is not filled in yet).
+     */
+    fun optionsPageUrl(ext: WebExtension): String? =
+        ext.metaData?.optionsPageUrl?.takeIf { it.isNotBlank() }
+            ?: installed.firstOrNull { it.id == ext.id }?.optionsUrl?.takeIf { it.isNotBlank() }
+
     /** Turns "Allow in private tabs" on or off for one add-on and saves the choice. */
     fun setAllowedInPrivate(item: ExtItem, allow: Boolean) {
         if (allowsInPrivate(item.id) == allow) return
@@ -293,8 +301,21 @@ class Extensions(private val runtime: GeckoRuntime, context: Context) {
                 override fun onKill(s: GeckoSession) { closePopupFor(s) }
             },
         )
-        session.open(runtime)
+        // A panel may open its settings page (or another page) with window.open or a target=_blank
+        // link. Without this delegate that request has nowhere to go and the button seems dead.
+        session.setNavigationDelegate(
+            object : GeckoSession.NavigationDelegate {
+                override fun onNewSession(s: GeckoSession, uri: String): GeckoResult<GeckoSession>? {
+                    if (popup?.session === s) closePopup()
+                    val next = newExtensionTab?.invoke(null, true)
+                        ?: return GeckoResult.fromValue<GeckoSession>(null)
+                    return GeckoResult.fromValue(next)
+                }
+            },
+        )
+        // Set it before opening so a very fast page cannot close itself before it is tracked.
         popup = PopupInfo(extension.id, nameOf(extension), extension.metaData?.icon, session)
+        session.open(runtime)
         return GeckoResult.fromValue(session)
     }
 

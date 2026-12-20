@@ -5,15 +5,15 @@ The second release.
 **Install:** download `browser-agent-v2.0.0.apk` below and open it (Android 8.0 or newer). The `SHA256SUMS.txt` file lets you check the download.
 
 **What's new**
-- Tab groups: create and name a group, pick a colour, add tabs, open the grouped tabs together, then edit, ungroup or close the whole group.
+- Tab groups: create and name a group, pick a colour, add tabs, open the grouped tabs together, then edit, ungroup or close the whole group. Normal tabs, Incognito and Tab groups are always one tap away from the tab switcher, the tab strip mode button and the side menu.
 - AI in private tabs (optional, off by default): when on, AI chat and Ask AI on videos work in private tabs too, and private-tab chats are never saved to AI chat history.
 - Incognito notification: while private tabs are open, an ongoing "Incognito is open" notification lets you close all of them with one tap.
-- Background media playback: audio and video keep playing when you switch tabs or leave the app, with notification controls to pause or stop. Turn it off under Settings > Tabs & gestures > Media if you prefer media to pause when you leave.
+- Background media playback: audio and video keep playing when you switch tabs or leave the app, with notification controls to pause or stop. Playback stops when the browser is swiped away from recent apps, and the Close button stops both the media and the playback notification. Turn it off under Settings > Tabs & gestures > Media if you prefer media to pause when you leave.
 - Per-page orientation locks: pages that ask for portrait or landscape rotate the screen only when they ask, instead of forcing landscape everywhere.
-- Site panel pages for permissions, cookies and site data, and app redirects.
+- Site panel pages for permissions, cookies and site data, and app redirects. Cookies can be set per site to follow the browser setting, block all cookies, block third-party cookies, allow all cookies, or "Forget me when I close the site", alongside a clear button.
 - Top tab bar like Chrome desktop (favicon, truncated title and close button) that switches tabs and hides together with the toolbar when scroll-to-hide is on.
 - Move a private tab to a normal tab from the browser menu, the private start page or the private tab overview (same address, fresh normal tab; the private session is closed).
-- Extension fixes: every extension has its own "Allow in private tabs" switch (off by default), extension settings pages open directly in a tab, and extension popups close reliably (including when the extension opens its own settings page).
+- Extension fixes: every extension has its own "Allow in private tabs" switch (off by default), extension settings pages open directly in a tab (including from a button inside the extension popup), and extension popups close reliably (including when the extension opens its own settings page).
 - Final UI polish: consistent icons across the app, clearer password and control buttons, download and AI controls, and cleaner empty states.
 - Redesigned built-in error pages: a cleaner no-network page and 404 page with the address, clear actions and helpful suggestions.
 - New appearance and start-page customization: a pure black mode for OLED screens in dark theme, a custom accent colour with RGB sliders alongside more colour presets, show or hide the top tab strip and the toolbar AI button, and start-page options for the greeting with an optional name, recently visited pages, the AI card, 2/3/4 shortcut columns, backgrounds and text size.

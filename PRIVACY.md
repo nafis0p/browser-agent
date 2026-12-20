@@ -20,6 +20,7 @@ Browser Agent has no server of its own and collects nothing about you. Everythin
 - Stop AI in private tabs: the same page, "AI in private tabs" (off by default).
 - Do not tell the AI what you do by hand: the same page.
 - Turn background media playback off: Settings > Tabs & gestures > Media.
+- Forget a site's cookies when you leave it: open the shield in the address bar > Cookies and site data > "Forget me when I close the site", or block its cookies there.
 - Stop an extension in private tabs: Extensions > Allow in private tabs (off by default for every extension).
 - Clear history, cookies, site data, AI chats: Settings > Privacy & security.
 
