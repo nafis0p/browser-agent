@@ -40,8 +40,10 @@ private fun SField(
     label: String,
     value: String,
     secret: Boolean = false,
+    done: Boolean = false,
     onChange: (String) -> Unit,
 ) {
+    val kb = if (done) formDone() else formNext()
     OutlinedTextField(
         value = value,
         onValueChange = onChange,
@@ -50,6 +52,8 @@ private fun SField(
         shape = RoundedCornerShape(14.dp),
         modifier = Modifier.fillMaxWidth(),
         visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
+        keyboardOptions = kb.options,
+        keyboardActions = kb.actions,
     )
 }
 
@@ -155,6 +159,7 @@ fun SettingsScreen(vm: AgentViewModel) {
                                 if (r.custom) "Value" else "\$" + r.key,
                                 r.value,
                                 secret = isSecretKey(r.key),
+                                done = true,
                             ) { v ->
                                 rows = rows.map { if (it.id == r.id) it.copy(value = v) else it }
                                 vaultNote = ""
@@ -167,7 +172,7 @@ fun SettingsScreen(vm: AgentViewModel) {
                                             vaultNote = ""
                                         },
                                     ) {
-                                        AppIcon("close", size = 16.dp, fallback = "\u2715")
+                                        AppIcon("delete_bin", size = 16.dp, fallback = "\ud83d\uddd1")
                                         Spacer(Modifier.width(4.dp))
                                         Text("Delete")
                                     }
@@ -210,7 +215,7 @@ fun SettingsScreen(vm: AgentViewModel) {
                     },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    AppIcon("close", size = 18.dp, fallback = "\u2715")
+                    AppIcon("delete_bin", size = 18.dp, fallback = "\ud83d\uddd1")
                     Spacer(Modifier.width(6.dp))
                     Text("Clear all personal data")
                 }

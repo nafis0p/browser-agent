@@ -38,8 +38,10 @@ private fun Field(
     label: String,
     value: String,
     secret: Boolean = false,
+    done: Boolean = false,
     onChange: (String) -> Unit,
 ) {
+    val kb = if (done) formDone() else formNext()
     OutlinedTextField(
         value = value,
         onValueChange = onChange,
@@ -48,6 +50,8 @@ private fun Field(
         shape = RoundedCornerShape(14.dp),
         modifier = Modifier.fillMaxWidth(),
         visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
+        keyboardOptions = kb.options,
+        keyboardActions = kb.actions,
     )
 }
 
@@ -93,7 +97,7 @@ internal fun ProvidersScreen(vm: AgentViewModel) {
                                 providers = providers.map { if (it.id == p.id) it.copy(baseUrl = v) else it }
                                 saved = false
                             }
-                            Field("API key", p.apiKey, secret = true) { v ->
+                            Field("API key", p.apiKey, secret = true, done = true) { v ->
                                 providers = providers.map { if (it.id == p.id) it.copy(apiKey = v) else it }
                                 saved = false
                             }
@@ -104,7 +108,7 @@ internal fun ProvidersScreen(vm: AgentViewModel) {
                                         saved = false
                                     },
                                 ) {
-                                    AppIcon("close", size = 16.dp, fallback = "\u2715")
+                                    AppIcon("delete_bin", size = 16.dp, fallback = "\ud83d\uddd1")
                                     Spacer(Modifier.width(4.dp))
                                     Text("Delete provider")
                                 }
@@ -162,7 +166,7 @@ internal fun ProvidersScreen(vm: AgentViewModel) {
                                         saved = false
                                     },
                                 ) {
-                                    AppIcon("close", size = 16.dp, fallback = "\u2715")
+                                    AppIcon("delete_bin", size = 16.dp, fallback = "\ud83d\uddd1")
                                     Spacer(Modifier.width(4.dp))
                                     Text("Delete model")
                                 }
@@ -318,7 +322,7 @@ internal fun McpScreen(vm: AgentViewModel) {
                             Field("Header name", s.headerName) { v ->
                                 servers = servers.map { if (it.id == s.id) it.copy(headerName = v) else it }
                             }
-                            Field("Header value (e.g. Bearer your-token)", s.headerValue, secret = true) { v ->
+                            Field("Header value (e.g. Bearer your-token)", s.headerValue, secret = true, done = true) { v ->
                                 servers = servers.map { if (it.id == s.id) it.copy(headerValue = v) else it }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -332,7 +336,7 @@ internal fun McpScreen(vm: AgentViewModel) {
                                 Text("Enabled")
                                 Spacer(Modifier.weight(1f))
                                 TextButton(onClick = { servers = servers.filter { it.id != s.id } }) {
-                                    AppIcon("close", size = 16.dp, fallback = "\u2715")
+                                    AppIcon("delete_bin", size = 16.dp, fallback = "\ud83d\uddd1")
                                     Spacer(Modifier.width(4.dp))
                                     Text("Delete")
                                 }

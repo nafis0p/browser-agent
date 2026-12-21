@@ -660,7 +660,7 @@ internal fun AppearanceSettings(vm: AgentViewModel, prefs: AppPrefs) {
                             }
                             if (prefs.homeBgImage.isNotEmpty()) {
                                 TextButton(onClick = { prefs.chooseHomeBgImage("") }) {
-                                    AppIcon("close", size = 18.dp, fallback = "\u2715")
+                                    AppIcon("delete_bin", size = 18.dp, fallback = "\ud83d\uddd1")
                                     Spacer(Modifier.width(6.dp))
                                     Text("Remove")
                                 }
@@ -703,6 +703,7 @@ internal fun HomeSettings(vm: AgentViewModel, prefs: AppPrefs) {
             "\u2302",
         ) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                val homeKb = formDone()
                 OutlinedTextField(
                     value = homepage,
                     onValueChange = { homepage = it },
@@ -711,6 +712,8 @@ internal fun HomeSettings(vm: AgentViewModel, prefs: AppPrefs) {
                     placeholder = { Text("https://example.com") },
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = homeKb.options,
+                    keyboardActions = homeKb.actions,
                 )
                 Button(
                     onClick = {
@@ -742,6 +745,7 @@ internal fun HomeSettings(vm: AgentViewModel, prefs: AppPrefs) {
             )
             if (prefs.startGreeting) {
                 Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp)) {
+                    val nameKb = formDone()
                     OutlinedTextField(
                         value = prefs.startGreetingName,
                         onValueChange = { prefs.chooseStartGreetingName(it) },
@@ -750,6 +754,8 @@ internal fun HomeSettings(vm: AgentViewModel, prefs: AppPrefs) {
                         placeholder = { Text("e.g. Alex") },
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth(),
+                        keyboardOptions = nameKb.options,
+                        keyboardActions = nameKb.actions,
                     )
                 }
             }
@@ -814,11 +820,12 @@ internal fun HomeSettings(vm: AgentViewModel, prefs: AppPrefs) {
                                     modifier = Modifier.weight(1f),
                                 )
                                 TextButton(onClick = { rows = rows.filter { it.id != r.id } }) {
-                                    AppIcon("close", size = 16.dp, fallback = "\u2715")
+                                    AppIcon("delete_bin", size = 16.dp, fallback = "\ud83d\uddd1")
                                     Spacer(Modifier.width(4.dp))
                                     Text("Remove")
                                 }
                             }
+                            val titleKb = formNext()
                             OutlinedTextField(
                                 value = r.title,
                                 onValueChange = { v ->
@@ -828,7 +835,10 @@ internal fun HomeSettings(vm: AgentViewModel, prefs: AppPrefs) {
                                 singleLine = true,
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier.fillMaxWidth(),
+                                keyboardOptions = titleKb.options,
+                                keyboardActions = titleKb.actions,
                             )
+                            val urlKb = formDone()
                             OutlinedTextField(
                                 value = r.url,
                                 onValueChange = { v ->
@@ -838,6 +848,8 @@ internal fun HomeSettings(vm: AgentViewModel, prefs: AppPrefs) {
                                 singleLine = true,
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier.fillMaxWidth(),
+                                keyboardOptions = urlKb.options,
+                                keyboardActions = urlKb.actions,
                             )
                         }
                     }
@@ -924,7 +936,7 @@ internal fun SearchSettings(vm: AgentViewModel, prefs: AppPrefs) {
                                 if (selected) vm.chooseSearch("duckduckgo", "")
                             },
                         ) {
-                            AppIcon("close", size = 16.dp, fallback = "\u2715")
+                            AppIcon("delete_bin", size = 16.dp, fallback = "\ud83d\uddd1")
                             Spacer(Modifier.width(4.dp))
                             Text("Delete")
                         }
@@ -961,6 +973,7 @@ internal fun SearchSettings(vm: AgentViewModel, prefs: AppPrefs) {
                         "address that already contains %s. The suggestions address returns ideas while you type " +
                         "(OpenSearch format); leave it empty for no suggestions.",
                 )
+                val engineNameKb = formNext()
                 OutlinedTextField(
                     value = newName,
                     onValueChange = { newName = it },
@@ -968,7 +981,10 @@ internal fun SearchSettings(vm: AgentViewModel, prefs: AppPrefs) {
                     label = { Text("Name (optional)") },
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = engineNameKb.options,
+                    keyboardActions = engineNameKb.actions,
                 )
+                val engineUrlKb = formNext()
                 OutlinedTextField(
                     value = newUrl,
                     onValueChange = { newUrl = it },
@@ -977,6 +993,8 @@ internal fun SearchSettings(vm: AgentViewModel, prefs: AppPrefs) {
                     placeholder = { Text("https://example.com/search?q=test") },
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = engineUrlKb.options,
+                    keyboardActions = engineUrlKb.actions,
                 )
                 if (newUrl.isNotBlank()) {
                     val preview = toSearchTemplate(newUrl)
@@ -990,6 +1008,7 @@ internal fun SearchSettings(vm: AgentViewModel, prefs: AppPrefs) {
                         color = if (preview != null) cs.primary else cs.error,
                     )
                 }
+                val engineSuggestKb = formDone()
                 OutlinedTextField(
                     value = newSuggest,
                     onValueChange = { newSuggest = it },
@@ -998,6 +1017,8 @@ internal fun SearchSettings(vm: AgentViewModel, prefs: AppPrefs) {
                     placeholder = { Text("https://example.com/suggest?q=%s") },
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = engineSuggestKb.options,
+                    keyboardActions = engineSuggestKb.actions,
                 )
                 Button(
                     onClick = {
@@ -1351,8 +1372,8 @@ internal fun BrowserPrivacySettings(vm: AgentViewModel, prefs: AppPrefs) {
                 subtitle = "When you close the app, the cookies, stored data and caches of all sites are removed. You will be logged out of sites.",
                 checked = prefs.clearOnExit,
                 onChange = { prefs.chooseClearOnExit(it) },
-                icon = "close",
-                fallback = "\u2715",
+                icon = "delete_bin",
+                fallback = "\ud83d\uddd1",
             )
             SettingsDivider()
             Column(Modifier.padding(14.dp)) {
@@ -1369,7 +1390,7 @@ internal fun BrowserPrivacySettings(vm: AgentViewModel, prefs: AppPrefs) {
                     },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    AppIcon("close", size = 18.dp, fallback = "\u2715")
+                    AppIcon("delete_bin", size = 18.dp, fallback = "\ud83d\uddd1")
                     Spacer(Modifier.width(6.dp))
                     Text("Clear cookies, site data and cache now")
                 }
@@ -1513,7 +1534,7 @@ internal fun BrowserPrivacySettings(vm: AgentViewModel, prefs: AppPrefs) {
                     },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    AppIcon("close", size = 18.dp, fallback = "\u2715")
+                    AppIcon("delete_bin", size = 18.dp, fallback = "\ud83d\uddd1")
                     Spacer(Modifier.width(6.dp))
                     Text("Delete all saved AI chats")
                 }

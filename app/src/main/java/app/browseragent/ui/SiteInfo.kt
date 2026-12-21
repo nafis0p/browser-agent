@@ -196,7 +196,7 @@ internal fun SiteInfoDialog(browser: BrowserController) {
                             Switch(checked = forgetOnClose, onCheckedChange = { chooseForgetOnClose(it) })
                         }
                         OutlinedButton(onClick = { confirmClear = true }, modifier = Modifier.fillMaxWidth()) {
-                            AppIcon("close", size = 18.dp, fallback = "\u2715")
+                            AppIcon("delete_bin", size = 18.dp, fallback = "\ud83d\uddd1")
                             Spacer(Modifier.width(6.dp))
                             Text("Clear cookies and site data")
                         }

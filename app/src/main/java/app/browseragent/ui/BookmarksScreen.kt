@@ -127,7 +127,7 @@ internal fun BookmarksScreen(browser: BrowserController, onOpen: () -> Unit) {
                                 clipboard.setText(AnnotatedString(b.url))
                                 Toast.makeText(ctx, "Link copied", Toast.LENGTH_SHORT).show()
                             }
-                            MenuRow("Delete", icon = "close", iconFallback = "\u2715") {
+                            MenuRow("Delete", icon = "delete_bin", iconFallback = "\ud83d\uddd1") {
                                 menu = false
                                 store.remove(b.id)
                             }
@@ -148,19 +148,25 @@ internal fun BookmarksScreen(browser: BrowserController, onOpen: () -> Unit) {
             title = { Text("Change bookmark") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val titleKb = formNext()
                     OutlinedTextField(
                         value = title,
                         onValueChange = { title = it },
                         singleLine = true,
                         label = { Text("Name") },
                         modifier = Modifier.fillMaxWidth(),
+                        keyboardOptions = titleKb.options,
+                        keyboardActions = titleKb.actions,
                     )
+                    val addressKb = formDone()
                     OutlinedTextField(
                         value = address,
                         onValueChange = { address = it },
                         singleLine = true,
                         label = { Text("Address") },
                         modifier = Modifier.fillMaxWidth(),
+                        keyboardOptions = addressKb.options,
+                        keyboardActions = addressKb.actions,
                     )
                 }
             },

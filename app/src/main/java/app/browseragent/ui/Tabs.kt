@@ -755,7 +755,7 @@ internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
                             contentColor = cs.onError,
                         ),
                     ) {
-                        AppIcon("delete_bin", size = 18.dp, fallback = "\u2715")
+                        AppIcon("delete_bin", size = 18.dp, fallback = "\ud83d\uddd1")
                         Spacer(Modifier.width(6.dp))
                         Text("Delete (" + selectedTabs.size + ")")
                     }
@@ -1295,7 +1295,7 @@ private fun GroupPickerDialog(
                         browser.removeFromGroup(tab)
                         onDismiss()
                     }) {
-                        AppIcon("close", size = 18.dp, fallback = "\u2715")
+                        AppIcon("delete_bin", size = 18.dp, fallback = "\ud83d\uddd1")
                         Spacer(Modifier.width(6.dp))
                         Text("Remove from tab group")
                     }
@@ -1330,6 +1330,7 @@ private fun GroupEditDialog(
         title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                val nameKb = formDone()
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -1337,6 +1338,8 @@ private fun GroupEditDialog(
                     placeholder = { Text("Tab group") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = nameKb.options,
+                    keyboardActions = nameKb.actions,
                 )
                 Text("Colour", style = MaterialTheme.typography.labelLarge)
                 Row(

@@ -207,12 +207,15 @@ internal fun DownloadAskDialog(browser: BrowserController) {
         title = { Text("Save file") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
+                val nameKb = formDone()
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
                     singleLine = true,
                     label = { Text("File name") },
                     modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = nameKb.options,
+                    keyboardActions = nameKb.actions,
                 )
                 val size = if (ask.total > 0) human(ask.total) + "  \u00b7  " else ""
                 Text(
@@ -352,13 +355,13 @@ private fun DownloadRow(
                         }
                     }
                     TextButton(onClick = onDelete) {
-                        AppIcon("close", size = 16.dp, fallback = "\u2715")
+                        AppIcon("delete_bin", size = 16.dp, fallback = "\ud83d\uddd1")
                         Spacer(Modifier.width(4.dp))
                         Text("Delete")
                     }
                 }
                 "canceled" -> TextButton(onClick = onDelete) {
-                    AppIcon("close", size = 16.dp, fallback = "\u2715")
+                    AppIcon("delete_bin", size = 16.dp, fallback = "\ud83d\uddd1")
                     Spacer(Modifier.width(4.dp))
                     Text("Delete")
                 }
@@ -381,7 +384,7 @@ private fun DownloadRow(
                         }
                     }
                     if (item.state != "saving") {
-                        MenuRow("Delete", icon = "close", iconFallback = "\u2715") {
+                        MenuRow("Delete", icon = "delete_bin", iconFallback = "\ud83d\uddd1") {
                             menu = false
                             onDelete()
                         }
@@ -429,7 +432,7 @@ internal fun DownloadsScreen(browser: BrowserController) {
                 Text(if (showSettings) "Hide settings" else "Settings")
             }
             TextButton(onClick = { d.clearList() }) {
-                AppIcon("close", size = 18.dp, fallback = "\u2715")
+                AppIcon("delete_bin", size = 18.dp, fallback = "\ud83d\uddd1")
                 Spacer(Modifier.width(6.dp))
                 Text("Clear list (keeps files)")
             }

@@ -249,7 +249,15 @@ private fun TextPromptDialog(p: BrowserPrompt, reply: (PromptAnswer) -> Unit) {
         text = {
             Column {
                 if (p.message.isNotBlank()) Text(p.message, Modifier.padding(bottom = 8.dp))
-                OutlinedTextField(value = text, onValueChange = { text = it }, modifier = Modifier.fillMaxWidth())
+                val promptKb = formDone()
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = promptKb.options,
+                    keyboardActions = promptKb.actions,
+                )
             }
         },
         confirmButton = { TextButton(onClick = { reply(PromptAnswer(true, text = text)) }) { Text("OK") } },
@@ -273,14 +281,18 @@ private fun AuthDialog(p: BrowserPrompt, reply: (PromptAnswer) -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (p.message.isNotBlank()) Text(p.message, style = MaterialTheme.typography.bodySmall)
                 if (!p.onlyPassword) {
+                    val userKb = formNext()
                     OutlinedTextField(
                         value = user,
                         onValueChange = { user = it },
                         singleLine = true,
                         label = { Text("User name") },
                         modifier = Modifier.fillMaxWidth(),
+                        keyboardOptions = userKb.options,
+                        keyboardActions = userKb.actions,
                     )
                 }
+                val passKb = formDone()
                 OutlinedTextField(
                     value = pass,
                     onValueChange = { pass = it },
@@ -288,6 +300,8 @@ private fun AuthDialog(p: BrowserPrompt, reply: (PromptAnswer) -> Unit) {
                     label = { Text("Password") },
                     visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = passKb.options,
+                    keyboardActions = passKb.actions,
                 )
                 TextButton(onClick = { show = !show }) {
                     AppIcon(if (show) "eye-slashed" else "eye", size = 18.dp, fallback = "\u25c9")

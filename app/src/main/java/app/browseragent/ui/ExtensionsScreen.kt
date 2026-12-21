@@ -255,7 +255,7 @@ private fun InstalledRow(item: ExtItem, browser: BrowserController, onOpenTab: (
                     Text("Update")
                 }
                 TextButton(onClick = { confirmRemove = true }) {
-                    AppIcon("close", size = 18.dp, fallback = "\u2715")
+                    AppIcon("delete_bin", size = 18.dp, fallback = "\ud83d\uddd1")
                     Spacer(Modifier.width(6.dp))
                     Text("Remove")
                 }

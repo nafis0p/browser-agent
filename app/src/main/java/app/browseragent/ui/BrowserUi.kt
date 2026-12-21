@@ -565,7 +565,7 @@ private fun HistoryScreen(vm: AgentViewModel, browser: BrowserController, onOpen
                 modifier = Modifier.weight(1f),
             )
             TextButton(onClick = { confirmClear = true }) {
-                AppIcon("close", size = 18.dp, fallback = "\u2715")
+                AppIcon("delete_bin", size = 18.dp, fallback = "\ud83d\uddd1")
                 Spacer(Modifier.width(6.dp))
                 Text("Clear")
             }
@@ -606,7 +606,7 @@ private fun HistoryScreen(vm: AgentViewModel, browser: BrowserController, onOpen
                         )
                     }
                     TextButton(onClick = { vm.history.remove(h) }) {
-                        AppIcon("close", size = 16.dp, fallback = "\u2715", contentDescription = "Remove from history")
+                        AppIcon("delete_bin", size = 16.dp, fallback = "\ud83d\uddd1", contentDescription = "Remove from history")
                     }
                 }
             }
@@ -682,7 +682,7 @@ private fun ChatsScreen(vm: AgentViewModel, onOpen: () -> Unit) {
                         )
                     }
                     TextButton(onClick = { vm.deleteChat(c.id) }) {
-                        AppIcon("close", size = 16.dp, fallback = "\u2715", contentDescription = "Delete chat")
+                        AppIcon("delete_bin", size = 16.dp, fallback = "\ud83d\uddd1", contentDescription = "Delete chat")
                     }
                 }
             }

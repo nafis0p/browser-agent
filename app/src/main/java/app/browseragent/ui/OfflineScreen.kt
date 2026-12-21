@@ -127,7 +127,7 @@ internal fun OfflineScreen(browser: BrowserController, onOpen: () -> Unit) {
                                     Toast.makeText(ctx, "Could not share this file", Toast.LENGTH_SHORT).show()
                                 }
                             }
-                            MenuRow("Delete", icon = "close", iconFallback = "\u2715") {
+                            MenuRow("Delete", icon = "delete_bin", iconFallback = "\ud83d\uddd1") {
                                 menu = false
                                 confirm = item
                             }

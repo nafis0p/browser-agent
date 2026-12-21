@@ -129,6 +129,7 @@ internal fun BackupSettings(vm: AgentViewModel) {
                 SettingsHint(
                     "The file is encrypted with a passphrase that you choose now: without it nobody can open the file, not even you.",
                 )
+                val exportPassKb = formNext()
                 OutlinedTextField(
                     value = exportPass,
                     onValueChange = { exportPass = it },
@@ -137,7 +138,10 @@ internal fun BackupSettings(vm: AgentViewModel) {
                     visualTransformation = if (showExportPass) VisualTransformation.None else PasswordVisualTransformation(),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = exportPassKb.options,
+                    keyboardActions = exportPassKb.actions,
                 )
+                val exportPass2Kb = formDone()
                 OutlinedTextField(
                     value = exportPass2,
                     onValueChange = { exportPass2 = it },
@@ -146,6 +150,8 @@ internal fun BackupSettings(vm: AgentViewModel) {
                     visualTransformation = if (showExportPass) VisualTransformation.None else PasswordVisualTransformation(),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = exportPass2Kb.options,
+                    keyboardActions = exportPass2Kb.actions,
                 )
                 TextButton(onClick = { showExportPass = !showExportPass }) {
                     AppIcon(if (showExportPass) "eye-slashed" else "eye", size = 18.dp, fallback = "\u25c9")
@@ -228,6 +234,7 @@ internal fun BackupSettings(vm: AgentViewModel) {
             "\u21bb",
         ) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                val restorePassKb = formDone()
                 OutlinedTextField(
                     value = restorePass,
                     onValueChange = { restorePass = it },
@@ -236,6 +243,8 @@ internal fun BackupSettings(vm: AgentViewModel) {
                     visualTransformation = if (showRestorePass) VisualTransformation.None else PasswordVisualTransformation(),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = restorePassKb.options,
+                    keyboardActions = restorePassKb.actions,
                 )
                 TextButton(onClick = { showRestorePass = !showRestorePass }) {
                     AppIcon(if (showRestorePass) "eye-slashed" else "eye", size = 18.dp, fallback = "\u25c9")

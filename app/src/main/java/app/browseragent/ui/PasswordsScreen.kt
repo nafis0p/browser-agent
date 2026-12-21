@@ -215,7 +215,7 @@ internal fun PasswordsScreen(prefs: AppPrefs, browser: BrowserController, onOpen
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(hostOf(o), Modifier.weight(1f))
                                 TextButton(onClick = { store.removeNever(o) }) {
-                                    AppIcon("close", size = 18.dp, fallback = "\u2715")
+                                    AppIcon("delete_bin", size = 18.dp, fallback = "\ud83d\uddd1")
                                     Spacer(Modifier.width(6.dp))
                                     Text("Remove")
                                 }
@@ -291,7 +291,7 @@ internal fun PasswordsScreen(prefs: AppPrefs, browser: BrowserController, onOpen
                                 contentColor = MaterialTheme.colorScheme.error,
                             ),
                         ) {
-                            AppIcon("close", size = 16.dp, fallback = "\u2715")
+                            AppIcon("delete_bin", size = 16.dp, fallback = "\ud83d\uddd1")
                             Spacer(Modifier.width(4.dp))
                             Text("Delete")
                         }
@@ -318,20 +318,27 @@ internal fun PasswordsScreen(prefs: AppPrefs, browser: BrowserController, onOpen
             title = { Text(if (e == null) "Add a password" else "Change password") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val siteKb = formNext()
                     OutlinedTextField(
                         value = site,
                         onValueChange = { site = it },
                         singleLine = true,
                         label = { Text("Site address") },
                         modifier = Modifier.fillMaxWidth(),
+                        keyboardOptions = siteKb.options,
+                        keyboardActions = siteKb.actions,
                     )
+                    val userKb = formNext()
                     OutlinedTextField(
                         value = user,
                         onValueChange = { user = it },
                         singleLine = true,
                         label = { Text("User name or email") },
                         modifier = Modifier.fillMaxWidth(),
+                        keyboardOptions = userKb.options,
+                        keyboardActions = userKb.actions,
                     )
+                    val passKb = formDone()
                     OutlinedTextField(
                         value = pass,
                         onValueChange = { pass = it },
@@ -339,6 +346,8 @@ internal fun PasswordsScreen(prefs: AppPrefs, browser: BrowserController, onOpen
                         label = { Text("Password") },
                         visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth(),
+                        keyboardOptions = passKb.options,
+                        keyboardActions = passKb.actions,
                     )
                     Row {
                         TextButton(onClick = { show = !show }) {
