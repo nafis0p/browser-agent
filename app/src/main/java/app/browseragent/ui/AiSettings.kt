@@ -34,6 +34,16 @@ fun AiPrivacyScreen(vm: AgentViewModel) {
             )
             SettingsDivider()
             SettingsSwitchRow(
+                title = "Remember Ask AI button position",
+                subtitle = "Drag the Ask AI button on a video to a corner you like. When this is on, the browser puts it " +
+                    "in the same place on other videos. Turn it off to start every video with the default position.",
+                checked = p.askAiRememberPosition,
+                onChange = { p.chooseAskAiRememberPosition(it) },
+                icon = "pin",
+                fallback = "\ud83d\udccc",
+            )
+            SettingsDivider()
+            SettingsSwitchRow(
                 title = "Share my activity with the AI",
                 subtitle = "On: the AI is told what you do by hand (taps, edited fields, pages you open) so it never repeats " +
                     "your steps. Off: it only sees the page it works on, not a log of your actions. Typed values in " +

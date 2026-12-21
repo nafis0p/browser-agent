@@ -1,10 +1,12 @@
 package app.browseragent.ui
 
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -50,6 +53,7 @@ private sealed class Md {
     class Head(val level: Int, val text: String) : Md()
     class Item(val marker: String, val text: String, val indent: Int) : Md()
     class Code(val text: String, val lang: String) : Md()
+    class Math(val text: String) : Md()
     class Quote(val text: String) : Md()
 
     /** align per column: 0 start, 1 center, 2 end */
@@ -68,6 +72,203 @@ private fun isSeparatorRow(row: String): Boolean {
     return cells.isNotEmpty() && cells.all { c ->
         c.isNotEmpty() && c.contains('-') && c.all { it == '-' || it == ':' || it == ' ' }
     }
+}
+
+
+// ---------------------------------------------------------------- LaTeX (a light, offline renderer)
+// Not a full TeX engine: common formulas are turned into readable Unicode (Greek letters, operators,
+// fractions, roots, superscripts and subscripts) so they render anywhere without network access.
+
+private val LATEX_SYMBOLS = mapOf(
+    "alpha" to "\u03b1", "beta" to "\u03b2", "gamma" to "\u03b3", "delta" to "\u03b4",
+    "epsilon" to "\u03b5", "varepsilon" to "\u03b5", "zeta" to "\u03b6", "eta" to "\u03b7",
+    "theta" to "\u03b8", "vartheta" to "\u03d1", "iota" to "\u03b9", "kappa" to "\u03ba",
+    "lambda" to "\u03bb", "mu" to "\u03bc", "nu" to "\u03bd", "xi" to "\u03be",
+    "omicron" to "\u03bf", "pi" to "\u03c0", "varpi" to "\u03d6", "rho" to "\u03c1",
+    "sigma" to "\u03c3", "varsigma" to "\u03c2", "tau" to "\u03c4", "upsilon" to "\u03c5",
+    "phi" to "\u03c6", "varphi" to "\u03c6", "chi" to "\u03c7", "psi" to "\u03c8", "omega" to "\u03c9",
+    "Gamma" to "\u0393", "Delta" to "\u0394", "Theta" to "\u0398", "Lambda" to "\u039b",
+    "Xi" to "\u039e", "Pi" to "\u03a0", "Sigma" to "\u03a3", "Upsilon" to "\u03a5",
+    "Phi" to "\u03a6", "Psi" to "\u03a8", "Omega" to "\u03a9",
+    "times" to "\u00d7", "cdot" to "\u00b7", "div" to "\u00f7", "pm" to "\u00b1", "mp" to "\u2213",
+    "le" to "\u2264", "leq" to "\u2264", "ge" to "\u2265", "geq" to "\u2265",
+    "ne" to "\u2260", "neq" to "\u2260", "approx" to "\u2248", "equiv" to "\u2261",
+    "sim" to "\u223c", "simeq" to "\u2243", "propto" to "\u221d",
+    "infty" to "\u221e", "sum" to "\u2211", "prod" to "\u220f", "int" to "\u222b",
+    "iint" to "\u222c", "iiint" to "\u222d", "oint" to "\u222e",
+    "partial" to "\u2202", "nabla" to "\u2207", "angle" to "\u2220", "degree" to "\u00b0", "circ" to "\u2218",
+    "rightarrow" to "\u2192", "to" to "\u2192", "longrightarrow" to "\u27f6", "leftarrow" to "\u2190",
+    "gets" to "\u2190", "leftrightarrow" to "\u2194", "Rightarrow" to "\u21d2", "Leftarrow" to "\u21d0",
+    "Leftrightarrow" to "\u21d4", "mapsto" to "\u21a6",
+    "forall" to "\u2200", "exists" to "\u2203", "nexists" to "\u2204", "in" to "\u2208",
+    "notin" to "\u2209", "subset" to "\u2282", "subseteq" to "\u2286", "supset" to "\u2283",
+    "supseteq" to "\u2287", "cup" to "\u222a", "cap" to "\u2229", "emptyset" to "\u2205",
+    "varnothing" to "\u2205", "ldots" to "\u2026", "dots" to "\u2026", "cdots" to "\u22ef",
+    "vdots" to "\u22ee", "ddots" to "\u22f1", "perp" to "\u22a5", "parallel" to "\u2225",
+    "cong" to "\u2245", "star" to "\u22c6", "ast" to "\u2217", "hbar" to "\u210f", "ell" to "\u2113",
+    "Re" to "\u211c", "Im" to "\u2111",
+    "sin" to "sin", "cos" to "cos", "tan" to "tan", "cot" to "cot", "sec" to "sec", "csc" to "csc",
+    "arcsin" to "arcsin", "arccos" to "arccos", "arctan" to "arctan",
+    "sinh" to "sinh", "cosh" to "cosh", "tanh" to "tanh",
+    "log" to "log", "ln" to "ln", "exp" to "exp", "lim" to "lim", "max" to "max", "min" to "min",
+    "det" to "det", "gcd" to "gcd", "mod" to "mod", "quad" to "  ", "qquad" to "    ",
+)
+
+private val SUPERSCRIPT = mapOf(
+    '0' to '\u2070', '1' to '\u00b9', '2' to '\u00b2', '3' to '\u00b3', '4' to '\u2074',
+    '5' to '\u2075', '6' to '\u2076', '7' to '\u2077', '8' to '\u2078', '9' to '\u2079',
+    '+' to '\u207a', '-' to '\u207b', '=' to '\u207c', '(' to '\u207d', ')' to '\u207e',
+    'n' to '\u207f', 'i' to '\u2071', 'a' to '\u1d43', 'b' to '\u1d47', 'c' to '\u1d9c',
+    'd' to '\u1d48', 'e' to '\u1d49', 'f' to '\u1da0', 'g' to '\u1d4d', 'h' to '\u02b0',
+    'j' to '\u02b2', 'k' to '\u1d4f', 'l' to '\u02e1', 'm' to '\u1d50', 'o' to '\u1d52',
+    'p' to '\u1d56', 'r' to '\u02b3', 's' to '\u02e2', 't' to '\u1d57', 'u' to '\u1d58',
+    'v' to '\u1d5b', 'w' to '\u02b7', 'x' to '\u02e3', 'y' to '\u02b8', 'z' to '\u1dbb',
+)
+
+private val SUBSCRIPT = mapOf(
+    '0' to '\u2080', '1' to '\u2081', '2' to '\u2082', '3' to '\u2083', '4' to '\u2084',
+    '5' to '\u2085', '6' to '\u2086', '7' to '\u2087', '8' to '\u2088', '9' to '\u2089',
+    '+' to '\u208a', '-' to '\u208b', '=' to '\u208c', '(' to '\u208d', ')' to '\u208e',
+    'a' to '\u2090', 'e' to '\u2091', 'h' to '\u2095', 'i' to '\u1d62', 'j' to '\u2c7c',
+    'k' to '\u2096', 'l' to '\u2097', 'm' to '\u2098', 'n' to '\u2099', 'o' to '\u2092',
+    'p' to '\u209a', 'r' to '\u1d63', 's' to '\u209b', 't' to '\u209c', 'u' to '\u1d64',
+    'v' to '\u1d65', 'x' to '\u2093',
+)
+
+private val BLACKBOARD = mapOf(
+    'C' to "\u2102", 'H' to "\u210d", 'N' to "\u2115", 'P' to "\u2119", 'Q' to "\u211a",
+    'R' to "\u211d", 'Z' to "\u2124",
+)
+
+/** Reads a {..} group (nested braces allowed) starting at start. */
+private fun readLatexGroup(s: String, start: Int): Pair<String, Int>? {
+    if (start >= s.length || s[start] != '{') return null
+    var depth = 0
+    for (i in start until s.length) {
+        when (s[i]) {
+            '{' -> depth++
+            '}' -> {
+                depth--
+                if (depth == 0) return s.substring(start + 1, i) to (i + 1)
+            }
+        }
+    }
+    return null
+}
+
+/** Replaces every \name{a}{b}... with build(args). */
+private fun replaceLatexCommand(s: String, name: String, count: Int, build: (List<String>) -> String): String {
+    var out = s
+    var guard = 0
+    while (guard++ < 400) {
+        val idx = out.indexOf(name)
+        if (idx < 0) break
+        var pos = idx + name.length
+        val args = ArrayList<String>()
+        var ok = true
+        while (args.size < count) {
+            while (pos < out.length && out[pos].isWhitespace()) pos++
+            val group = readLatexGroup(out, pos)
+            if (group == null) {
+                ok = false
+                break
+            }
+            args.add(group.first)
+            pos = group.second
+        }
+        if (!ok) break
+        val replacement = build(args)
+        out = out.substring(0, idx) + replacement + out.substring(pos)
+    }
+    return out
+}
+
+private fun replaceLatexSqrt(s: String): String {
+    var out = s
+    var guard = 0
+    while (guard++ < 400) {
+        val idx = out.indexOf("\\sqrt")
+        if (idx < 0) break
+        var pos = idx + 5
+        while (pos < out.length && out[pos].isWhitespace()) pos++
+        var root: String? = null
+        if (pos < out.length && out[pos] == '[') {
+            val close = out.indexOf(']', pos + 1)
+            if (close > pos) {
+                root = out.substring(pos + 1, close)
+                pos = close + 1
+            }
+        }
+        while (pos < out.length && out[pos].isWhitespace()) pos++
+        val group = readLatexGroup(out, pos) ?: break
+        val shown = if (root == null) "\u221a(" + group.first + ")" else "(" + root + ")\u221a(" + group.first + ")"
+        out = out.substring(0, idx) + shown + out.substring(group.second)
+    }
+    return out
+}
+
+private fun mapScript(text: String, map: Map<Char, Char>): String? {
+    val out = StringBuilder()
+    for (ch in text) {
+        if (ch == ' ') {
+            out.append(' ')
+            continue
+        }
+        val mapped = map[ch] ?: return null
+        out.append(mapped)
+    }
+    return out.toString()
+}
+
+private fun replaceLatexScripts(s: String): String {
+    // One-character scripts first, so a later fallback like ^(...) is not touched again.
+    var out = Regex("""\^([A-Za-z0-9+=()-])""").replace(s) { m ->
+        mapScript(m.groupValues[1], SUPERSCRIPT) ?: ("^" + m.groupValues[1])
+    }
+    out = Regex("""_([A-Za-z0-9+=()-])""").replace(out) { m ->
+        mapScript(m.groupValues[1], SUBSCRIPT) ?: ("_" + m.groupValues[1])
+    }
+    out = Regex("""\^\{([^{}]*)\}""").replace(out) { m ->
+        mapScript(m.groupValues[1], SUPERSCRIPT) ?: ("^(" + m.groupValues[1] + ")")
+    }
+    out = Regex("""_\{([^{}]*)\}""").replace(out) { m ->
+        mapScript(m.groupValues[1], SUBSCRIPT) ?: ("_(" + m.groupValues[1] + ")")
+    }
+    return out
+}
+
+/** Turns the usual LaTeX math into readable Unicode. Unknown commands lose their backslash. */
+private fun latexToUnicode(input: String): String {
+    var s = input.trim()
+    s = s.replace("\\left", "").replace("\\right", "")
+    s = s.replace("\\\\", "\n")
+    s = replaceLatexCommand(s, "\\dfrac", 2) { "(" + it[0] + ")/(" + it[1] + ")" }
+    s = replaceLatexCommand(s, "\\tfrac", 2) { "(" + it[0] + ")/(" + it[1] + ")" }
+    s = replaceLatexCommand(s, "\\frac", 2) { "(" + it[0] + ")/(" + it[1] + ")" }
+    s = replaceLatexSqrt(s)
+    s = replaceLatexCommand(s, "\\mathbb", 1) { args ->
+        val a = args[0]
+        if (a.isNotEmpty() && a.all { it in BLACKBOARD }) a.map { BLACKBOARD[it] ?: it }.joinToString("") else a
+    }
+    s = replaceLatexCommand(s, "\\vec", 1) { it[0] + "\u20d7" }
+    s = replaceLatexCommand(s, "\\overline", 1) { it[0] + "\u0305" }
+    for (name in listOf("\\text", "\\mathrm", "\\mathbf", "\\mathit", "\\operatorname", "\\mathsf", "\\mathtt", "\\mathcal", "\\mathfrak")) {
+        s = replaceLatexCommand(s, name, 1) { it[0] }
+    }
+    s = Regex("""\\([A-Za-z]+)""").replace(s) { m -> LATEX_SYMBOLS[m.groupValues[1]] ?: m.groupValues[1] }
+    s = s.replace("\\,", " ").replace("\\;", " ").replace("\\:", " ").replace("\\!", "").replace("\\ ", " ")
+    s = replaceLatexScripts(s)
+    s = s.replace("&", " ").replace("{", "").replace("}", "")
+    s = s.replace(Regex(" +"), " ").trim()
+    return s
+}
+
+private fun looksLikeMath(src: String): Boolean {
+    if (src.isBlank() || src.length > 400 || src.contains('\n')) return false
+    if (src.first().isWhitespace() || src.last().isWhitespace()) return false
+    if (src.any { it == '\\' || it == '^' || it == '_' || it == '=' || it == '<' || it == '>' }) return true
+    if (!src.any { it.isLetter() }) return false
+    return src.length <= 6 || src.any { it.isDigit() || it == '+' || it == '-' || it == '*' || it == '/' }
 }
 
 /** Length of a table cell without the Markdown marks, to size the columns. */
@@ -92,6 +293,26 @@ private fun parseBlocks(src: String): List<Md> {
         val hashes = t.takeWhile { it == '#' }.length
         val numbers = t.takeWhile { it.isDigit() }
         when {
+            t.startsWith("$$") || t.startsWith("\\[") -> {
+                flush()
+                val open = if (t.startsWith("$$")) "$$" else "\\["
+                val close = if (open == "$$") "$$" else "\\]"
+                val body = StringBuilder()
+                var rest = t.removePrefix(open)
+                while (true) {
+                    val closeAt = rest.indexOf(close)
+                    if (closeAt >= 0) {
+                        body.append(rest.substring(0, closeAt))
+                        break
+                    }
+                    body.append(rest)
+                    i++
+                    if (i >= lines.size) break
+                    body.append('\n')
+                    rest = lines[i].trim()
+                }
+                out.add(Md.Math(body.toString().trim()))
+            }
             t.startsWith("```") -> {
                 flush()
                 val lang = t.removePrefix("```").trim()
@@ -163,6 +384,29 @@ private fun inlineMd(src: String, link: Color, codeBg: Color): AnnotatedString =
     var i = 0
     while (i < src.length) {
         val c = src[i]
+        if (src.startsWith("\\(", i)) {
+            val j = src.indexOf("\\)", i + 2)
+            if (j > i + 2) {
+                withStyle(SpanStyle(fontFamily = FontFamily.Serif)) {
+                    append(latexToUnicode(src.substring(i + 2, j)))
+                }
+                i = j + 2
+                continue
+            }
+        }
+        if (c == '$' && !src.startsWith("$$", i)) {
+            val j = src.indexOf('$', i + 1)
+            if (j > i + 1) {
+                val math = src.substring(i + 1, j)
+                if (looksLikeMath(math)) {
+                    withStyle(SpanStyle(fontFamily = FontFamily.Serif)) {
+                        append(latexToUnicode(math))
+                    }
+                    i = j + 1
+                    continue
+                }
+            }
+        }
         if (src.startsWith("**", i)) {
             val j = src.indexOf("**", i + 2)
             if (j > i + 2) {
@@ -324,6 +568,36 @@ private fun CodeBlock(code: String, lang: String, color: Color, codeBg: Color) {
     }
 }
 
+/** A display formula ($$...$$ or \[...\]), centered and scrollable when it is wide. */
+@Composable
+private fun MathBlock(text: String, color: Color) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = cs.surfaceContainerHigh.copy(alpha = 0.62f),
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.3f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        SelectionContainer {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    latexToUnicode(text),
+                    color = color,
+                    fontFamily = FontFamily.Serif,
+                    fontSize = 16.sp,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+    }
+}
+
 @Composable
 internal fun MarkdownText(text: String, color: Color, modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
@@ -349,6 +623,7 @@ internal fun MarkdownText(text: String, color: Color, modifier: Modifier = Modif
                     Text(inlineMd(b.text, cs.primary, codeBg), color = color, modifier = Modifier.weight(1f))
                 }
                 is Md.Code -> CodeBlock(b.text, b.lang, color, codeBg)
+                is Md.Math -> MathBlock(b.text, color)
                 is Md.Table -> MdTable(b, color, cs.primary, codeBg)
                 is Md.Quote -> Text("\u258e " + b.text, color = color.copy(alpha = 0.75f), fontStyle = FontStyle.Italic)
                 Md.Rule -> HorizontalDivider(Modifier.fillMaxWidth())

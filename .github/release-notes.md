@@ -5,6 +5,9 @@ The second release.
 **Install:** download `browser-agent-v2.0.0.apk` below and open it (Android 8.0 or newer). The `SHA256SUMS.txt` file lets you check the download.
 
 **What's new**
+- AI chat improvements: the chat panel is anchored to the top of the page and can be resized by dragging its bottom edge, with a themed background, clearer message bubbles, a tidier steps list and a redesigned empty state. Replies now render LaTeX math offline (inline `$...$` or `\(...\)`, display `$$...$$` or `\[...\]`) alongside Markdown, tables and code.
+- Video Ask AI button: drag the Ask AI button on a video to any corner you like. The new "Remember Ask AI button position" switch under Settings > AI settings > Behaviour & privacy keeps that place on other videos; turn it off for the default position.
+- Settings cleanup: the duplicate "Backup & restore" entry was removed from AI settings and stays under Data in the main settings list.
 - Tab groups: create and name a group, pick a colour, add tabs, open the grouped tabs together, then edit, disband or close the whole group. Normal tabs, Incognito and Tab groups are always one tap away from the tab switcher, the tab strip mode button and the side menu. The Normal view shows every tab group plus ungrouped tabs, the Tab groups view shows only groups, tabs are picked with a circle for bookmarking or deleting together, and a tab can be dragged onto a group card to join it. Group menus include "Bookmark all tabs" and "Disband group" (keeps the tabs open).
 - AI in private tabs (optional, off by default): when on, AI chat and Ask AI on videos work in private tabs too, and private-tab chats are never saved to AI chat history.
 - Incognito notification: while private tabs are open, an ongoing "Incognito is open" notification lets you close all of them with one tap.

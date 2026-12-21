@@ -135,6 +135,9 @@ class BrowserController(context: Context) {
     /** Whether a tab may show the Ask AI button on videos. Set by MainActivity. */
     var askAiAllowed: (BrowserTab) -> Boolean = { true }
 
+    /** Whether the Ask AI button on videos keeps the place it was dragged to. Set by MainActivity. */
+    var askAiRememberPosition: () -> Boolean = { true }
+
     /** Called with true while any private tab is open, and false when the last one closes. */
     var onPrivateTabsChanged: ((Boolean) -> Unit)? = null
     private var privateTabsOpen = false

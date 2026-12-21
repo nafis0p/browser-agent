@@ -611,7 +611,10 @@ class BrowserTab internal constructor(
     private fun sendAskAiState(port: WebExtension.Port) {
         runCatching {
             port.postMessage(
-                JSONObject().put("op", "ask_ai").put("enabled", owner.askAiAllowed(this@BrowserTab)),
+                JSONObject()
+                    .put("op", "ask_ai")
+                    .put("enabled", owner.askAiAllowed(this@BrowserTab))
+                    .put("remember", owner.askAiRememberPosition()),
             )
         }
     }

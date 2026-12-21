@@ -645,7 +645,7 @@
 
   port.onMessage.addListener(function (msg) {
     if (msg.op === 'ask_ai') {
-      if (video) video.setAskEnabled(!!msg.enabled);
+      if (video) video.setAskEnabled(!!msg.enabled, msg.remember !== false);
       return;
     }
     if (msg.op === 'capture') {

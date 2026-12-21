@@ -90,6 +90,7 @@ class MainActivity : ComponentActivity() {
         browser.askAiAllowed = { tab ->
             vm.prefs.agentEnabled && (!tab.isPrivate || vm.prefs.aiInPrivate)
         }
+        browser.askAiRememberPosition = { vm.prefs.askAiRememberPosition }
         vm.prefs.onAiAvailabilityChanged = { browser.refreshAskAi() }
         // Background media playback: a foreground service and media notification while something
         // plays (the setting decides whether playback may continue when the app is in the background).

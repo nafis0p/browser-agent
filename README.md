@@ -23,7 +23,8 @@ A private-first web browser for Android, built on the Firefox engine (GeckoView)
 - Works with any OpenAI-compatible provider. Several providers and models can be chained, so another one is tried when one fails.
 - Reads the page, clicks, fills in forms, scrolls and works across tabs. Personal data such as your email, passwords and card details are never shown to the AI: it writes placeholders and the app fills in the real values after you approve.
 - Passwords of the built-in password manager are filled the same way and are never sent to the AI.
-- Ask AI on videos (experimental): a button on a video lets you ask about it using its captions.
+- Ask AI on videos (experimental): a button on a video lets you ask about it using its captions. Drag the button to a corner you like; turn on "Remember Ask AI button position" under Settings > AI settings > Behaviour & privacy to keep that place on other videos.
+- AI chat is a resizable panel anchored to the top of the page with a themed background: drag its bottom edge to change its height. Replies show Markdown, tables, code and LaTeX math (inline `$...$` or `\(...\)`, display `$$...$$` or `\[...\]`) offline using readable Unicode.
 - AI in private tabs is off by default. Turn it on under Settings > AI settings > Behaviour & privacy: AI chat and Ask AI on videos then work in private tabs too, but private-tab chats are kept in memory only and are never saved to AI chat history. When it is off, private tabs have no AI button and no Ask AI on videos.
 
 ## Install

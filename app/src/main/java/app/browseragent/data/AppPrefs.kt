@@ -56,6 +56,13 @@ class AppPrefs(context: Context) {
     var aiInPrivate by mutableStateOf(sp.getBoolean("ai_private", false))
         private set
 
+    /**
+     * True: the Ask AI button on videos remembers where it was dragged to and uses that place
+     * again. False: every video starts with the button at its default corner.
+     */
+    var askAiRememberPosition by mutableStateOf(sp.getBoolean("ask_ai_remember_pos", true))
+        private set
+
     /** Set by the activity: tells open tabs to show or hide the Ask AI button. */
     var onAiAvailabilityChanged: (() -> Unit)? = null
 
@@ -205,6 +212,12 @@ class AppPrefs(context: Context) {
     fun chooseAiInPrivate(on: Boolean) {
         aiInPrivate = on
         sp.edit().putBoolean("ai_private", on).apply()
+        onAiAvailabilityChanged?.invoke()
+    }
+
+    fun chooseAskAiRememberPosition(on: Boolean) {
+        askAiRememberPosition = on
+        sp.edit().putBoolean("ask_ai_remember_pos", on).apply()
         onAiAvailabilityChanged?.invoke()
     }
 

@@ -19,6 +19,7 @@ Browser Agent has no server of its own and collects nothing about you. Everythin
 - Turn the AI off: Settings > AI settings > Behaviour & privacy.
 - Stop AI in private tabs: the same page, "AI in private tabs" (off by default).
 - Do not tell the AI what you do by hand: the same page.
+- Do not remember where the video Ask AI button was dragged: the same page, "Remember Ask AI button position".
 - Keep private pages out of bookmarks when bookmarking several tabs or a whole tab group: private tabs are skipped automatically.
 - Turn background media playback off: Settings > Tabs & gestures > Media.
 - Forget a site's cookies when you leave it: open the shield in the address bar > Cookies and site data > "Forget me when I close the site", or block its cookies there.

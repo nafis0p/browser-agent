@@ -455,10 +455,56 @@ window.__videoInit = function (env) {
 
   var videoSeq = 0;
   var askEnabled = false;
+  var askRemember = true;
   var askHost = null;
+  var askButton = null;
   var askTarget = null;
   var askTimer = 0;
   var lastProbe = 0;
+  var askPos = null;
+  var askDrag = null;
+  var askDragged = false;
+  var ASK_POS_KEY = 'ask_ai_pos';
+
+  function clampNum(v, lo, hi) { return Math.min(Math.max(v, lo), hi); }
+
+  // The place the button was dragged to, kept in the add-on's own storage (not the site's).
+  try {
+    browser.storage.local.get(ASK_POS_KEY).then(function (res) {
+      var p = res && res[ASK_POS_KEY];
+      if (p && typeof p.x === 'number' && typeof p.y === 'number') {
+        askPos = { x: clampNum(p.x, 0, 1), y: clampNum(p.y, 0, 1) };
+      }
+    }, function () {});
+  } catch (e) {}
+
+  function placeAsk(left, top) {
+    if (!askHost) return;
+    var w = askHost.offsetWidth || 112;
+    var h = askHost.offsetHeight || 34;
+    var maxLeft = Math.max(4, window.innerWidth - w - 4);
+    var maxTop = Math.max(4, window.innerHeight - h - 4);
+    askHost.style.left = clampNum(left, 4, maxLeft) + 'px';
+    askHost.style.top = clampNum(top, 4, maxTop) + 'px';
+  }
+
+  function saveAskPosition() {
+    if (!askHost || !askRemember) return;
+    var w = askHost.offsetWidth || 112;
+    var h = askHost.offsetHeight || 34;
+    var r = askHost.getBoundingClientRect();
+    var roomX = Math.max(1, window.innerWidth - w - 8);
+    var roomY = Math.max(1, window.innerHeight - h - 8);
+    askPos = {
+      x: clampNum((r.left - 4) / roomX, 0, 1),
+      y: clampNum((r.top - 4) / roomY, 0, 1)
+    };
+    try {
+      var rec = {};
+      rec[ASK_POS_KEY] = askPos;
+      browser.storage.local.set(rec);
+    } catch (e) {}
+  }
 
   function pageTitleClean() {
     return String(document.title || '').replace(/ - YouTube$/, '');
@@ -505,6 +551,7 @@ window.__videoInit = function (env) {
   }
 
   function hideAsk() {
+    if (askDrag) return;
     clearTimeout(askTimer);
     askTarget = null;
     if (askHost) askHost.style.display = 'none';
@@ -513,44 +560,103 @@ window.__videoInit = function (env) {
   function onAskClick(e) {
     e.preventDefault();
     e.stopPropagation();
+    if (askDragged) {
+      askDragged = false;
+      return;
+    }
     var t = askTarget;
     hideAsk();
     if (!t) return;
     port.postMessage({ type: 'askvideo', key: t.key, title: t.title, desc: t.desc, page: location.href });
   }
 
-  function setAskEnabled(on) {
+  function onAskDown(e) {
+    if (!askHost || !askButton || (e.button !== undefined && e.button > 0)) return;
+    e.stopPropagation();
+    askDragged = false;
+    var r = askHost.getBoundingClientRect();
+    askDrag = { id: e.pointerId, x: e.clientX, y: e.clientY, left: r.left, top: r.top };
+    try { askButton.setPointerCapture(e.pointerId); } catch (err) {}
+    clearTimeout(askTimer);
+  }
+
+  function onAskMove(e) {
+    if (!askDrag || e.pointerId !== askDrag.id) return;
+    var dx = e.clientX - askDrag.x;
+    var dy = e.clientY - askDrag.y;
+    if (Math.abs(dx) < 3 && Math.abs(dy) < 3) return;
+    askDragged = true;
+    e.preventDefault();
+    e.stopPropagation();
+    placeAsk(askDrag.left + dx, askDrag.top + dy);
+  }
+
+  function onAskUp(e) {
+    if (!askDrag || e.pointerId !== askDrag.id) return;
+    askDrag = null;
+    try { askButton.releasePointerCapture(e.pointerId); } catch (err) {}
+    if (askDragged) saveAskPosition();
+    if (askHost && askHost.style.display !== 'none') {
+      clearTimeout(askTimer);
+      askTimer = setTimeout(hideAsk, 4500);
+    }
+  }
+
+  function setAskEnabled(on, remember) {
     askEnabled = !!on;
-    if (!askEnabled) hideAsk();
+    var rememberNow = remember !== false;
+    if (askRemember !== rememberNow) {
+      askRemember = rememberNow;
+      if (!askRemember) {
+        askPos = null;
+        try { browser.storage.local.remove(ASK_POS_KEY); } catch (e) {}
+      }
+    }
+    if (!askEnabled) {
+      askDrag = null;
+      askDragged = false;
+      hideAsk();
+    }
   }
 
   function showAsk(t) {
-    if (!askEnabled) return;
+    if (!askEnabled || askDrag) return;
     if (!askHost) {
       askHost = document.createElement('div');
       askHost.style.cssText = 'all:initial;position:fixed;z-index:2147483647;display:none;';
       var root = askHost.attachShadow({ mode: 'closed' });
       var b = document.createElement('button');
       b.textContent = '\u2728 Ask AI';
-      b.style.cssText = 'all:initial;font:600 13px system-ui,sans-serif;color:#fff;background:rgba(20,20,30,.88);border:1px solid rgba(255,255,255,.5);border-radius:16px;padding:7px 12px;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.4);';
+      b.style.cssText = 'all:initial;font:600 13px system-ui,sans-serif;color:#fff;background:rgba(20,20,30,.88);border:1px solid rgba(255,255,255,.5);border-radius:16px;padding:7px 12px;cursor:grab;box-shadow:0 2px 8px rgba(0,0,0,.4);touch-action:none;user-select:none;';
+      b.addEventListener('pointerdown', onAskDown, true);
+      b.addEventListener('pointermove', onAskMove, true);
+      b.addEventListener('pointerup', onAskUp, true);
+      b.addEventListener('pointercancel', onAskUp, true);
       b.addEventListener('click', onAskClick, true);
       root.appendChild(b);
+      askButton = b;
     }
     var parent = document.fullscreenElement || document.documentElement;
     if (askHost.parentNode !== parent) parent.appendChild(askHost);
     askTarget = t;
-    var r = t.rect;
-    var left = Math.min(Math.max(r.left + 8, 4), Math.max(4, window.innerWidth - 110));
-    var top = Math.min(Math.max(r.top, 0) + 8, Math.max(4, window.innerHeight - 40));
-    askHost.style.left = left + 'px';
-    askHost.style.top = top + 'px';
     askHost.style.display = 'block';
+    var r = t.rect;
+    if (askRemember && askPos) {
+      var w = askHost.offsetWidth || 112;
+      var h = askHost.offsetHeight || 34;
+      placeAsk(
+        4 + askPos.x * Math.max(0, window.innerWidth - w - 8),
+        4 + askPos.y * Math.max(0, window.innerHeight - h - 8)
+      );
+    } else {
+      placeAsk(r.left + 8, Math.max(r.top, 0) + 8);
+    }
     clearTimeout(askTimer);
     askTimer = setTimeout(hideAsk, 4500);
   }
 
   function probe(e) {
-    if (!askEnabled || e.target === askHost) return;
+    if (!askEnabled || askDrag || e.target === askHost) return;
     var now = Date.now();
     if (e.type !== 'pointerdown' && now - lastProbe < 150) return;
     lastProbe = now;

@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -32,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -212,6 +214,8 @@ private fun BrowserPage(
     val pullOn = vm.prefs.pullToRefresh
     // The address bar: whether it is edited, and its text (the suggestions are built from it).
     val address = remember { AddressState() }
+    // Height of the floating AI chat panel as a part of the page area. Drag its bottom edge to change.
+    var aiPanelFraction by remember { mutableFloatStateOf(0.62f) }
     // The toolbar hides while the page is scrolled down and comes back when scrolling up. Moving
     // the bar resizes the page and can produce one more scroll event, so a flip is only believed
     // once it has held for a moment; otherwise the bar would flash on every toggle.
@@ -373,7 +377,7 @@ private fun BrowserPage(
             if (browser.findOpen) FindBar(browser)
         }
 
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             // The Firefox view lives inside a pull-to-refresh layout (pull down at the top of a page).
             // Pull to refresh can be switched off in the settings.
             AndroidView(
@@ -426,7 +430,8 @@ private fun BrowserPage(
                             .fillMaxWidth()
                             .align(Alignment.TopStart)
                             .padding(horizontal = 8.dp)
-                            .padding(top = 2.dp),
+                            .padding(top = 2.dp)
+                            .zIndex(3f),
                         shape = RoundedCornerShape(16.dp),
                         tonalElevation = 6.dp,
                         shadowElevation = 8.dp,
@@ -464,37 +469,74 @@ private fun BrowserPage(
                     }
                 }
             }
-        }
 
-        if (aiOpen && aiOn && !fullscreen) {
-            if (privateTab && !vm.prefs.aiInPrivate) {
-                // The AI is switched off in private tabs; the panel says so instead of opening.
-                Surface(Modifier.weight(1f).fillMaxWidth(), tonalElevation = 2.dp) {
-                    Column(
-                        Modifier.fillMaxSize().padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
+            // The AI chat is a resizable panel over the top of the page, so it never squeezes the
+            // page into a tiny sliver next to it. Its bottom edge can be dragged up or down.
+            val panelMaxHeight = (maxHeight - 8.dp).coerceAtLeast(1.dp)
+            val panelMinHeight = minOf(200.dp, panelMaxHeight)
+            val panelHeight = (maxHeight * aiPanelFraction).coerceIn(panelMinHeight, panelMaxHeight)
+            if (aiOpen && aiOn && !fullscreen) {
+                if (privateTab && !vm.prefs.aiInPrivate) {
+                    // The AI is switched off in private tabs; the panel says so instead of opening.
+                    Surface(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .height(panelHeight)
+                            .zIndex(2f),
+                        shape = RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp),
+                        color = cs.surface,
+                        tonalElevation = 3.dp,
+                        shadowElevation = 12.dp,
                     ) {
-                        AppIcon("incognito", size = 44.dp, tint = cs.onSurfaceVariant)
-                        Spacer(Modifier.height(12.dp))
-                        Text("The AI is turned off in private tabs", style = MaterialTheme.typography.titleMedium)
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            "Turn on \"AI in private tabs\" in Settings > AI settings > Behaviour & privacy to use it here. Private-tab chats are not saved.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = cs.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        TextButton(onClick = onToggleAi) {
-                            AppIcon("close", size = 18.dp, fallback = "\u2715")
-                            Spacer(Modifier.width(6.dp))
-                            Text("Close")
+                        Box(Modifier.fillMaxSize()) {
+                            // Taps on the empty panel do not reach the page beneath it.
+                            Box(
+                                Modifier
+                                    .matchParentSize()
+                                    .pointerInput(Unit) { detectTapGestures { } },
+                            )
+                            Column(
+                                Modifier.fillMaxSize().padding(24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                AppIcon("incognito", size = 44.dp, tint = cs.onSurfaceVariant)
+                                Spacer(Modifier.height(12.dp))
+                                Text("The AI is turned off in private tabs", style = MaterialTheme.typography.titleMedium)
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    "Turn on \"AI in private tabs\" in Settings > AI settings > Behaviour & privacy to use it here. Private-tab chats are not saved.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = cs.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                )
+                                Spacer(Modifier.height(12.dp))
+                                TextButton(onClick = onToggleAi) {
+                                    AppIcon("close", size = 18.dp, fallback = "\u2715")
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Close")
+                                }
+                            }
                         }
                     }
+                } else {
+                    AiPanel(
+                        vm,
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .height(panelHeight)
+                            .zIndex(2f),
+                        onClose = onToggleAi,
+                        onResize = { deltaDp ->
+                            if (maxHeight.value > 0f) {
+                                aiPanelFraction = (aiPanelFraction + deltaDp / maxHeight.value)
+                                    .coerceIn(0.26f, 0.94f)
+                            }
+                        },
+                    )
                 }
-            } else {
-                AiPanel(vm, Modifier.weight(1f).fillMaxWidth(), onClose = onToggleAi)
             }
         }
     }

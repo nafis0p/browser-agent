@@ -1,8 +1,10 @@
 package app.browseragent.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -67,23 +69,27 @@ internal fun StepsGroup(lines: List<LogEntry>, expanded: Boolean, onToggle: () -
         ?: lines.last().text.take(40)
 
     Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = cs.surfaceVariant.copy(alpha = 0.5f),
+        shape = RoundedCornerShape(14.dp),
+        color = cs.surfaceContainerHigh.copy(alpha = 0.65f),
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.35f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.clickable(onClick = onToggle).padding(10.dp)) {
+        Column(Modifier.clickable(onClick = onToggle).padding(horizontal = 12.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                AppIcon(
-                    if (expanded) "chevron-down" else "chevron-right",
-                    size = 18.dp,
-                    tint = cs.onSurfaceVariant,
-                    fallback = if (expanded) "\u25be" else "\u25b8",
-                )
+                Surface(shape = CircleShape, color = cs.primary.copy(alpha = 0.12f)) {
+                    AppIcon(
+                        if (expanded) "chevron-down" else "chevron-right",
+                        size = 16.dp,
+                        tint = cs.primary,
+                        fallback = if (expanded) "\u25be" else "\u25b8",
+                        modifier = Modifier.padding(3.dp),
+                    )
+                }
                 Spacer(Modifier.width(8.dp))
                 Text(
                     if (actions == 0) "Details" else actions.toString() + (if (actions == 1) " step" else " steps"),
                     style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = FontWeight.SemiBold,
                 )
                 if (!expanded) {
                     Spacer(Modifier.width(8.dp))
@@ -98,13 +104,13 @@ internal fun StepsGroup(lines: List<LogEntry>, expanded: Boolean, onToggle: () -
                 }
             }
             if (expanded) {
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(8.dp))
                 for (l in lines) {
                     Text(
                         (if (l.kind == Kind.TOOL) "\u203a " else "\u2022 ") + l.text,
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 1.dp),
+                        modifier = Modifier.padding(vertical = 1.5.dp),
                     )
                 }
             }
@@ -114,35 +120,62 @@ internal fun StepsGroup(lines: List<LogEntry>, expanded: Boolean, onToggle: () -
 
 @Composable
 internal fun EmptyChat(modifier: Modifier, onPick: (String) -> Unit) {
+    val cs = MaterialTheme.colorScheme
     val ideas = listOf(
         Triple("Summarize this page", "Read the current page and give me a short summary.", "sparkles"),
         Triple("What can I do here?", "Look at this page and tell me which actions are possible here.", "search_in_page"),
-        Triple("Fill the form on this page", "Find the form on this page and fill it in with my personal data placeholders.", "edit"),
+        Triple("Fill the form on this page", "Find the form and fill it with my personal data.", "edit"),
     )
     Column(
-        modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        AppIcon(
-            "sparkles",
-            size = 38.dp,
-            tint = MaterialTheme.colorScheme.primary,
-            fallback = "\u2726",
-        )
+        Surface(shape = CircleShape, color = cs.primaryContainer.copy(alpha = 0.65f)) {
+            AppIcon(
+                "sparkles",
+                size = 24.dp,
+                tint = cs.primary,
+                fallback = "\u2726",
+                modifier = Modifier.padding(12.dp),
+            )
+        }
         Spacer(Modifier.height(10.dp))
-        Text("What should I do?", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("How can I help?", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(2.dp))
         Text(
             "Ask about this page, or let the AI work for you.",
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = cs.onSurfaceVariant,
         )
-        Spacer(Modifier.height(12.dp))
-        for ((label, prompt, icon) in ideas) {
-            FilledTonalButton(onClick = { onPick(prompt) }, modifier = Modifier.padding(vertical = 2.dp)) {
-                AppIcon(icon, size = 18.dp, fallback = "\u2726")
-                Spacer(Modifier.width(6.dp))
-                Text(label)
+        Spacer(Modifier.height(14.dp))
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((label, prompt, icon) in ideas) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = cs.surfaceContainerHigh.copy(alpha = 0.72f),
+                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)),
+                    modifier = Modifier.fillMaxWidth().clickable { onPick(prompt) },
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AppIcon(icon, size = 18.dp, tint = cs.primary, fallback = "\u2726")
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            Text(
+                                prompt,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        AppIcon("chevron-right", size = 16.dp, tint = cs.onSurfaceVariant, fallback = "\u203a")
+                    }
+                }
             }
         }
     }
@@ -164,6 +197,7 @@ internal fun EditBox(
             modifier = Modifier.fillMaxWidth(),
             minLines = 2,
             maxLines = 10,
+            shape = RoundedCornerShape(14.dp),
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             TextButton(onClick = onCancel) {
@@ -198,24 +232,41 @@ internal fun Bubble(
             if (editing) {
                 EditBox(editText, onEditText, onCancel, onSave, "Save & resend")
             } else {
+                Text(
+                    "You",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.primary,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(end = 6.dp, bottom = 3.dp),
+                )
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(topStart = 18.dp, topEnd = 6.dp, bottomStart = 18.dp, bottomEnd = 18.dp),
                     color = cs.primaryContainer,
-                    modifier = Modifier.fillMaxWidth(0.85f),
+                    modifier = Modifier.fillMaxWidth(0.86f),
                 ) {
                     SelectionContainer {
-                        Text(e.text, Modifier.padding(10.dp), color = cs.onPrimaryContainer)
+                        Text(
+                            e.text,
+                            Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            color = cs.onPrimaryContainer,
+                        )
                     }
                 }
-                Row {
-                    TextButton(onClick = { onCopy(e.text) }) {
-                        AppIcon("copy", size = 16.dp, fallback = "\ud83d\udccb")
+                Row(horizontalArrangement = Arrangement.End) {
+                    TextButton(
+                        onClick = { onCopy(e.text) },
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                    ) {
+                        AppIcon("copy", size = 15.dp, fallback = "\ud83d\udccb")
                         Spacer(Modifier.width(4.dp))
                         Text("Copy", style = MaterialTheme.typography.labelSmall)
                     }
                     if (!busy) {
-                        TextButton(onClick = onStartEdit) {
-                            AppIcon("edit", size = 16.dp, fallback = "\u270e")
+                        TextButton(
+                            onClick = onStartEdit,
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                        ) {
+                            AppIcon("edit", size = 15.dp, fallback = "\u270e")
                             Spacer(Modifier.width(4.dp))
                             Text("Edit", style = MaterialTheme.typography.labelSmall)
                         }
@@ -223,24 +274,60 @@ internal fun Bubble(
                 }
             }
         }
-        Kind.ASSISTANT -> Column(Modifier.fillMaxWidth(0.97f)) {
+        Kind.ASSISTANT -> Column(Modifier.fillMaxWidth()) {
             if (editing) {
                 EditBox(editText, onEditText, onCancel, onSave, "Save")
             } else {
-                Surface(shape = RoundedCornerShape(16.dp), color = cs.surfaceVariant) {
+                Row(
+                    Modifier.padding(start = 2.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Surface(shape = CircleShape, color = cs.primary.copy(alpha = 0.13f)) {
+                        AppIcon(
+                            "sparkles",
+                            size = 12.dp,
+                            tint = cs.primary,
+                            fallback = "\u2726",
+                            modifier = Modifier.padding(4.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "AI",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.primary,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(topStart = 6.dp, topEnd = 18.dp, bottomStart = 18.dp, bottomEnd = 18.dp),
+                    color = cs.surfaceContainerHigh.copy(alpha = 0.9f),
+                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth(0.98f),
+                ) {
                     SelectionContainer {
-                        MarkdownText(e.text, cs.onSurfaceVariant, Modifier.padding(10.dp))
+                        MarkdownText(
+                            e.text,
+                            cs.onSurface,
+                            Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        )
                     }
                 }
                 Row {
-                    TextButton(onClick = { onCopy(e.text) }) {
-                        AppIcon("copy", size = 16.dp, fallback = "\ud83d\udccb")
+                    TextButton(
+                        onClick = { onCopy(e.text) },
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                    ) {
+                        AppIcon("copy", size = 15.dp, fallback = "\ud83d\udccb")
                         Spacer(Modifier.width(4.dp))
                         Text("Copy", style = MaterialTheme.typography.labelSmall)
                     }
                     if (!busy) {
-                        TextButton(onClick = onStartEdit) {
-                            AppIcon("edit", size = 16.dp, fallback = "\u270e")
+                        TextButton(
+                            onClick = onStartEdit,
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                        ) {
+                            AppIcon("edit", size = 15.dp, fallback = "\u270e")
                             Spacer(Modifier.width(4.dp))
                             Text("Edit", style = MaterialTheme.typography.labelSmall)
                         }
@@ -248,14 +335,25 @@ internal fun Bubble(
                 }
             }
         }
-        Kind.ERROR -> Column {
-            Surface(shape = RoundedCornerShape(12.dp), color = cs.errorContainer) {
-                SelectionContainer {
-                    Text(e.text, Modifier.padding(10.dp), color = cs.onErrorContainer)
+        Kind.ERROR -> Column(Modifier.fillMaxWidth()) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = cs.errorContainer,
+                border = BorderStroke(1.dp, cs.error.copy(alpha = 0.3f)),
+            ) {
+                Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                    AppIcon("warning", size = 18.dp, tint = cs.onErrorContainer, fallback = "\u26a0")
+                    Spacer(Modifier.width(8.dp))
+                    SelectionContainer(Modifier.weight(1f)) {
+                        Text(e.text, color = cs.onErrorContainer)
+                    }
                 }
             }
-            TextButton(onClick = { onCopy(e.text) }) {
-                AppIcon("copy", size = 16.dp, fallback = "\ud83d\udccb")
+            TextButton(
+                onClick = { onCopy(e.text) },
+                contentPadding = PaddingValues(horizontal = 8.dp),
+            ) {
+                AppIcon("copy", size = 15.dp, fallback = "\ud83d\udccb")
                 Spacer(Modifier.width(4.dp))
                 Text("Copy", style = MaterialTheme.typography.labelSmall)
             }
