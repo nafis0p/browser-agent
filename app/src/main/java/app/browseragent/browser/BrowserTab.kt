@@ -10,6 +10,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
@@ -30,11 +31,15 @@ import org.mozilla.geckoview.MediaSession
 import org.mozilla.geckoview.WebExtension
 import org.mozilla.geckoview.WebRequestError
 import org.mozilla.geckoview.WebResponse
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.OutputStream
+import kotlin.coroutines.resume
 
 internal const val NATIVE_APP = "browser"
+private const val MAX_PDF_BYTES = 64 * 1024 * 1024
+private const val MAX_PDF_CHECK_TRIES = 5
 
 /** Why a page is not shown normally. The kind is either network or notfound. */
 class PageError(val kind: String, val url: String)
@@ -122,6 +127,10 @@ class BrowserTab internal constructor(
     var hasVideo by mutableStateOf(false)
         private set
 
+    /** True while the page shows a PDF in Firefox's built-in PDF.js viewer. */
+    var isPdf by mutableStateOf(false)
+        private set
+
     /** True while this tab is playing audio or video (used for background playback). */
     var mediaPlaying by mutableStateOf(false)
         private set
@@ -157,6 +166,8 @@ class BrowserTab internal constructor(
     @Volatile
     private var loading = false
     private var opened = false
+    private var navigationSeq = 0
+    private var pdfCheckSeq = 0
 
     // A popup session is attached by Firefox itself, so it must not be opened a second time.
     private var openedByEngine = isPopup
@@ -347,6 +358,9 @@ class BrowserTab internal constructor(
                     domAtTop = true
                     scrollingDown = false
                     hasVideo = false
+                    isPdf = false
+                    navigationSeq++
+                    pdfCheckSeq++
                     zoom = 1.0
                     lastLoadAt = System.currentTimeMillis()
                     this@BrowserTab.url = url
@@ -366,6 +380,7 @@ class BrowserTab internal constructor(
                     progress = 100
                     lastLoadAt = System.currentTimeMillis()
                     if (success) clearIfCookiesBlocked(SitePermissions.siteOf(this@BrowserTab.url).ifBlank { cookieSite })
+                    if (success) schedulePdfCheck(session)
                     owner.tabsChanged()
                 }
 
@@ -587,6 +602,9 @@ class BrowserTab internal constructor(
         scrollingDown = false
         fullscreen = false
         hasVideo = false
+        isPdf = false
+        navigationSeq++
+        pdfCheckSeq++
         zoom = 1.0
         pendingUrl = if (keep.isBlank() || keep == "about:blank") null else keep
     }
@@ -625,6 +643,44 @@ class BrowserTab internal constructor(
         for (f in frames.toList()) sendAskAiState(f.port)
     }
 
+    /**
+     * Asks Firefox whether the document now shown is a PDF. PDF.js starts its viewer a moment
+     * after the page reports that it stopped loading, so a negative answer is tried again for a
+     * few seconds.
+     */
+    private fun schedulePdfCheck(s: GeckoSession) {
+        val seq = ++pdfCheckSeq
+        fun attempt(tries: Int) {
+            handler.post {
+                if (seq != pdfCheckSeq || s !== session || !opened || isHome || pageError != null) return@post
+                try {
+                    s.isPdfJs().accept(
+                        { yes ->
+                            handler.post {
+                                if (seq != pdfCheckSeq || s !== session) return@post
+                                if (yes == true) {
+                                    isPdf = true
+                                } else if (tries < MAX_PDF_CHECK_TRIES) {
+                                    handler.postDelayed({ attempt(tries + 1) }, 350L * (tries + 1))
+                                } else {
+                                    isPdf = false
+                                }
+                            }
+                        },
+                        {
+                            handler.post {
+                                if (seq == pdfCheckSeq && s === session) isPdf = false
+                            }
+                        },
+                    )
+                } catch (e: Exception) {
+                    if (seq == pdfCheckSeq && s === session) isPdf = false
+                }
+            }
+        }
+        attempt(0)
+    }
+
     internal fun installBridge(ext: WebExtension) {
         session.webExtensionController.setMessageDelegate(ext, messageDelegate, NATIVE_APP)
     }
@@ -639,12 +695,18 @@ class BrowserTab internal constructor(
     /** Main thread only. The address must already be normalized. */
     fun load(target: String) {
         isHome = false
+        isPdf = false
+        navigationSeq++
+        pdfCheckSeq++
         pageError = null
         if (opened && owner.extensionReady) session.loadUri(target) else pendingUrl = target
     }
 
     fun showHome() {
         isHome = true
+        isPdf = false
+        navigationSeq++
+        pdfCheckSeq++
         owner.tabsChanged()
     }
 
@@ -656,16 +718,19 @@ class BrowserTab internal constructor(
         if (isHome && url != "about:blank") {
             isHome = false
         } else {
+            navigationSeq++
             session.goBack()
         }
     }
 
     /** Goes back in the session history only (used by the agent). */
     fun goBackNow() {
+        navigationSeq++
         session.goBack()
     }
 
     fun forward() {
+        navigationSeq++
         session.goForward()
     }
 
@@ -678,6 +743,7 @@ class BrowserTab internal constructor(
         val now = System.currentTimeMillis()
         if (loading && now - lastLoadAt < 2000) return
         pageError = null
+        navigationSeq++
         val before = lastLoadAt
         session.reload()
         handler.postDelayed(
@@ -707,6 +773,7 @@ class BrowserTab internal constructor(
         s.setViewportMode(
             if (enabled) GeckoSessionSettings.VIEWPORT_MODE_DESKTOP else GeckoSessionSettings.VIEWPORT_MODE_MOBILE,
         )
+        navigationSeq++
         session.reload()
     }
 
@@ -781,6 +848,84 @@ class BrowserTab internal constructor(
         val msg = JSONObject().put("op", "transcript")
         if (target != null) msg.put("target", target)
         return ask(frame, msg, 60_000)
+    }
+
+    // ---------------------------------------------------------------- PDF text for the AI
+
+    /**
+     * Reads the original bytes of the PDF shown in this tab through Firefox's PDF.js saver. The
+     * response body is closed here. Returns null when the tab is not showing a PDF, the document
+     * cannot be read, or it is larger than the limit.
+     */
+    suspend fun readPdfBytes(): ByteArray? {
+        val start = withContext(Dispatchers.Main) {
+            if (isHome || pageError != null || !opened) null else session to navigationSeq
+        } ?: return null
+        val s = start.first
+        val nav = start.second
+        fun same(): Boolean =
+            s === session && nav == navigationSeq && opened && !isHome && pageError == null
+
+        val pdf = withContext(Dispatchers.Main) {
+            if (!same()) return@withContext false
+            try {
+                s.isPdfJs().awaitOrNull() == true && same()
+            } catch (e: Exception) {
+                false
+            }
+        }
+        if (!pdf) return null
+        val response = withContext(Dispatchers.Main) {
+            if (!same()) return@withContext null
+            try {
+                s.getPdfFileSaver().save().awaitOrNull()
+            } catch (e: Exception) {
+                null
+            }
+        } ?: return null
+        val body = response.body ?: return null
+        return try {
+            if (!withContext(Dispatchers.Main) { same() }) return null
+            val bytes = withContext(Dispatchers.IO) {
+                runCatching { response.setReadTimeoutMillis(60_000) }
+                val out = ByteArrayOutputStream()
+                val buf = ByteArray(64 * 1024)
+                var total = 0
+                var tooBig = false
+                body.use { input ->
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        total += n
+                        if (total > MAX_PDF_BYTES) {
+                            tooBig = true
+                            break
+                        }
+                        out.write(buf, 0, n)
+                    }
+                }
+                if (tooBig) null else out.toByteArray()
+            } ?: return null
+            if (withContext(Dispatchers.Main) { same() }) bytes else null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        } finally {
+            runCatching { body.close() }
+        }
+    }
+
+    /** Waits for a GeckoResult, or null when it fails or the caller is cancelled. */
+    private suspend fun <T> GeckoResult<T>.awaitOrNull(): T? = suspendCancellableCoroutine { cont ->
+        try {
+            accept(
+                { value -> if (cont.isActive) cont.resume(value) },
+                { if (cont.isActive) cont.resume(null) },
+            )
+        } catch (e: Exception) {
+            if (cont.isActive) cont.resume(null)
+        }
     }
 
     // ---------------------------------------------------------------- find in page

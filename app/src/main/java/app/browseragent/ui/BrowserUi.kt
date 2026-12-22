@@ -22,6 +22,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -40,6 +41,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import app.browseragent.agent.AgentViewModel
 import app.browseragent.agent.Kind
+import app.browseragent.agent.PdfHub
 import app.browseragent.browser.BrowserController
 import app.browseragent.data.AppPrefs
 import java.text.DateFormat
@@ -466,6 +468,36 @@ private fun BrowserPage(
                                 }
                             }
                         }
+                    }
+                }
+            }
+
+            // A PDF is on screen: one tap opens the questions dialog for its text.
+            if (!home && err == null && tab.isPdf && aiAvailable && !fullscreen) {
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(14.dp)
+                        .zIndex(1.5f)
+                        .clip(RoundedCornerShape(24.dp))
+                        .clickable { PdfHub.ask(tab) },
+                    shape = RoundedCornerShape(24.dp),
+                    color = cs.primary,
+                    tonalElevation = 3.dp,
+                    shadowElevation = 6.dp,
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AppIcon("sparkles", size = 18.dp, tint = cs.onPrimary, fallback = "\u2728")
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            "Ask about PDF",
+                            color = cs.onPrimary,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Medium,
+                        )
                     }
                 }
             }

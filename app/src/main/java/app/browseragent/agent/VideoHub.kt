@@ -12,7 +12,8 @@ import java.util.Locale
  * Questions about videos. The page shows an Ask AI button on a video; tapping it reaches asked().
  * The screen then lets the user choose what to know, the captions of that one video are read
  * (load), and the AI gets the video's title, length and outline at once. current is the video the
- * AI is asked about; its tools (search, skim, read) work on it.
+ * AI is asked about; its tools (search, skim, read) work on it. It stays set after the dialog closes
+ * (so the AI panel can keep showing which video the conversation is about) until cleared.
  */
 object VideoHub {
     /** The video the user tapped the button on. port is the frame of the page that owns it. */
@@ -28,8 +29,9 @@ object VideoHub {
     var asking by mutableStateOf<Target?>(null)
         private set
 
-    /** The captions of the video the AI is asked about (set when the user asks). */
-    var current: Transcript? = null
+    /** The captions of the video the AI is asked about (observable, so the AI panel can show it). */
+    var current by mutableStateOf<Transcript?>(null)
+        private set
 
     /** Called by a tab when the user taps Ask AI on a video. */
     fun asked(tab: BrowserTab, port: WebExtension.Port, m: JSONObject) {
@@ -39,6 +41,16 @@ object VideoHub {
 
     fun dismiss() {
         asking = null
+    }
+
+    /** Makes the captions the video the AI answers about from now on. */
+    fun show(t: Transcript) {
+        current = t
+    }
+
+    /** Forgets the chosen video (new chat, another chat, private-context switch or the user clears it). */
+    fun clear() {
+        current = null
     }
 
     /**

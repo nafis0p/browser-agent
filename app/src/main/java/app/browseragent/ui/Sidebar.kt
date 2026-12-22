@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import app.browseragent.agent.AgentViewModel
+import app.browseragent.agent.PdfHub
 import app.browseragent.browser.AppLinkHub
 import app.browseragent.browser.Bookmarks
 import app.browseragent.browser.BrowserController
@@ -334,6 +335,20 @@ internal fun SideMenu(
                     SideRow("Find in page", icon = "search_in_page", fallback = "\ud83d\udd0d", enabled = !browser.isHome) {
                         onClose()
                         browser.openFind()
+                    }
+                    if (!browser.isHome && browser.pageError == null && browser.current.isPdf) {
+                        val pdfTab = browser.current
+                        val aiOk = vm.prefs.agentEnabled && (!pdfTab.isPrivate || vm.prefs.aiInPrivate)
+                        SideRow(
+                            "Ask about PDF",
+                            icon = "pdf",
+                            fallback = "\ud83d\udcc4",
+                            enabled = aiOk,
+                            hint = if (aiOk) "" else "AI off",
+                        ) {
+                            onClose()
+                            PdfHub.ask(pdfTab)
+                        }
                     }
                     SideRow(
                         "Print",

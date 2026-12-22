@@ -163,6 +163,8 @@ class AgentViewModel(app: Application) : AndroidViewModel(app), AgentUi {
     private fun startFreshChat(privateTab: Boolean = inPrivateTab()) {
         agent?.reset()
         entries.clear()
+        VideoHub.clear()
+        PdfHub.clear()
         chatId = UUID.randomUUID().toString()
         chatCreated = System.currentTimeMillis()
         pendingContext = null
@@ -311,6 +313,8 @@ class AgentViewModel(app: Application) : AndroidViewModel(app), AgentUi {
         chatCreated = c.created
         chatPrivate = inPrivateTab()
         agent?.reset()
+        VideoHub.clear()
+        PdfHub.clear()
         pendingContext = transcriptOf(entries.toList()).ifBlank { null }
     }
 

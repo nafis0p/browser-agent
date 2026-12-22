@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.browseragent.agent.AgentViewModel
+import app.browseragent.agent.PdfHub
 import app.browseragent.agent.Transcript
 import app.browseragent.agent.VideoHub
 import app.browseragent.browser.AppLinkHub
@@ -82,6 +83,9 @@ internal fun GlobalDialogs(vm: AgentViewModel, browser: BrowserController, onOpe
 
     // The Ask AI button on a video was tapped.
     AskVideoDialog(vm, onOpenAi)
+
+    // The Ask about PDF action was tapped.
+    AskPdfDialog(vm, onOpenAi)
 
     // After a login: keep the password?
     SavePasswordDialog()
@@ -180,7 +184,7 @@ private fun AskVideoDialog(vm: AgentViewModel, onOpenAi: () -> Unit) {
 
         // No captions: the AI gets the description of the video and is told that this is all it has.
         if (useDescription) {
-            VideoHub.current = null
+            VideoHub.clear()
             VideoHub.dismiss()
             onOpenAi()
             vm.send(
@@ -208,7 +212,7 @@ private fun AskVideoDialog(vm: AgentViewModel, onOpenAi: () -> Unit) {
                 error = "No captions could be read for this video."
                 return@launch
             }
-            VideoHub.current = t
+            VideoHub.show(t)
             VideoHub.dismiss()
             onOpenAi()
             vm.send(
@@ -281,7 +285,151 @@ private fun AskVideoDialog(vm: AgentViewModel, onOpenAi: () -> Unit) {
                 }
             }
         },
-        dismissButton = { TextButton(onClick = { VideoHub.dismiss() }) { Text(if (busy) "Hide" else "Cancel") } },
+        dismissButton = { if (!busy) TextButton(onClick = { VideoHub.dismiss() }) { Text("Cancel") } },
+    )
+}
+
+/**
+ * What the user wants to know about the PDF they tapped Ask about PDF on. The PDF's original bytes
+ * are read through Firefox's viewer and their text is extracted, then the AI panel opens with the
+ * title, page count and outline already in its message. When no text can be read, the user can ask
+ * using only the title and address of the PDF (and the AI is told that this is all it has).
+ */
+@Composable
+private fun AskPdfDialog(vm: AgentViewModel, onOpenAi: () -> Unit) {
+    val target = PdfHub.asking ?: return
+    val scope = rememberCoroutineScope()
+    var question by remember(target) { mutableStateOf("") }
+    var busy by remember(target) { mutableStateOf(false) }
+    var error by remember(target) { mutableStateOf<String?>(null) }
+    var canUseDetails by remember(target) { mutableStateOf(false) }
+
+    val privateBlocked = target.tab.isPrivate && !vm.prefs.aiInPrivate
+    if (privateBlocked || !vm.prefs.agentEnabled) {
+        AlertDialog(
+            onDismissRequest = { PdfHub.dismiss() },
+            title = { Text("Ask AI about this PDF") },
+            text = {
+                Text(
+                    if (privateBlocked) {
+                        "The AI is turned off in private tabs. Turn on \"AI in private tabs\" in Settings > AI settings > Behaviour & privacy."
+                    } else {
+                        "The AI is turned off (Settings > AI settings > Behaviour & privacy)."
+                    },
+                )
+            },
+            confirmButton = { TextButton(onClick = { PdfHub.dismiss() }) { Text("OK") } },
+        )
+        return
+    }
+
+    fun go(q: String, useDetails: Boolean = false) {
+        if (busy) return
+        if (vm.running) {
+            error = "The AI is busy with another request. Wait for it to finish, or stop it."
+            return
+        }
+        val ask = q.trim().ifBlank { "What is this PDF about?" }
+
+        // No readable text: the AI only gets the title and address of the document.
+        if (useDetails) {
+            PdfHub.clear()
+            PdfHub.dismiss()
+            onOpenAi()
+            vm.send(
+                ask,
+                "[The user tapped Ask about PDF, but no text could be read from the PDF, so you cannot know what " +
+                    "it says. All you have is this information about it: title \"" + target.title.ifBlank { "Untitled PDF" } +
+                    "\", URL " + target.url + ".\nSay clearly that you could not read the PDF, and answer only from " +
+                    "this information.]",
+            )
+            return
+        }
+
+        busy = true
+        error = null
+        scope.launch {
+            val doc = PdfHub.load(target)
+            if (doc == null) {
+                busy = false
+                error = "Could not read the text of this PDF (it may be scanned images, password protected, too large or still loading)."
+                canUseDetails = true
+                return@launch
+            }
+            PdfHub.show(doc)
+            PdfHub.dismiss()
+            onOpenAi()
+            vm.send(
+                ask,
+                "[The user tapped Ask about PDF, and the app has read its text. " + doc.info() +
+                    "\nYou already have the title, page count and outline above, so do not call pdf_info. " +
+                    "pdf_search and pdf_read work on this PDF. Read only the pages you need.]",
+            )
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = { if (!busy) PdfHub.dismiss() },
+        title = { Text("Ask AI about this PDF") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    target.title.ifBlank { "This PDF" },
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (busy) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                        Text("Reading the PDF\u2026")
+                    }
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        AssistChip(onClick = { go("Summarize this PDF.") }, label = { Text("Summarize") })
+                        AssistChip(
+                            onClick = { go("Give me the key points of this PDF.") },
+                            label = { Text("Key points") },
+                        )
+                    }
+                    OutlinedTextField(
+                        value = question,
+                        onValueChange = { question = it },
+                        placeholder = { Text("Or ask something") },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 1,
+                        maxLines = 4,
+                    )
+                    val err = error
+                    if (err != null) {
+                        Text(err, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        if (canUseDetails) {
+                            OutlinedButton(
+                                onClick = { go(question.ifBlank { "What is this PDF about?" }, useDetails = true) },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                AppIcon("sparkles", size = 18.dp, fallback = "\u2728")
+                                Spacer(Modifier.width(6.dp))
+                                Text("Ask using the PDF's title and link")
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (!busy) {
+                TextButton(
+                    enabled = question.isNotBlank(),
+                    onClick = { go(question) },
+                ) {
+                    AppIcon("sparkles", size = 18.dp, fallback = "\u2728")
+                    Spacer(Modifier.width(6.dp))
+                    Text("Ask")
+                }
+            }
+        },
+        dismissButton = { if (!busy) TextButton(onClick = { PdfHub.dismiss() }) { Text("Cancel") } },
     )
 }
 

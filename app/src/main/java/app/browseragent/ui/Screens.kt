@@ -93,7 +93,7 @@ internal fun ProvidersScreen(vm: AgentViewModel) {
                                 providers = providers.map { if (it.id == p.id) it.copy(name = v) else it }
                                 saved = false
                             }
-                            Field("Base URL (e.g. https://api.groq.com/openai/v1)", p.baseUrl) { v ->
+                            Field("Base URL", p.baseUrl) { v ->
                                 providers = providers.map { if (it.id == p.id) it.copy(baseUrl = v) else it }
                                 saved = false
                             }

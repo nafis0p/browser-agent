@@ -30,6 +30,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.browseragent.agent.AgentViewModel
 import app.browseragent.agent.Kind
+import app.browseragent.agent.PdfHub
+import app.browseragent.agent.VideoHub
 
 @Composable
 internal fun AiPanel(
@@ -194,6 +196,39 @@ internal fun AiPanel(
                 }
                 HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.35f))
 
+                // What the conversation is about, so the chosen video or PDF stays visible while
+                // the AI works and after it answers. It can be cleared here.
+                val video = VideoHub.current
+                val pdf = PdfHub.current
+                if (video != null || pdf != null) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        if (video != null) {
+                            ContextChip(
+                                label = "Video",
+                                icon = "video",
+                                iconFallback = "\u25b6",
+                                title = video.title.ifBlank { hostOf(video.url).ifBlank { "Video" } },
+                                clearDescription = "Clear video",
+                                onClear = { VideoHub.clear() },
+                            )
+                        }
+                        if (pdf != null) {
+                            ContextChip(
+                                label = "PDF",
+                                icon = "pdf",
+                                iconFallback = "\u25a4",
+                                title = pdf.title.ifBlank { hostOf(pdf.url).ifBlank { "PDF" } },
+                                clearDescription = "Clear PDF",
+                                onClear = { PdfHub.clear() },
+                            )
+                        }
+                    }
+                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.35f))
+                }
+
                 if (!enabled) {
                     EmptyState(
                         icon = "sparkles",
@@ -347,6 +382,58 @@ internal fun AiPanel(
                             .background(cs.onSurfaceVariant.copy(alpha = 0.38f)),
                     )
                 }
+            }
+        }
+    }
+}
+
+/** A compact removable chip showing the video or PDF the AI is answering about. */
+@Composable
+private fun ContextChip(
+    label: String,
+    icon: String,
+    iconFallback: String,
+    title: String,
+    clearDescription: String,
+    onClear: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = cs.primaryContainer.copy(alpha = 0.45f),
+    ) {
+        Row(
+            Modifier.padding(start = 10.dp, end = 2.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AppIcon(icon, size = 18.dp, tint = cs.primary, fallback = iconFallback)
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.primary,
+                    maxLines = 1,
+                )
+                Text(
+                    title,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Box(
+                Modifier.size(30.dp).clip(CircleShape).clickable(onClick = onClear),
+                contentAlignment = Alignment.Center,
+            ) {
+                AppIcon(
+                    "close",
+                    size = 14.dp,
+                    tint = cs.onSurfaceVariant,
+                    fallback = "\u2715",
+                    contentDescription = clearDescription,
+                )
             }
         }
     }
