@@ -361,7 +361,7 @@ private fun AskPdfDialog(vm: AgentViewModel, onOpenAi: () -> Unit) {
             onOpenAi()
             vm.send(
                 ask,
-                "[The user tapped Ask about PDF, and the app has read its text. " + doc.info() +
+                "[The user tapped Ask about PDF, and the app extracted the PDF's selectable text. " + doc.info() +
                     "\nYou already have the title, page count and outline above, so do not call pdf_info. " +
                     "pdf_search and pdf_read work on this PDF. Read only the pages you need.]",
             )

@@ -109,7 +109,14 @@ fun AppRoot(vm: AgentViewModel, browser: BrowserController, prefs: AppPrefs) {
         if (page != Page.BROWSER) {
             Surface(Modifier.fillMaxSize().pointerInput(Unit) {}) {
                 when (page) {
-                    Page.SETTINGS -> SettingsNav(vm, prefs) { page = Page.BROWSER }
+                    Page.SETTINGS -> SettingsNav(
+                        vm,
+                        prefs,
+                        onOpenUrl = { url ->
+                            if (!browser.newTab(url)) browser.load(url)
+                            page = Page.BROWSER
+                        },
+                    ) { page = Page.BROWSER }
                     Page.TABS -> TabsScreen(browser) { page = Page.BROWSER }
                     else -> Column(Modifier.fillMaxSize()) {
                         SubBar(

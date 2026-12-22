@@ -36,13 +36,13 @@ import app.browseragent.data.AppPrefs
 
 private enum class SPage {
     HUB, APPEARANCE, HOME, SEARCH, TABS, PERMISSIONS, BPRIVACY, BACKUP,
-    AI, PROVIDERS, FRAMEWORK, PROMPT, MCP, PRIVACY,
+    AI, PROVIDERS, FRAMEWORK, PROMPT, MCP, PRIVACY, ABOUT,
 }
 
 /** Where Back goes: AI sub-pages return to "AI settings", the rest to the main list. */
 private fun parentOf(p: SPage): SPage = when (p) {
     SPage.HUB -> SPage.HUB
-    SPage.APPEARANCE, SPage.HOME, SPage.SEARCH, SPage.TABS, SPage.PERMISSIONS, SPage.BPRIVACY, SPage.BACKUP, SPage.AI -> SPage.HUB
+    SPage.APPEARANCE, SPage.HOME, SPage.SEARCH, SPage.TABS, SPage.PERMISSIONS, SPage.BPRIVACY, SPage.BACKUP, SPage.AI, SPage.ABOUT -> SPage.HUB
     else -> SPage.AI
 }
 
@@ -68,6 +68,7 @@ private fun headerOf(p: SPage): PageHeader = when (p) {
     SPage.PROMPT -> PageHeader("Instructions & data", "System prompt and personal placeholders", "new_chat", "\u2728")
     SPage.MCP -> PageHeader("MCP servers", "Extra tools for the AI", "open_in_app", "\u2197")
     SPage.PRIVACY -> PageHeader("Behaviour & privacy", "What the AI may do and learn", "sheild", "\ud83d\udee1\ufe0f")
+    SPage.ABOUT -> PageHeader("About", "Version, updates and help", "info", "\u2139\ufe0f")
 }
 
 private data class HubEntry(
@@ -152,6 +153,18 @@ private val MAIN_SECTIONS = listOf(
             ),
         ),
     ),
+    HubSection(
+        "About",
+        listOf(
+            HubEntry(
+                SPage.ABOUT,
+                "About",
+                "Version, update check, help with AI setup and free resources",
+                "info",
+                "\u2139\ufe0f",
+            ),
+        ),
+    ),
 )
 
 private val AI_SECTIONS = listOf(
@@ -211,9 +224,10 @@ private val AI_SECTIONS = listOf(
  *     Providers and models / Agent framework / Instructions and personal data / MCP servers /
  *     Behaviour and privacy
  *   Backup and restore
+ *   About
  */
 @Composable
-fun SettingsNav(vm: AgentViewModel, prefs: AppPrefs, onExit: () -> Unit) {
+fun SettingsNav(vm: AgentViewModel, prefs: AppPrefs, onOpenUrl: (String) -> Unit, onExit: () -> Unit) {
     var page by remember { mutableStateOf(SPage.HUB) }
     BackHandler(enabled = page != SPage.HUB) { page = parentOf(page) }
     val head = headerOf(page)
@@ -239,6 +253,7 @@ fun SettingsNav(vm: AgentViewModel, prefs: AppPrefs, onExit: () -> Unit) {
                     SPage.PROMPT -> SettingsScreen(vm)
                     SPage.MCP -> McpScreen(vm)
                     SPage.PRIVACY -> AiPrivacyScreen(vm)
+                    SPage.ABOUT -> AboutSettings(onOpenUrl)
                 }
             }
         }
