@@ -39,6 +39,7 @@ internal fun AiPanel(
     modifier: Modifier,
     onClose: () -> Unit,
     onResize: (Float) -> Unit = {},
+    atBottom: Boolean = true,
 ) {
     var input by remember { mutableStateOf("") }
     var menuOpen by remember { mutableStateOf(false) }
@@ -49,8 +50,6 @@ internal fun AiPanel(
     val listState = rememberLazyListState()
     val clipboard = LocalClipboardManager.current
     val ctx = LocalContext.current
-    val density = LocalDensity.current
-    val resizeCallback = rememberUpdatedState(onResize)
     // Rebuilt on every change: an edited message keeps the list size, so it must not be cached by size.
     val groups = groupEntries(vm.entries.toList())
     val opened = remember { mutableStateMapOf<Int, Boolean>() }
@@ -68,7 +67,11 @@ internal fun AiPanel(
 
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp),
+        shape = if (atBottom) {
+            RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+        } else {
+            RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp)
+        },
         color = cs.surface,
         tonalElevation = 3.dp,
         shadowElevation = 12.dp,
@@ -94,6 +97,7 @@ internal fun AiPanel(
                     .pointerInput(Unit) { detectTapGestures { } },
             )
             Column(Modifier.fillMaxSize()) {
+                if (atBottom) AiPanelResizeGrip(atBottom, onResize)
                 // ---------------------------------------------------------------- header
                 Row(
                     Modifier
@@ -360,30 +364,41 @@ internal fun AiPanel(
                     }
                 }
 
-                // ---------------------------------------------------------------- resize grip
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(22.dp)
-                        .pointerInput(Unit) {
-                            detectVerticalDragGestures { change, dragAmount ->
-                                change.consume()
-                                resizeCallback.value(with(density) { dragAmount.toDp().value })
-                            }
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(
-                        Modifier
-                            .width(44.dp)
-                            .height(4.dp)
-                            .clip(CircleShape)
-                            .border(0.5.dp, cs.outline.copy(alpha = 0.4f), CircleShape)
-                            .background(cs.onSurfaceVariant.copy(alpha = 0.38f)),
-                    )
-                }
+                if (!atBottom) AiPanelResizeGrip(atBottom, onResize)
             }
         }
+    }
+}
+
+/** The drag handle at the free edge of the AI panel; dragging it makes the panel taller or shorter. */
+@Composable
+private fun AiPanelResizeGrip(atBottom: Boolean, onResize: (Float) -> Unit) {
+    val density = LocalDensity.current
+    val cs = MaterialTheme.colorScheme
+    val resizeCallback = rememberUpdatedState(onResize)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(22.dp)
+            .pointerInput(atBottom) {
+                detectVerticalDragGestures { change, dragAmount ->
+                    change.consume()
+                    // Dragging the panel's free edge outward makes it taller: down for a top panel,
+                    // up for a bottom panel.
+                    val grow = if (atBottom) -dragAmount else dragAmount
+                    resizeCallback.value(with(density) { grow.toDp().value })
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .width(44.dp)
+                .height(4.dp)
+                .clip(CircleShape)
+                .border(0.5.dp, cs.outline.copy(alpha = 0.4f), CircleShape)
+                .background(cs.onSurfaceVariant.copy(alpha = 0.38f)),
+        )
     }
 }
 

@@ -512,15 +512,23 @@ private fun BrowserPage(
             val panelMinHeight = minOf(200.dp, panelMaxHeight)
             val panelHeight = (maxHeight * aiPanelFraction).coerceIn(panelMinHeight, panelMaxHeight)
             if (aiOpen && aiOn && !fullscreen) {
+                val panelAtBottom = vm.prefs.aiPanelAtBottom
+                val panelAlign = if (panelAtBottom) Alignment.BottomCenter else Alignment.TopCenter
+                val panelShape = if (panelAtBottom) {
+                    RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+                } else {
+                    RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp)
+                }
+                val panelModifier = Modifier
+                    .align(panelAlign)
+                    .fillMaxWidth()
+                    .height(panelHeight)
+                    .zIndex(2f)
                 if (privateTab && !vm.prefs.aiInPrivate) {
                     // The AI is switched off in private tabs; the panel says so instead of opening.
                     Surface(
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .fillMaxWidth()
-                            .height(panelHeight)
-                            .zIndex(2f),
-                        shape = RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp),
+                        modifier = panelModifier,
+                        shape = panelShape,
                         color = cs.surface,
                         tonalElevation = 3.dp,
                         shadowElevation = 12.dp,
@@ -559,11 +567,7 @@ private fun BrowserPage(
                 } else {
                     AiPanel(
                         vm,
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .fillMaxWidth()
-                            .height(panelHeight)
-                            .zIndex(2f),
+                        modifier = panelModifier,
                         onClose = onToggleAi,
                         onResize = { deltaDp ->
                             if (maxHeight.value > 0f) {
@@ -571,6 +575,7 @@ private fun BrowserPage(
                                     .coerceIn(0.26f, 0.94f)
                             }
                         },
+                        atBottom = panelAtBottom,
                     )
                 }
             }

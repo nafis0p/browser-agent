@@ -54,5 +54,37 @@ fun AiPrivacyScreen(vm: AgentViewModel) {
                 fallback = "\u21d7",
             )
         }
+
+        SettingsSection(
+            "Where the AI chat opens",
+            "Choose whether the AI chat panel appears at the bottom or the top of the page.",
+            "sparkles",
+            "\u2726",
+        ) {
+            Column {
+                SettingsHint(
+                    "Bottom is the default. The chat floats over the page and can be resized by dragging " +
+                        "its handle. You can change this at any time.",
+                )
+                SettingsDivider()
+                SettingsChoiceRow(
+                    title = "Bottom",
+                    subtitle = "The chat sits along the bottom of the page, like a bottom sheet.",
+                    selected = p.aiPanelAtBottom,
+                    onClick = { p.chooseAiPanelAtBottom(true) },
+                    icon = "chevron-down",
+                    fallback = "\u2304",
+                )
+                SettingsDivider()
+                SettingsChoiceRow(
+                    title = "Top",
+                    subtitle = "The chat sits just below the toolbar at the top of the page.",
+                    selected = !p.aiPanelAtBottom,
+                    onClick = { p.chooseAiPanelAtBottom(false) },
+                    icon = "chevron-up",
+                    fallback = "\u2303",
+                )
+            }
+        }
     }
 }

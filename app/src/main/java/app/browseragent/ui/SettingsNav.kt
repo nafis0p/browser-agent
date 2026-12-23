@@ -207,7 +207,7 @@ private val AI_SECTIONS = listOf(
             HubEntry(
                 SPage.PRIVACY,
                 "Behaviour & privacy",
-                "Turn the AI on or off, choose whether it works in private tabs, where the video Ask AI button stays, and whether it is told what you do by hand",
+                "Turn the AI on or off, choose whether it works in private tabs, where the AI chat opens, where the video Ask AI button stays, and whether it is told what you do by hand",
                 "sheild",
                 "\ud83d\udee1\ufe0f",
             ),

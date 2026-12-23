@@ -63,6 +63,10 @@ class AppPrefs(context: Context) {
     var askAiRememberPosition by mutableStateOf(sp.getBoolean("ask_ai_remember_pos", true))
         private set
 
+    /** True: the AI chat panel opens at the bottom of the page. False: it opens at the top. */
+    var aiPanelAtBottom by mutableStateOf(sp.getBoolean("ai_panel_bottom", true))
+        private set
+
     /** Set by the activity: tells open tabs to show or hide the Ask AI button. */
     var onAiAvailabilityChanged: (() -> Unit)? = null
 
@@ -226,6 +230,11 @@ class AppPrefs(context: Context) {
         askAiRememberPosition = on
         sp.edit().putBoolean("ask_ai_remember_pos", on).apply()
         onAiAvailabilityChanged?.invoke()
+    }
+
+    fun chooseAiPanelAtBottom(on: Boolean) {
+        aiPanelAtBottom = on
+        sp.edit().putBoolean("ai_panel_bottom", on).apply()
     }
 
     fun chooseBackgroundPlayback(on: Boolean) {
