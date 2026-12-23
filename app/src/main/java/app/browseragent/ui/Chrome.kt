@@ -1,5 +1,7 @@
 package app.browseragent.ui
 
+import android.content.Intent
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -24,6 +26,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -41,6 +44,7 @@ import app.browseragent.agent.AgentViewModel
 import app.browseragent.browser.BrowserController
 import app.browseragent.browser.BrowserTab
 import app.browseragent.data.SEARCH_ENGINES
+import kotlinx.coroutines.launch
 
 internal fun hostOf(u: String): String =
     u.substringAfter("://").substringBefore('/').removePrefix("www.")
@@ -259,21 +263,47 @@ private fun AiButton(open: Boolean, busy: Boolean, size: Dp, onClick: () -> Unit
             // While the AI works the spinner is the only content, so it stays clear on the
             // resized button: a thick arc on top of a faint full ring.
             Box(
-                Modifier.size(size - 10.dp).border(2.5.dp, cs.onPrimary.copy(alpha = 0.25f), CircleShape),
+                Modifier.size(size - 9.dp).border(2.dp, cs.onPrimary.copy(alpha = 0.25f), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 CircularProgressIndicator(
                     modifier = Modifier.fillMaxSize(),
                     color = cs.onPrimary,
-                    strokeWidth = 2.5.dp,
+                    strokeWidth = 2.dp,
                 )
             }
         } else if (open) {
-            AppIcon("close", size = 20.dp, tint = cs.onPrimary, fallback = "\u2715", contentDescription = "Close AI chat")
+            AppIcon("close", size = 17.dp, tint = cs.onPrimary, fallback = "\u2715", contentDescription = "Close AI chat")
         } else {
             // The sparkles icon, with AI as the fallback if the file is missing.
-            AppIcon("sparkles", size = 22.dp, tint = cs.onPrimary, fallback = "AI", contentDescription = "Open AI chat")
+            AppIcon("sparkles", size = 18.dp, tint = cs.onPrimary, fallback = "AI", contentDescription = "Open AI chat")
         }
+    }
+}
+
+/** The toolbar action chosen in Settings, in the same slot as the AI button. */
+@Composable
+private fun ToolbarActionButton(
+    action: ToolbarActionOption,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Box(
+        Modifier
+            .size(36.dp)
+            .clip(CircleShape)
+            .background(cs.primaryContainer)
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        AppIcon(
+            action.icon,
+            size = 19.dp,
+            tint = if (enabled) cs.onPrimaryContainer else cs.onSurfaceVariant.copy(alpha = 0.45f),
+            fallback = action.fallback,
+            contentDescription = action.title,
+        )
     }
 }
 
@@ -323,71 +353,13 @@ internal fun MenuRow(
 }
 
 /**
- * The compact Chrome-style mode switch: normal tabs, incognito tabs, or tab groups. Used in the
- * tab strip and reachable from the side menu, so the current mode can be changed at any time.
- */
-@Composable
-internal fun TabModeMenuButton(
-    browser: BrowserController,
-    onOpenGroups: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    var open by remember { mutableStateOf(false) }
-    Box(modifier) {
-        Row(
-            Modifier
-                .height(34.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .clickable { open = true }
-                .padding(horizontal = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            AppIcon(
-                if (browser.privateWindow) "incognito" else "tabs",
-                size = 17.dp,
-                tint = if (browser.privateWindow) Color(0xFFB39DFF) else cs.primary,
-                fallback = if (browser.privateWindow) "\ud83d\udd76" else "\u25a6",
-                contentDescription = "Switch between normal tabs, incognito and tab groups",
-            )
-            AppIcon("chevron-down", size = 12.dp, tint = cs.onSurfaceVariant, fallback = "\u25be")
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            MenuRow(
-                "Normal tabs (" + browser.normalTabCount() + ")",
-                checked = !browser.privateWindow,
-                icon = "tabs",
-                iconFallback = "\u25a6",
-            ) {
-                open = false
-                browser.showWindow(false)
-            }
-            MenuRow(
-                "Incognito (" + browser.privateTabCount() + ")",
-                checked = browser.privateWindow,
-                icon = "incognito",
-                iconFallback = "\ud83d\udd76",
-            ) {
-                open = false
-                browser.showWindow(true)
-            }
-            HorizontalDivider()
-            MenuRow("Tab groups (" + browser.tabGroups.size + ")", icon = "tabs", iconFallback = "\u25a6") {
-                open = false
-                onOpenGroups()
-            }
-        }
-    }
-}
-
-/**
  * A Chrome-desktop-style row of tabs above the address bar: each tab has its favicon, a truncated
  * title and a close button. Tapping a tab switches to it; the selected tab scrolls into view. It
  * lives inside the toolbar block, so it hides together with the address bar when the page is
  * scrolled down (and in full screen), and it uses the dark bar colours in private tabs.
  */
 @Composable
-internal fun TabStrip(browser: BrowserController, onOpenGroups: () -> Unit) {
+internal fun TabStrip(browser: BrowserController) {
     val tabs = browser.tabs
     if (tabs.isEmpty()) return
     val selected = browser.currentIndex.coerceIn(0, tabs.lastIndex)
@@ -397,7 +369,6 @@ internal fun TabStrip(browser: BrowserController, onOpenGroups: () -> Unit) {
     }
     Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            TabModeMenuButton(browser, onOpenGroups, Modifier.padding(start = 2.dp))
             BoxWithConstraints(Modifier.weight(1f)) {
                 // Fill the width while there are few tabs; with many tabs each keeps a usable width
                 // and the row scrolls sideways instead of squeezing titles away.
@@ -492,6 +463,8 @@ internal fun TopBar(
     address: AddressState,
 ) {
     val focus = LocalFocusManager.current
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 2.dp),
@@ -507,9 +480,42 @@ internal fun TopBar(
             }.distinct()
             AddressBar(browser, address, searchTemplates, Modifier.weight(1f))
             if (!address.editing) {
-                val aiHere = vm.prefs.agentEnabled && vm.prefs.showAiButton &&
+                val action = toolbarActionOf(vm.prefs.toolbarAction)
+                val aiHere = vm.prefs.agentEnabled &&
                     (!browser.current.isPrivate || vm.prefs.aiInPrivate)
-                if (aiHere) AiButton(aiOpen, vm.running, 42.dp, onToggleAi)
+                val hasPage = !browser.isHome && browser.pageError == null
+                when (action.key) {
+                    "ai" -> if (aiHere) AiButton(aiOpen, vm.running, 36.dp, onToggleAi)
+                    "none" -> {}
+                    else -> {
+                        val enabled = when (action.key) {
+                            "new_tab", "new_private_tab", "downloads", "bookmarks" -> true
+                            "share", "print", "find" -> hasPage
+                            else -> false
+                        }
+                        ToolbarActionButton(action, enabled) {
+                            when (action.key) {
+                                "new_tab" -> if (!browser.newTab()) {
+                                    Toast.makeText(ctx, "Tab limit reached", Toast.LENGTH_SHORT).show()
+                                }
+                                "new_private_tab" -> if (!browser.newPrivateTab()) {
+                                    Toast.makeText(ctx, "Tab limit reached", Toast.LENGTH_SHORT).show()
+                                }
+                                "share" -> {
+                                    val send = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_TEXT, browser.url)
+                                    }
+                                    ctx.startActivity(Intent.createChooser(send, "Share link"))
+                                }
+                                "print" -> scope.launch { printCurrentPage(ctx, browser) }
+                                "find" -> browser.openFind()
+                                "downloads" -> go(Page.DOWNLOADS)
+                                "bookmarks" -> go(Page.BOOKMARKS)
+                            }
+                        }
+                    }
+                }
                 TabButton(browser.tabs.size, 38.dp) { go(Page.TABS) }
                 NavButton("more-vertical", "\u22ee", true, 38.dp, "Menu") { onMenu() }
             }

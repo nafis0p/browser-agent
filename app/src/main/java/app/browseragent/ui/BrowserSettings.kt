@@ -1108,15 +1108,33 @@ internal fun TabSettings(prefs: AppPrefs) {
                 icon = "tabs",
                 fallback = "\u25a6",
             )
-            SettingsDivider()
-            SettingsSwitchRow(
-                title = "Show the AI button",
-                subtitle = "The sparkles button in the toolbar. The AI stays available from the side menu.",
-                checked = prefs.showAiButton,
-                onChange = { prefs.chooseShowAiButton(it) },
-                icon = "sparkles",
-                fallback = "\u2726",
-            )
+        }
+
+        SettingsSection(
+            "Toolbar button",
+            "Choose the round button beside the address bar, where the AI button usually sits.",
+            "sparkles",
+            "\u2726",
+        ) {
+            Column {
+                SettingsHint(
+                    "The button is one tap away from the address bar and adapts to the page: page actions " +
+                        "such as Share, Print and Find in page are greyed out on the start page. AI chat also " +
+                        "stays available from the side menu.",
+                )
+                SettingsDivider()
+                TOOLBAR_ACTIONS.forEachIndexed { index, action ->
+                    if (index > 0) SettingsDivider()
+                    SettingsChoiceRow(
+                        title = action.title,
+                        subtitle = action.subtitle,
+                        selected = prefs.toolbarAction == action.key,
+                        onClick = { prefs.chooseToolbarAction(action.key) },
+                        icon = action.icon,
+                        fallback = action.fallback,
+                    )
+                }
+            }
         }
 
         SettingsSection(

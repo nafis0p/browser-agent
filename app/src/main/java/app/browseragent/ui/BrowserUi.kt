@@ -284,10 +284,7 @@ private fun BrowserPage(
                     // The tab strip is part of the toolbar block, so it also hides when the toolbar
                     // is hidden by scrolling (and in full screen).
                     if (showTabStrip) {
-                        TabStrip(browser, onOpenGroups = {
-                            TabsUiRequest.groups()
-                            go(Page.TABS)
-                        })
+                        TabStrip(browser)
                     }
                     Column(
                         if (swipeTabs) {

@@ -54,17 +54,6 @@ private fun groupColor(index: Int): Color = GROUP_COLORS[index.coerceIn(0, GROUP
 private val INCOGNITO_BG = Color(0xFF2B2A33)
 private val INCOGNITO_ACCENT = Color(0xFFB39DFF)
 
-/** Set before opening the tab switcher to jump straight to the tab-group view (or one group). */
-internal object TabsUiRequest {
-    var showGroups by mutableStateOf(false)
-    var groupId by mutableStateOf(-1)
-
-    fun groups() {
-        showGroups = true
-        groupId = -1
-    }
-}
-
 /**
  * The tab window, built like Chrome's modern tab switcher: a top bar with the tab count and
  * window switch, a grid of preview cards, tab groups, a search box and the New tab / Tab group
@@ -86,12 +75,8 @@ internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
     var searching by remember { mutableStateOf(false) }
     var overflowMenu by remember { mutableStateOf(false) }
     var groupMenu by remember { mutableStateOf(false) }
-    var groupsMode by remember { mutableStateOf(TabsUiRequest.showGroups) }
-    var openGroupId by remember { mutableStateOf(TabsUiRequest.groupId) }
-    LaunchedEffect(Unit) {
-        TabsUiRequest.showGroups = false
-        TabsUiRequest.groupId = -1
-    }
+    var groupsMode by remember { mutableStateOf(false) }
+    var openGroupId by remember { mutableStateOf(-1) }
 
     // The card that is being dragged, how far the finger moved it, and which group it is over.
     var dragId by remember { mutableStateOf<Int?>(null) }

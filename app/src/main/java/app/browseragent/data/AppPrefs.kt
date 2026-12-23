@@ -99,8 +99,15 @@ class AppPrefs(context: Context) {
     var showTabStrip by mutableStateOf(sp.getBoolean("show_tab_strip", true))
         private set
 
-    /** True: show the AI button in the toolbar (the AI stays available from the side menu). */
-    var showAiButton by mutableStateOf(sp.getBoolean("show_ai_button", true))
+    /**
+     * What the toolbar button beside the address bar does: "ai" (the default), "new_tab",
+     * "new_private_tab", "share", "print", "find", "downloads", "bookmarks" or "none".
+     * Reads the old on/off AI-button switch when no choice has been saved yet.
+     */
+    var toolbarAction by mutableStateOf(
+        sp.getString("toolbar_action", null)
+            ?: if (sp.getBoolean("show_ai_button", true)) "ai" else "none",
+    )
         private set
 
     // ---------------------------------------------------------------- start page
@@ -252,9 +259,9 @@ class AppPrefs(context: Context) {
         sp.edit().putBoolean("show_tab_strip", on).apply()
     }
 
-    fun chooseShowAiButton(on: Boolean) {
-        showAiButton = on
-        sp.edit().putBoolean("show_ai_button", on).apply()
+    fun chooseToolbarAction(action: String) {
+        toolbarAction = action
+        sp.edit().putString("toolbar_action", action).apply()
     }
 
     fun chooseStartGreeting(on: Boolean) {
