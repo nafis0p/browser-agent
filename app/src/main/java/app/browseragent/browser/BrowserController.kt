@@ -30,7 +30,6 @@ import org.mozilla.geckoview.OrientationController
 import org.mozilla.geckoview.GeckoView
 import org.mozilla.geckoview.WebExtension
 import java.io.InputStream
-import java.net.URLEncoder
 
 private const val TAG = "BrowserController"
 private const val EXT_LOCATION = "resource://android/assets/agent/"
@@ -1292,14 +1291,7 @@ class BrowserController(context: Context) {
 
     // ---------------------------------------------------------------- navigation (current tab)
 
-    fun normalize(raw: String): String {
-        val t = raw.trim()
-        if (t.isEmpty()) return "about:blank"
-        if (Regex("^[a-zA-Z][a-zA-Z0-9+.-]*://.*").matches(t)) return t
-        if (t.startsWith("about:")) return t
-        if (!t.contains(' ') && t.contains('.')) return "https://" + t
-        return searchTemplate.replace("%s", URLEncoder.encode(t, "UTF-8"))
-    }
+    fun normalize(raw: String): String = normalizeAddress(raw, searchTemplate)
 
     /** Main thread only. Opens the address, or searches for the text. */
     fun load(raw: String) {

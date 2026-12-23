@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import app.browseragent.agent.AgentViewModel
 import app.browseragent.browser.BrowserController
 import app.browseragent.browser.BrowserTab
+import app.browseragent.data.SEARCH_ENGINES
 
 internal fun hostOf(u: String): String =
     u.substringAfter("://").substringBefore('/').removePrefix("www.")
@@ -78,19 +79,32 @@ class AddressState {
 
 /**
  * The rounded address field. The caller decides how wide it is through the modifier. While it is
- * edited it shows the whole address (selected, so typing replaces it); otherwise a short form.
- * The shield (or warning) in front of the address opens the site panel.
+ * edited it shows the address (or the search words on a results page), selected so typing replaces
+ * it; otherwise a short form, or only the search words on a results page. The shield (or warning)
+ * in front of the address opens the site panel.
  */
 @Composable
 internal fun AddressBar(
     browser: BrowserController,
     state: AddressState,
+    searchTemplates: List<String>,
     modifier: Modifier = Modifier,
 ) {
     val focus = LocalFocusManager.current
     val cs = MaterialTheme.colorScheme
     val editing = state.editing
-    val shown = if (editing) state.field else TextFieldValue(if (browser.isHome) "" else shortUrl(browser.url))
+    val searchQuery = if (browser.isHome) null else searchQueryFor(browser.url, searchTemplates)
+    val shown = if (editing) {
+        state.field
+    } else {
+        TextFieldValue(
+            when {
+                browser.isHome -> ""
+                searchQuery != null -> searchQuery
+                else -> shortUrl(browser.url)
+            },
+        )
+    }
 
     Surface(
         shape = RoundedCornerShape(26.dp),
@@ -141,7 +155,11 @@ internal fun AddressBar(
                         if (st.isFocused) {
                             if (!state.editing) {
                                 state.editing = true
-                                val t = if (browser.isHome) "" else browser.url
+                                val t = when {
+                                    browser.isHome -> ""
+                                    searchQuery != null -> searchQuery
+                                    else -> browser.url
+                                }
                                 state.field = TextFieldValue(t, TextRange(0, t.length))
                             }
                         } else {
@@ -482,7 +500,12 @@ internal fun TopBar(
             if (address.editing) {
                 NavButton("arrow-back", "\u2190", true, 38.dp, "Back") { focus.clearFocus() }
             }
-            AddressBar(browser, address, Modifier.weight(1f))
+            val searchTemplates = buildList {
+                add(browser.searchTemplate)
+                for (e in SEARCH_ENGINES) add(e.template)
+                for (c in vm.prefs.customEngines) if (c.template.isNotBlank()) add(c.template)
+            }.distinct()
+            AddressBar(browser, address, searchTemplates, Modifier.weight(1f))
             if (!address.editing) {
                 val aiHere = vm.prefs.agentEnabled && vm.prefs.showAiButton &&
                     (!browser.current.isPrivate || vm.prefs.aiInPrivate)
