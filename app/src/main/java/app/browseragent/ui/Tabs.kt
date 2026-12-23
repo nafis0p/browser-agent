@@ -2,11 +2,16 @@ package app.browseragent.ui
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -27,6 +32,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -37,6 +43,7 @@ import app.browseragent.browser.BrowserController
 import app.browseragent.browser.BrowserTab
 import app.browseragent.browser.TabGroup
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 private val GROUP_COLORS = listOf(
     Color(0xFF1A73E8),
@@ -147,6 +154,21 @@ internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
                 )
                 if (result == SnackbarResult.ActionPerformed) browser.reopenClosedTab()
             }
+        }
+    }
+
+    fun closeGroupNow(g: TabGroup) {
+        val tabsInGroup = browser.groupTabs(g.id).size
+        val name = g.name.ifBlank { "Tab group" }
+        browser.closeGroup(g.id)
+        if (openGroupId == g.id) openGroupId = -1
+        val message = when {
+            tabsInGroup == 0 -> name + " closed"
+            tabsInGroup == 1 -> name + " closed (1 tab)"
+            else -> name + " closed (" + tabsInGroup + " tabs)"
+        }
+        scope.launch {
+            snackbar.showSnackbar(message, duration = SnackbarDuration.Short)
         }
     }
 
@@ -284,8 +306,7 @@ internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
                             HorizontalDivider()
                             MenuRow("Close group", icon = "close", iconFallback = "\u2715") {
                                 groupMenu = false
-                                browser.closeGroup(activeGroup.id)
-                                openGroupId = -1
+                                closeGroupNow(activeGroup)
                             }
                         }
                     }
@@ -452,24 +473,26 @@ internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         items(groupTabs, key = { it.id }) { t ->
-                            TabCard(
-                                t = t,
-                                selected = t.id == browser.current.id,
-                                thumb = browser.thumbs[t.id],
-                                groupColor = accent,
-                                groupName = activeGroup.name,
-                                canCloseOthers = browser.tabs.size > 1 && browser.tabs.any { it.id == t.id },
-                                canCloseRight = browser.tabs.indexOf(t) in 0 until browser.tabs.lastIndex,
-                                onOpen = { openTab(t) },
-                                onClose = { closeTab(t) },
-                                onDuplicate = { duplicate(t) },
-                                onCloseOthers = { closeOthers(t) },
-                                onCloseRight = { closeRight(t) },
-                                onGroup = { groupPickerTab = t },
-                                onUngroup = { browser.removeFromGroup(t) },
-                                picked = t.id in selectedIds,
-                                onPickToggle = { togglePick(t) },
-                            )
+                            SwipeToClose(key = "tab-" + t.id, onDismiss = { closeTab(t) }) {
+                                TabCard(
+                                    t = t,
+                                    selected = t.id == browser.current.id,
+                                    thumb = browser.thumbs[t.id],
+                                    groupColor = accent,
+                                    groupName = activeGroup.name,
+                                    canCloseOthers = browser.tabs.size > 1 && browser.tabs.any { it.id == t.id },
+                                    canCloseRight = browser.tabs.indexOf(t) in 0 until browser.tabs.lastIndex,
+                                    onOpen = { openTab(t) },
+                                    onClose = { closeTab(t) },
+                                    onDuplicate = { duplicate(t) },
+                                    onCloseOthers = { closeOthers(t) },
+                                    onCloseRight = { closeRight(t) },
+                                    onGroup = { groupPickerTab = t },
+                                    onUngroup = { browser.removeFromGroup(t) },
+                                    picked = t.id in selectedIds,
+                                    onPickToggle = { togglePick(t) },
+                                )
+                            }
                         }
                     }
                 } else if (groupsMode) {
@@ -500,20 +523,22 @@ internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
                             }
                             items(groups, key = { g -> "group-" + g.id }) { g ->
                                 val groupTabs = browser.groupTabs(g.id)
-                                GroupCard(
-                                    group = g,
-                                    tabs = groupTabs,
-                                    thumbs = browser.thumbs,
-                                    selected = groupTabs.any { it.id == browser.current.id },
-                                    onOpen = {
-                                        openGroupId = g.id
-                                        groupsMode = false
-                                    },
-                                    onEdit = { editingGroup = g },
-                                    onUngroup = { browser.ungroup(g.id) },
-                                    onClose = { browser.closeGroup(g.id) },
-                                    onBookmarkAll = { bookmarkGroupNow(g.id) },
-                                )
+                                SwipeToClose(key = "group-" + g.id, onDismiss = { closeGroupNow(g) }) {
+                                    GroupCard(
+                                        group = g,
+                                        tabs = groupTabs,
+                                        thumbs = browser.thumbs,
+                                        selected = groupTabs.any { it.id == browser.current.id },
+                                        onOpen = {
+                                            openGroupId = g.id
+                                            groupsMode = false
+                                        },
+                                        onEdit = { editingGroup = g },
+                                        onUngroup = { browser.ungroup(g.id) },
+                                        onClose = { closeGroupNow(g) },
+                                        onBookmarkAll = { bookmarkGroupNow(g.id) },
+                                    )
+                                }
                             }
                         }
                     }
@@ -536,24 +561,26 @@ internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
                         ) {
                             items(matches, key = { it.id }) { t ->
                                 val g = browser.groupOf(t)
-                                TabCard(
-                                    t = t,
-                                    selected = t.id == browser.current.id,
-                                    thumb = browser.thumbs[t.id],
-                                    groupColor = g?.let { groupColor(it.color) },
-                                    groupName = g?.name,
-                                    canCloseOthers = allTabs.size > 1,
-                                    canCloseRight = browser.tabs.indexOf(t) < browser.tabs.lastIndex,
-                                    onOpen = { openTab(t) },
-                                    onClose = { closeTab(t) },
-                                    onDuplicate = { duplicate(t) },
-                                    onCloseOthers = { closeOthers(t) },
-                                    onCloseRight = { closeRight(t) },
-                                    onGroup = { groupPickerTab = t },
-                                    onUngroup = if (t.groupId >= 0) ({ browser.removeFromGroup(t) }) else null,
-                                    picked = t.id in selectedIds,
-                                    onPickToggle = { togglePick(t) },
-                                )
+                                SwipeToClose(key = "tab-" + t.id, onDismiss = { closeTab(t) }) {
+                                    TabCard(
+                                        t = t,
+                                        selected = t.id == browser.current.id,
+                                        thumb = browser.thumbs[t.id],
+                                        groupColor = g?.let { groupColor(it.color) },
+                                        groupName = g?.name,
+                                        canCloseOthers = allTabs.size > 1,
+                                        canCloseRight = browser.tabs.indexOf(t) < browser.tabs.lastIndex,
+                                        onOpen = { openTab(t) },
+                                        onClose = { closeTab(t) },
+                                        onDuplicate = { duplicate(t) },
+                                        onCloseOthers = { closeOthers(t) },
+                                        onCloseRight = { closeRight(t) },
+                                        onGroup = { groupPickerTab = t },
+                                        onUngroup = if (t.groupId >= 0) ({ browser.removeFromGroup(t) }) else null,
+                                        picked = t.id in selectedIds,
+                                        onPickToggle = { togglePick(t) },
+                                    )
+                                }
                             }
                         }
                     }
@@ -578,18 +605,20 @@ internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
                             for (g in allGroups) {
                                 item(key = "group-" + g.id, span = { GridItemSpan(maxLineSpan) }) {
                                     val groupTabs = browser.groupTabs(g.id)
-                                    GroupCard(
-                                        group = g,
-                                        tabs = groupTabs,
-                                        thumbs = browser.thumbs,
-                                        selected = groupTabs.any { it.id == browser.current.id },
-                                        onOpen = { openGroupId = g.id },
-                                        onEdit = { editingGroup = g },
-                                        onUngroup = { browser.ungroup(g.id) },
-                                        onClose = { browser.closeGroup(g.id) },
-                                        onBookmarkAll = { bookmarkGroupNow(g.id) },
-                                        dropTarget = dragOverGroupId == g.id,
-                                    )
+                                    SwipeToClose(key = "group-" + g.id, onDismiss = { closeGroupNow(g) }) {
+                                        GroupCard(
+                                            group = g,
+                                            tabs = groupTabs,
+                                            thumbs = browser.thumbs,
+                                            selected = groupTabs.any { it.id == browser.current.id },
+                                            onOpen = { openGroupId = g.id },
+                                            onEdit = { editingGroup = g },
+                                            onUngroup = { browser.ungroup(g.id) },
+                                            onClose = { closeGroupNow(g) },
+                                            onBookmarkAll = { bookmarkGroupNow(g.id) },
+                                            dropTarget = dragOverGroupId == g.id,
+                                        )
+                                    }
                                 }
                             }
                             if (ungrouped.isNotEmpty()) {
@@ -676,38 +705,44 @@ internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
                                     },
                                 )
                             }
-                            TabCard(
-                                t = t,
-                                selected = t.id == browser.current.id,
-                                thumb = browser.thumbs[t.id],
-                                groupColor = null,
-                                groupName = null,
-                                canCloseOthers = allTabs.size > 1,
-                                canCloseRight = i < allTabs.lastIndex,
-                                onOpen = {
-                                    // A long press that ends without moving must not open the tab.
-                                    if (dragId == null && System.currentTimeMillis() - lastDragEnd > 400) openTab(t)
-                                },
-                                onClose = { closeTab(t) },
-                                onDuplicate = { duplicate(t) },
-                                onCloseOthers = { closeOthers(t) },
-                                onCloseRight = { closeRight(t) },
-                                onGroup = { groupPickerTab = t },
-                                onUngroup = null,
-                                picked = t.id in selectedIds,
-                                onPickToggle = { togglePick(t) },
-                                modifier = Modifier
-                                    .zIndex(if (dragging) 1f else 0f)
-                                    .graphicsLayer {
-                                        if (dragging) {
-                                            translationX = dragOffset.x
-                                            translationY = dragOffset.y
-                                            scaleX = 1.05f
-                                            scaleY = 1.05f
+                            SwipeToClose(
+                                key = "tab-" + t.id,
+                                enabled = !dragging,
+                                onDismiss = { closeTab(t) },
+                                modifier = Modifier.zIndex(if (dragging) 1f else 0f),
+                            ) {
+                                TabCard(
+                                    t = t,
+                                    selected = t.id == browser.current.id,
+                                    thumb = browser.thumbs[t.id],
+                                    groupColor = null,
+                                    groupName = null,
+                                    canCloseOthers = allTabs.size > 1,
+                                    canCloseRight = i < allTabs.lastIndex,
+                                    onOpen = {
+                                        // A long press that ends without moving must not open the tab.
+                                        if (dragId == null && System.currentTimeMillis() - lastDragEnd > 400) openTab(t)
+                                    },
+                                    onClose = { closeTab(t) },
+                                    onDuplicate = { duplicate(t) },
+                                    onCloseOthers = { closeOthers(t) },
+                                    onCloseRight = { closeRight(t) },
+                                    onGroup = { groupPickerTab = t },
+                                    onUngroup = null,
+                                    picked = t.id in selectedIds,
+                                    onPickToggle = { togglePick(t) },
+                                    modifier = Modifier
+                                        .graphicsLayer {
+                                            if (dragging) {
+                                                translationX = dragOffset.x
+                                                translationY = dragOffset.y
+                                                scaleX = 1.05f
+                                                scaleY = 1.05f
+                                            }
                                         }
-                                    }
-                                    .then(dragModifier),
-                            )
+                                        .then(dragModifier),
+                                )
+                            }
                         }
                     }
                 }
@@ -843,6 +878,92 @@ internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
                 editingGroup = null
             },
         )
+    }
+}
+
+/**
+ * Swipes a card left or right to close it. A mostly horizontal drag is claimed so the grid can
+ * still scroll vertically and a long press can still drag a tab into a group. The card follows
+ * the finger, springs back when the swipe is too short, and disappears when it is long enough.
+ * [key] keeps the offset with the card while the list recomposes.
+ */
+@Composable
+private fun SwipeToClose(
+    key: Any,
+    enabled: Boolean = true,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val density = LocalDensity.current
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val widthPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
+        val threshold = minOf(widthPx * 0.30f, with(density) { 84.dp.toPx() })
+        val offset = remember(key) { Animatable(0f) }
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .graphicsLayer {
+                    translationX = offset.value
+                    val fraction = (abs(offset.value) / widthPx).coerceIn(0f, 1f)
+                    alpha = 1f - fraction * 0.45f
+                }
+                .pointerInput(key, enabled, widthPx, threshold) {
+                    if (!enabled) {
+                        if (offset.value != 0f) offset.snapTo(0f)
+                        return@pointerInput
+                    }
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        // Clear any leftover shift if the previous gesture was interrupted.
+                        if (offset.value != 0f) offset.snapTo(0f)
+                        val slop = viewConfiguration.touchSlop
+                        val startX = down.position.x
+                        val startY = down.position.y
+                        var claimed = false
+                        var dismissed = false
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) {
+                                if (claimed) {
+                                    change.consume()
+                                    if (abs(offset.value) >= threshold) {
+                                        val target = if (offset.value > 0f) widthPx * 1.15f else -widthPx * 1.15f
+                                        offset.animateTo(target, tween(durationMillis = 140))
+                                        dismissed = true
+                                        onDismiss()
+                                    } else {
+                                        offset.animateTo(0f, spring())
+                                    }
+                                }
+                                break
+                            }
+                            // A child drag (long press to group) owns this gesture once it consumes moves.
+                            if (change.isConsumed) break
+                            val dx = change.position.x - startX
+                            val dy = change.position.y - startY
+                            if (!claimed) {
+                                if (abs(dx) > slop && abs(dx) > abs(dy)) {
+                                    claimed = true
+                                } else if (abs(dy) > slop) {
+                                    break
+                                }
+                            }
+                            if (claimed) {
+                                change.consume()
+                                offset.snapTo(dx.coerceIn(-widthPx, widthPx))
+                            }
+                        }
+                        if (claimed && !dismissed && offset.value != 0f) {
+                            // The pointer was cancelled (or the card is still being dragged): put it back.
+                            offset.animateTo(0f, spring())
+                        }
+                    }
+                },
+        ) {
+            content()
+        }
     }
 }
 
