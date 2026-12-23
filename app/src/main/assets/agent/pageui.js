@@ -96,7 +96,7 @@ window.__pageUiInit = function (env) {
   try { incognito = !!browser.extension.inIncognitoContext; } catch (e) {}
 
   // Fields that must never be remembered.
-  var NEVER = /pass|pwd|otp|cvv|cvc|cc-|card|iban|ssn|social|captcha|token|secret|2fa|verif|(^|[^a-z])pin([^a-z]|$)/i;
+  var NEVER = /pass|pwd|otp|cvv|cvc|cc-|card|iban|ssn|social|captcha|token|secret|2fa|verif|one[-_\s]*time|passcode|(^|[^a-z])code([^a-z]|$)|(^|[^a-z])pin([^a-z]|$)/i;
 
   var TEXT_TYPES = ['', 'text', 'search', 'email', 'tel', 'url'];
 

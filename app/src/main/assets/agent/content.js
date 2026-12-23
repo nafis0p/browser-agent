@@ -248,8 +248,34 @@
     return String(el.getAttribute('type') || el.type || 'text').toLowerCase();
   }
 
-  function isPwInput(el) {
+  // One-time codes (OTP, 2FA, email or SMS verification) are short-lived. Never treat them as a
+  // password or a username, fill them from saved logins, or offer to save them as one.
+  function isOtpInput(el) {
     if (!el || el.tagName !== 'INPUT') return false;
+    var t = inputType(el);
+    if (/^(checkbox|radio|submit|button|reset|file|range|color|date|datetime-local|month|time|week|hidden|image)$/.test(t)) return false;
+    var ac = (el.getAttribute('autocomplete') || '').toLowerCase();
+    if (/(^|\s)one-time-code(\s|$)/.test(ac)) return true;
+    var label = '';
+    try { label = labelOf(el); } catch (e) {}
+    var hay = [
+      el.getAttribute('name'), el.id, el.getAttribute('placeholder'),
+      el.getAttribute('aria-label'), el.getAttribute('title'),
+      el.getAttribute('formcontrolname'), label
+    ].join(' ');
+    if (/otp|one[\s_-]*time|passcode|two[\s_-]*(factor|step)|2fa|mfa|totp|authenticator|verification[\s_-]*(code|pin|token)|verify[\s_-]*(code|pin|token)|security[\s_-]*(code|pin)|sms[\s_-]*(code|pin)|email[\s_-]*(code|pin)|auth[\s_-]*(code|pin|token)|confirmation[\s_-]*(code|pin)|login[\s_-]*code|sign[\s_-]*in[\s_-]*code|enter[\s_-]+(the[\s_-]+)?(code|pin|otp)|6[\s_-]*digit[\s_-]*(code|pin)|(code|pin)[^.]{0,24}(sent|texted|emailed|sms|email|phone)|(sent|texted|emailed)[^.]{0,24}(code|pin)/i.test(hay)) return true;
+    // A short numeric field next to a "code / verify" label is a one-time code even when the
+    // site does not use autocomplete=one-time-code (many banks and carriers do not).
+    if (/\b(postal|zip|zipcode|country|area|dial|promo|coupon|discount|invite|referral|street)\b/i.test(hay)) return false;
+    var numeric = t === 'number' || t === 'tel' || (el.getAttribute('inputmode') || '').toLowerCase() === 'numeric';
+    var maxLen = typeof el.maxLength === 'number' && el.maxLength > 0
+      ? el.maxLength : parseInt(el.getAttribute('maxlength') || '', 10);
+    if (numeric && maxLen >= 4 && maxLen <= 8 && /code|pin|verify|verification|digit|token/i.test(hay)) return true;
+    return false;
+  }
+
+  function isPwInput(el) {
+    if (!el || el.tagName !== 'INPUT' || isOtpInput(el)) return false;
     var t = inputType(el);
     if (t === 'password') return true;
     if (t === 'text' || t === '') {
@@ -260,7 +286,7 @@
   }
 
   function isUserInput(el) {
-    if (!el || el.tagName !== 'INPUT') return false;
+    if (!el || el.tagName !== 'INPUT' || isOtpInput(el)) return false;
     var t = inputType(el);
     return t === '' || t === 'text' || t === 'email' || t === 'tel';
   }
@@ -326,6 +352,7 @@
   }
 
   function userHint(el) {
+    if (isOtpInput(el)) return false;
     var ac = (el.getAttribute('autocomplete') || '').toLowerCase();
     var hay = [el.getAttribute('name'), el.id, el.getAttribute('placeholder'), el.getAttribute('aria-label')].join(' ');
     return /(^|\s)(username|email)(\s|$)/.test(ac) || inputType(el) === 'email' ||
@@ -333,6 +360,7 @@
   }
 
   function userScore(el, pw) {
+    if (isOtpInput(el)) return -1;
     var ac = (el.getAttribute('autocomplete') || '').toLowerCase();
     var hay = [el.getAttribute('name'), el.id, el.getAttribute('placeholder'), el.getAttribute('aria-label')].join(' ');
     var score = 0;
@@ -462,7 +490,7 @@
   var sendTimer = 0;
 
   function rememberLogin(pw) {
-    if (!pw) return;
+    if (!pw || isOtpInput(pw)) return;
     if (!pw.value) {
       if (lastPwField === pw) typedLogin = null;
       lastPwField = pw;
