@@ -448,9 +448,10 @@ private fun TabStripItem(
 }
 
 /**
- * The one bar of the browser, at the top: address bar, AI button, tabs, menu.
- * While the address bar is edited it takes the whole width: a back arrow appears and the other
- * buttons are hidden. The menu opens the side panel (which also has back, forward and reload).
+ * The one bar of the browser, at the top: home, address bar, AI button (or the chosen action),
+ * tabs, menu. While the address bar is edited it takes the whole width: a back arrow appears and
+ * the other buttons are hidden. The menu opens the side panel (which also has back, forward and
+ * reload).
  */
 @Composable
 internal fun TopBar(
@@ -472,6 +473,8 @@ internal fun TopBar(
         ) {
             if (address.editing) {
                 NavButton("arrow-back", "\u2190", true, 38.dp, "Back") { focus.clearFocus() }
+            } else {
+                NavButton("home", "\u2302", !browser.isHome, 38.dp, "Start page") { browser.showHome() }
             }
             val searchTemplates = buildList {
                 add(browser.searchTemplate)
