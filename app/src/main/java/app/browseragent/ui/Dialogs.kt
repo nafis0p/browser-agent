@@ -554,16 +554,19 @@ private fun SavePasswordDialog() {
 /** A bar at the bottom: fill the saved login of this site (only the shown tab gets it). */
 @Composable
 private fun FillOfferBar(browser: BrowserController) {
-    val offer = LoginHub.fillOffer ?: return
-    if (offer.tab !== browser.current) return
+    val offer = LoginHub.offerFor(browser.current) ?: return
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
     var menu by remember(offer) { mutableStateOf(false) }
     val single = offer.logins.size == 1
 
     fun fill(login: Login) {
-        LoginHub.fill(offer.tab, login)
-        Toast.makeText(ctx, "Login filled", Toast.LENGTH_SHORT).show()
+        val ok = LoginHub.fill(offer, login)
+        Toast.makeText(
+            ctx,
+            if (ok) "Login filled" else "Could not find the login form. Tap the password box and try again.",
+            Toast.LENGTH_SHORT,
+        ).show()
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -594,7 +597,7 @@ private fun FillOfferBar(browser: BrowserController) {
                         )
                     }
                     Box(
-                        Modifier.size(40.dp).clip(CircleShape).clickable { LoginHub.dismissOffer() },
+                        Modifier.size(40.dp).clip(CircleShape).clickable { LoginHub.dismissOffer(offer) },
                         contentAlignment = Alignment.Center,
                     ) {
                         AppIcon(

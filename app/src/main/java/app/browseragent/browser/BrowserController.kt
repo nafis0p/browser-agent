@@ -285,6 +285,10 @@ class BrowserController(context: Context) {
         }
 
     init {
+        // The password manager needs the settings and the encrypted store before any page reports a
+        // login form (a page can load before the first screen is composed).
+        LoginHub.attach(appContext)
+
         // Pages may ask for an orientation (a video player locks landscape, a shorts player locks
         // portrait). The tab's page decides; the app does not force one orientation on every site.
         runCatching {

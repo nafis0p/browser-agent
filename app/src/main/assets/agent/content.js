@@ -240,34 +240,148 @@
   // decides what to do. Saved passwords are sent into the page only when the user (or the setting)
   // asks for a fill, and never kept there.
 
-  function pwFields() {
-    var all = document.querySelectorAll('input[type=password]');
-    var out = [];
-    for (var i = 0; i < all.length; i++) {
-      if (visible(all[i])) out.push(all[i]);
+  function isHttp() {
+    return location.protocol === 'http:' || location.protocol === 'https:';
+  }
+
+  function inputType(el) {
+    return String(el.getAttribute('type') || el.type || 'text').toLowerCase();
+  }
+
+  function isPwInput(el) {
+    if (!el || el.tagName !== 'INPUT') return false;
+    var t = inputType(el);
+    if (t === 'password') return true;
+    if (t === 'text' || t === '') {
+      var ac = (el.getAttribute('autocomplete') || '').toLowerCase();
+      return /(^|\s)current-password(\s|$)/.test(ac);
     }
+    return false;
+  }
+
+  function isUserInput(el) {
+    if (!el || el.tagName !== 'INPUT') return false;
+    var t = inputType(el);
+    return t === '' || t === 'text' || t === 'email' || t === 'tel';
+  }
+
+  // Shadow roots are found by a slow scan (and by events inside them), not on every form check:
+  // pages without a login form can change their DOM all the time.
+  var shadowHosts = [];
+  var shadowScannedAt = 0;
+  function addShadowHost(el) {
+    if (!el || !el.nodeType || !shadowOf(el)) return;
+    for (var i = 0; i < shadowHosts.length; i++) if (shadowHosts[i] === el) return;
+    shadowHosts.push(el);
+  }
+  function refreshShadowHosts(force) {
+    var now = Date.now();
+    if (!force && now - shadowScannedAt < 2500) return;
+    shadowScannedAt = now;
+    var found = [];
+    var all = document.querySelectorAll('*');
+    for (var i = 0; i < all.length; i++) {
+      if (shadowOf(all[i])) found.push(all[i]);
+    }
+    shadowHosts = found;
+  }
+  function collectShadowPws(root, out) {
+    var all = root.querySelectorAll('*');
+    for (var i = 0; i < all.length; i++) {
+      var sr = shadowOf(all[i]);
+      if (!sr) continue;
+      var list = sr.querySelectorAll('input');
+      for (var j = 0; j < list.length; j++) {
+        if (isPwInput(list[j])) out.push(list[j]);
+      }
+      collectShadowPws(sr, out);
+    }
+  }
+  function shadowPwFields() {
+    refreshShadowHosts(false);
+    var out = [];
+    var hosts = shadowHosts.slice();
+    for (var i = 0; i < hosts.length; i++) {
+      var host = hosts[i];
+      if (!host.isConnected) continue;
+      var sr = shadowOf(host);
+      if (!sr) continue;
+      var list = sr.querySelectorAll('input');
+      for (var j = 0; j < list.length; j++) {
+        if (isPwInput(list[j])) out.push(list[j]);
+      }
+      collectShadowPws(sr, out);
+    }
+    return out.filter(function (el) { return visible(el) && !el.disabled; });
+  }
+
+  function pwFields() {
+    var out = [];
+    var list = document.querySelectorAll('input');
+    for (var i = 0; i < list.length; i++) {
+      if (isPwInput(list[i]) && visible(list[i]) && !list[i].disabled) out.push(list[i]);
+    }
+    if (!out.length) out = shadowPwFields();
     return out;
+  }
+
+  function userHint(el) {
+    var ac = (el.getAttribute('autocomplete') || '').toLowerCase();
+    var hay = [el.getAttribute('name'), el.id, el.getAttribute('placeholder'), el.getAttribute('aria-label')].join(' ');
+    return /(^|\s)(username|email)(\s|$)/.test(ac) || inputType(el) === 'email' ||
+      /user|email|login|account|phone|mobile|identifier/i.test(hay);
+  }
+
+  function userScore(el, pw) {
+    var ac = (el.getAttribute('autocomplete') || '').toLowerCase();
+    var hay = [el.getAttribute('name'), el.id, el.getAttribute('placeholder'), el.getAttribute('aria-label')].join(' ');
+    var score = 0;
+    if (/(^|\s)(username|email)(\s|$)/.test(ac)) score += 8;
+    if (inputType(el) === 'email') score += 4;
+    if (/user|email|login|account|phone|mobile|identifier/i.test(hay)) score += 3;
+    if (pw && pw.form && el.form === pw.form) score += 2;
+    return score;
   }
 
   // The text field just before the password field: the user name.
   function userFieldFor(pw) {
-    var scope = pw.form || document;
-    var cands = scope.querySelectorAll('input');
-    var best = null;
-    for (var i = 0; i < cands.length; i++) {
-      var c = cands[i];
-      var t = (c.getAttribute('type') || 'text').toLowerCase();
-      if (t !== 'text' && t !== 'email' && t !== 'tel') continue;
-      if (!visible(c)) continue;
-      if (c.compareDocumentPosition(pw) & Node.DOCUMENT_POSITION_FOLLOWING) best = c;
+    var scopes = [];
+    var rootNode = (pw.getRootNode && pw.getRootNode()) || document;
+    var own = pw.form || rootNode;
+    if (own && own.querySelectorAll) scopes.push(own);
+    if (own !== document && rootNode === document) scopes.push(document);
+    for (var s = 0; s < scopes.length; s++) {
+      var scope = scopes[s];
+      var cands = scope.querySelectorAll('input');
+      var best = null;
+      var bestScore = -1;
+      var bestIdx = -1;
+      for (var i = 0; i < cands.length; i++) {
+        var c = cands[i];
+        if (c === pw || !isUserInput(c) || !visible(c) || c.disabled) continue;
+        if (!(c.compareDocumentPosition(pw) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
+        var sc = userScore(c, pw);
+        if (sc > bestScore || (sc === bestScore && i > bestIdx)) {
+          best = c;
+          bestScore = sc;
+          bestIdx = i;
+        }
+      }
+      if (best) return best;
     }
-    return best;
+    return null;
   }
 
   var lastPresent = null;
+  var lastPage = '';
   function reportForm() {
-    if (!isTop) return;
-    if (video) video.report();
+    if (!isHttp()) return;
+    if (isTop && video) video.report();
+    var page = location.origin + location.pathname + location.search;
+    if (page !== lastPage) {
+      lastPage = page;
+      lastPresent = null;
+    }
     var present = pwFields().length > 0;
     if (present !== lastPresent) {
       lastPresent = present;
@@ -276,57 +390,242 @@
   }
   var formTimer = 0;
   function scheduleForm() {
-    clearTimeout(formTimer);
-    formTimer = setTimeout(reportForm, 600);
+    // Throttle instead of debouncing: pages that update their DOM all the time must not keep
+    // pushing the check back forever.
+    if (formTimer) return;
+    formTimer = setTimeout(function () {
+      formTimer = 0;
+      reportForm();
+    }, 400);
   }
-  if (isTop) {
-    document.addEventListener('DOMContentLoaded', scheduleForm);
-    window.addEventListener('load', scheduleForm);
+  document.addEventListener('DOMContentLoaded', scheduleForm);
+  window.addEventListener('load', scheduleForm);
+  window.addEventListener('pageshow', scheduleForm);
+  document.addEventListener('click', scheduleForm, true);
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' || e.key === ' ') scheduleForm();
+  }, true);
+  document.addEventListener('focusin', scheduleForm, true);
+  try {
+    new MutationObserver(function (changes) {
+      for (var i = 0; i < changes.length; i++) {
+        var added = changes[i].addedNodes || [];
+        for (var j = 0; j < added.length; j++) {
+          if (added[j] && added[j].nodeType === 1) addShadowHost(added[j]);
+        }
+      }
+      scheduleForm();
+    }).observe(document, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['type', 'disabled', 'readonly', 'hidden', 'aria-hidden'],
+    });
+  } catch (e) {}
+  scheduleForm();
+
+  // What the user typed into a login form, kept until the form is sent. The user name of a
+  // multi-step login (email on one page, password on the next) is remembered for the tab.
+  var LOGIN_USER_KEY = '__ba_login_user';
+  function rememberedUser() {
+    try { return sessionStorage.getItem(LOGIN_USER_KEY) || ''; } catch (e) { return ''; }
+  }
+  function rememberUser(v) {
     try {
-      new MutationObserver(scheduleForm).observe(document, { childList: true, subtree: true });
+      if (v) sessionStorage.setItem(LOGIN_USER_KEY, v);
+      else sessionStorage.removeItem(LOGIN_USER_KEY);
     } catch (e) {}
   }
 
-  // What the user typed into a password field, kept until the form is sent.
-  var typedLogin = null;
-  function rememberLogin(pw) {
-    if (!pw || !pw.value) return;
-    var u = userFieldFor(pw);
-    typedLogin = { user: u ? u.value : '', pass: pw.value };
+  function eventElement(e) {
+    var first = null;
+    try {
+      var path = e.composedPath ? e.composedPath() : null;
+      if (path && path.length) {
+        for (var i = 0; i < path.length; i++) {
+          var n = path[i];
+          if (n && n.nodeType === 1) {
+            if (!first) first = n;
+            if (shadowOf(n)) addShadowHost(n);
+          }
+        }
+      }
+    } catch (x) {}
+    if (first) return first;
+    return e.target && e.target.nodeType === 1 ? e.target : null;
   }
+
+  var typedLogin = null;
+  var lastPwField = null;
+  var lastUserField = null;
+  var loginAttempted = false;
+  var sendTimer = 0;
+
+  function rememberLogin(pw) {
+    if (!pw) return;
+    if (!pw.value) {
+      if (lastPwField === pw) typedLogin = null;
+      lastPwField = pw;
+      return;
+    }
+    var u = null;
+    try { u = userFieldFor(pw); } catch (e) {}
+    if (!u && lastUserField && lastUserField.isConnected && visible(lastUserField)) u = lastUserField;
+    var user = u && u.value ? u.value : '';
+    if (!user) user = rememberedUser();
+    if (!user && lastPwField === pw && typedLogin && typedLogin.user) user = typedLogin.user;
+    typedLogin = { user: user, pass: pw.value };
+    lastPwField = pw;
+  }
+
   function sendLogin() {
-    if (!isTop || !typedLogin || !typedLogin.pass) return;
+    if (sendTimer) {
+      clearTimeout(sendTimer);
+      sendTimer = 0;
+    }
+    if (!isHttp() || !typedLogin || !typedLogin.pass) return;
     var t = typedLogin;
     typedLogin = null;
-    port.postMessage({ type: 'login', origin: location.origin, user: t.user, pass: t.pass });
+    loginAttempted = false;
+    port.postMessage({ type: 'login', origin: location.origin, user: t.user || '', pass: t.pass });
   }
+
+  function scheduleSendLogin(delay) {
+    if (sendTimer) clearTimeout(sendTimer);
+    sendTimer = setTimeout(function () {
+      sendTimer = 0;
+      sendLogin();
+    }, delay);
+  }
+
+  function findPasswordIn(root) {
+    if (!root || !root.querySelectorAll) return null;
+    var list = root.querySelectorAll('input');
+    for (var i = 0; i < list.length; i++) {
+      if (isPwInput(list[i]) && list[i].value) return list[i];
+    }
+    return null;
+  }
+
+  function isLoginControl(el) {
+    if (!el) return false;
+    var e = el.closest ? (el.closest('button,input,[role=button],a') || el) : el;
+    var tag = String(e.tagName || '').toLowerCase();
+    var type = String((e.getAttribute && e.getAttribute('type')) || '').toLowerCase();
+    if (tag === 'input' && (type === 'submit' || type === 'image')) return true;
+    if (tag === 'button' && (type === 'submit' || type === '')) return true;
+    var label = [];
+    if (e.getAttribute) {
+      label.push(e.getAttribute('aria-label') || '', e.getAttribute('title') || '', e.getAttribute('value') || '');
+    }
+    label.push(e.innerText || '', e.textContent || '');
+    return /log[\s-]*in|sign[\s-]*in|continue|next|submit|verify|\benter\b/i.test(label.join(' '));
+  }
+
   document.addEventListener('input', function (e) {
-    if (e.isTrusted && e.target && e.target.type === 'password') rememberLogin(e.target);
+    if (!e.isTrusted) return;
+    var t = eventElement(e);
+    if (!t) return;
+    if (isPwInput(t)) {
+      loginAttempted = false;
+      rememberLogin(t);
+    } else if (isUserInput(t) && userHint(t)) {
+      lastUserField = t;
+      rememberUser(t.value);
+    }
   }, true);
+  document.addEventListener('change', function (e) {
+    if (!e.isTrusted) return;
+    var t = eventElement(e);
+    if (t && isPwInput(t)) rememberLogin(t);
+  }, true);
+
   document.addEventListener('submit', function (e) {
     if (!e.isTrusted) return;
-    var f = e.target;
-    var pw = f && f.querySelector ? f.querySelector('input[type=password]') : null;
+    var pw = findPasswordIn(e.target);
+    if (!pw && lastPwField && lastPwField.isConnected && lastPwField.value) pw = lastPwField;
     if (pw && pw.value) {
       rememberLogin(pw);
+      loginAttempted = true;
       sendLogin();
     }
   }, true);
-  window.addEventListener('pagehide', sendLogin);
+
+  document.addEventListener('click', function (e) {
+    if (!e.isTrusted) return;
+    var t = eventElement(e);
+    if (!t || !isLoginControl(t)) return;
+    var pw = lastPwField && lastPwField.isConnected && lastPwField.value ? lastPwField : null;
+    if (!pw) pw = findPasswordIn(t.form || document);
+    if (pw && pw.value) rememberLogin(pw);
+    else if (!typedLogin || !typedLogin.pass) return;
+    loginAttempted = true;
+    scheduleSendLogin(400);
+  }, true);
+
+  document.addEventListener('keydown', function (e) {
+    if (!e.isTrusted || e.key !== 'Enter') return;
+    var t = eventElement(e);
+    if (!t) return;
+    var pw = isPwInput(t) ? t : null;
+    if (!pw && isUserInput(t) && userHint(t)) {
+      if (lastPwField && lastPwField.isConnected && lastPwField.value) pw = lastPwField;
+      else pw = findPasswordIn(t.form || document);
+    }
+    if (!pw || !pw.value) {
+      if (pw) rememberLogin(pw);
+      return;
+    }
+    rememberLogin(pw);
+    loginAttempted = true;
+    scheduleSendLogin(400);
+  }, true);
+
+  function flushLogin() {
+    if (loginAttempted && lastPwField && lastPwField.isConnected && lastPwField.value) {
+      rememberLogin(lastPwField);
+    }
+    if (loginAttempted) sendLogin();
+  }
+  window.addEventListener('pagehide', flushLogin);
+  window.addEventListener('beforeunload', flushLogin);
+
+  function setFieldValue(el, v) {
+    el.focus();
+    try {
+      var proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      var desc = Object.getOwnPropertyDescriptor(proto, 'value');
+      if (desc && desc.set) desc.set.call(el, v);
+      else el.value = v;
+    } catch (e) {
+      el.value = v;
+    }
+    try {
+      el.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true, inputType: 'insertText', data: v }));
+    } catch (e) {
+      el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+    }
+    el.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
+  }
 
   function fillLogin(user, pass) {
     var pws = pwFields();
     if (!pws.length) return false;
     var pw = pws[0];
-    var u = userFieldFor(pw);
-    function put(el, v) {
-      el.focus();
-      el.value = v;
-      el.dispatchEvent(new Event('input', { bubbles: true }));
-      el.dispatchEvent(new Event('change', { bubbles: true }));
+    for (var i = 0; i < pws.length; i++) {
+      var ac = (pws[i].getAttribute('autocomplete') || '').toLowerCase();
+      if (/(^|\s)current-password(\s|$)/.test(ac)) {
+        pw = pws[i];
+        break;
+      }
     }
-    if (u && user) put(u, user);
-    put(pw, pass);
+    var u = null;
+    try { u = userFieldFor(pw); } catch (e) {}
+    if (u && user) setFieldValue(u, user);
+    setFieldValue(pw, pass);
+    lastPwField = pw;
+    typedLogin = null;
+    loginAttempted = false;
     return true;
   }
 

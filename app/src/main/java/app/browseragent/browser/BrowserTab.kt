@@ -229,7 +229,7 @@ class BrowserTab internal constructor(
                 }
                 // The page has a login form (or no longer has one).
                 "loginform" -> {
-                    LoginHub.formSeen(this@BrowserTab, m.optString("origin"), m.optBoolean("present"))
+                    LoginHub.formSeen(this@BrowserTab, m.optString("origin"), m.optBoolean("present"), port)
                 }
                 // The user submitted a login. A private tab never offers to save it.
                 "login" -> {
@@ -272,6 +272,7 @@ class BrowserTab internal constructor(
         }
 
         override fun onDisconnect(port: WebExtension.Port) {
+            LoginHub.frameGone(this@BrowserTab, port)
             val gone = frames.filter { it.port === port }
             frames.removeAll { it.port === port }
             // A question this page was asked will never be answered now: fail it at once instead
@@ -606,6 +607,7 @@ class BrowserTab internal constructor(
         navigationSeq++
         pdfCheckSeq++
         zoom = 1.0
+        LoginHub.tabNavigated(this)
         pendingUrl = if (keep.isBlank() || keep == "about:blank") null else keep
     }
 
@@ -778,6 +780,7 @@ class BrowserTab internal constructor(
     }
 
     fun destroy() {
+        LoginHub.tabClosed(this)
         clearMedia()
         clearClosedSiteData()
         handler.removeCallbacksAndMessages(null)
@@ -825,12 +828,20 @@ class BrowserTab internal constructor(
 
     // ---------------------------------------------------------------- saved logins
 
-    /** Puts a saved login into the login form of the page. The page never keeps it. */
-    fun fillLogin(user: String, pass: String) {
-        val top = frames.firstOrNull { it.ready && it.isTop } ?: return
-        runCatching {
-            top.port.postMessage(JSONObject().put("op", "fill_login").put("user", user).put("pass", pass).put("rid", 0))
-        }
+    /**
+     * Puts a saved login into the login form of the page. The page never keeps it. port is the
+     * frame with the form (when it came from an iframe); without it the top frame is used.
+     */
+    fun fillLogin(user: String, pass: String, port: WebExtension.Port? = null): Boolean {
+        val target = if (port != null) {
+            frames.firstOrNull { it.ready && it.port === port }
+        } else {
+            frames.lastOrNull { it.ready && it.isTop } ?: frames.lastOrNull { it.ready }
+        } ?: return false
+        return runCatching {
+            target.port.postMessage(JSONObject().put("op", "fill_login").put("user", user).put("pass", pass).put("rid", 0))
+            true
+        }.getOrDefault(false)
     }
 
     // ---------------------------------------------------------------- video captions
