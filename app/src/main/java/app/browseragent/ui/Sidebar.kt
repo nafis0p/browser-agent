@@ -229,6 +229,17 @@ internal fun SideMenu(
                             Toast.makeText(ctx, "Tab limit reached", Toast.LENGTH_SHORT).show()
                         }
                     }
+                    SideRow(
+                        "Reopen closed tab",
+                        icon = "history",
+                        fallback = "\u21ba",
+                        enabled = browser.canReopen,
+                    ) {
+                        onClose()
+                        if (!browser.reopenClosedTab()) {
+                            Toast.makeText(ctx, "Tab limit reached", Toast.LENGTH_SHORT).show()
+                        }
+                    }
                     if (browser.current.isPrivate) {
                         SideRow("Move this tab to Normal tab", icon = "open_in_app", fallback = "\u2197") {
                             onClose()

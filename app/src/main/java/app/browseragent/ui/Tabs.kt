@@ -391,6 +391,12 @@ internal fun TabsScreen(browser: BrowserController, onDone: () -> Unit) {
                                     newPrivateTab()
                                 }
                             }
+                            if (browser.canReopen) {
+                                MenuRow("Reopen closed tab", icon = "history", iconFallback = "\u21ba") {
+                                    overflowMenu = false
+                                    if (browser.reopenClosedTab()) onDone() else limitReached()
+                                }
+                            }
                             HorizontalDivider()
                             if (privateWindow) {
                                 MenuRow("Move this tab to Normal tab", icon = "open_in_app", iconFallback = "\u2197") {
