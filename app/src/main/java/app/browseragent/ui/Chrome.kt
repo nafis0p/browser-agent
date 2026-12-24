@@ -493,7 +493,7 @@ internal fun TopBar(
                     else -> {
                         val enabled = when (action.key) {
                             "new_tab", "new_private_tab", "downloads", "bookmarks" -> true
-                            "share", "print", "find" -> hasPage
+                            "share", "print", "find", "reader", "pip" -> hasPage
                             else -> false
                         }
                         ToolbarActionButton(action, enabled) {
@@ -513,6 +513,14 @@ internal fun TopBar(
                                 }
                                 "print" -> scope.launch { printCurrentPage(ctx, browser) }
                                 "find" -> browser.openFind()
+                                "reader" -> scope.launch {
+                                    val err = browser.setReader(!browser.current.readerActive)
+                                    if (err != null) Toast.makeText(ctx, err, Toast.LENGTH_SHORT).show()
+                                }
+                                "pip" -> scope.launch {
+                                    val err = browser.enterPictureInPicture()
+                                    if (err != null) Toast.makeText(ctx, err, Toast.LENGTH_SHORT).show()
+                                }
                                 "downloads" -> go(Page.DOWNLOADS)
                                 "bookmarks" -> go(Page.BOOKMARKS)
                             }

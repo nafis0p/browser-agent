@@ -1185,8 +1185,8 @@ internal fun TabSettings(prefs: AppPrefs) {
             Column {
                 SettingsHint(
                     "The button is one tap away from the address bar and adapts to the page: page actions " +
-                        "such as Share, Print and Find in page are greyed out on the start page. AI chat also " +
-                        "stays available from the side menu.",
+                        "such as Share, Print, Find in page, Reader mode and picture-in-picture are greyed " +
+                        "out on the start page. AI chat also stays available from the side menu.",
                 )
                 SettingsDivider()
                 TOOLBAR_ACTIONS.forEachIndexed { index, action ->

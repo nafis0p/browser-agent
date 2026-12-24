@@ -330,6 +330,32 @@ internal fun SideMenu(
                         onClose()
                         translateOpen = true
                     }
+                    val readablePage = !browser.isHome && browser.pageError == null
+                    SideRow(
+                        "Reader mode",
+                        icon = "reader",
+                        fallback = "\ud83d\udcd6",
+                        enabled = readablePage,
+                        checked = readablePage && browser.current.readerActive,
+                    ) {
+                        onClose()
+                        scope.launch {
+                            val err = browser.setReader(!browser.current.readerActive)
+                            if (err != null) Toast.makeText(ctx, err, Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    SideRow(
+                        "Picture-in-picture",
+                        icon = "pip",
+                        fallback = "\u25eb",
+                        enabled = readablePage,
+                    ) {
+                        onClose()
+                        scope.launch {
+                            val err = browser.enterPictureInPicture()
+                            if (err != null) Toast.makeText(ctx, err, Toast.LENGTH_SHORT).show()
+                        }
+                    }
                     if (!browser.isHome && browser.pageError == null && browser.current.isPdf) {
                         val pdfTab = browser.current
                         val aiOk = vm.prefs.agentEnabled && (!pdfTab.isPrivate || vm.prefs.aiInPrivate)

@@ -244,10 +244,11 @@ private fun BrowserPage(
     val privateTab = tab.isPrivate
     val aiAvailable = aiOn && (!privateTab || vm.prefs.aiInPrivate)
     val fullscreen = tab.fullscreen
+    val pip = browser.pipActive
     val showWeb = visible && !home && browser.pageError == null
     // Read in composition (not only in the AndroidView update below) so switching the setting
     // takes effect at once.
-    val pullOn = vm.prefs.pullToRefresh
+    val pullOn = vm.prefs.pullToRefresh && !pip && !fullscreen
     // The address bar: whether it is edited, and its text (the suggestions are built from it).
     val address = remember { AddressState() }
     // Height of the floating AI chat panel as a part of the page area. Drag its bottom edge to change.
@@ -264,7 +265,7 @@ private fun BrowserPage(
             }
         }
     }
-    val hideBar = fullscreen ||
+    val hideBar = fullscreen || pip ||
         (vm.prefs.hideBarOnScroll && smoothDown && !address.editing && !browser.findOpen && !home &&
             browser.pageError == null)
     val blockShots = privateTab && vm.prefs.blockPrivateScreenshots
@@ -374,7 +375,7 @@ private fun BrowserPage(
             }
         }
 
-        if (!fullscreen) {
+        if (!fullscreen && !pip) {
             // The AI works in another tab than the one that is shown.
             if (vm.running && browser.agentAway) {
                 Surface(
@@ -412,7 +413,7 @@ private fun BrowserPage(
 
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             // The Firefox view lives inside a pull-to-refresh layout (pull down at the top of a page).
-            // Pull to refresh can be switched off in the settings.
+            // Pull to refresh can be switched off in the settings, and is off in PiP and full screen.
             AndroidView(
                 factory = { browser.container },
                 update = { v ->
@@ -505,7 +506,7 @@ private fun BrowserPage(
             }
 
             // A PDF is on screen: one tap opens the questions dialog for its text.
-            if (!home && err == null && tab.isPdf && aiAvailable && !fullscreen) {
+            if (!home && err == null && tab.isPdf && aiAvailable && !fullscreen && !pip) {
                 Surface(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
@@ -539,7 +540,7 @@ private fun BrowserPage(
             val panelMaxHeight = (maxHeight - 8.dp).coerceAtLeast(1.dp)
             val panelMinHeight = minOf(200.dp, panelMaxHeight)
             val panelHeight = (maxHeight * aiPanelFraction).coerceIn(panelMinHeight, panelMaxHeight)
-            if (aiOpen && aiOn && !fullscreen) {
+            if (aiOpen && aiOn && !fullscreen && !pip) {
                 val panelAtBottom = vm.prefs.aiPanelAtBottom
                 val panelAlign = if (panelAtBottom) Alignment.BottomCenter else Alignment.TopCenter
                 val panelShape = if (panelAtBottom) {

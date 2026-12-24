@@ -57,6 +57,20 @@ internal val TOOLBAR_ACTIONS: List<ToolbarActionOption> = listOf(
         "\ud83d\udd0d",
     ),
     ToolbarActionOption(
+        "reader",
+        "Reader mode",
+        "Show a clean, distraction-free article view. Tap again to return to the page.",
+        "reader",
+        "\ud83d\udcd6",
+    ),
+    ToolbarActionOption(
+        "pip",
+        "Picture-in-picture",
+        "Play the page's video in a small floating window while you use other apps.",
+        "pip",
+        "\u25eb",
+    ),
+    ToolbarActionOption(
         "downloads",
         "Downloads",
         "Open your downloads.",

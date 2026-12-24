@@ -149,6 +149,13 @@ class BrowserController(context: Context) {
     /** Called when a tab starts, pauses or stops playing media (or its media title changes). */
     var onMediaStateChanged: (() -> Unit)? = null
 
+    /** Asks the activity to enter Android's picture-in-picture window with this video shape. */
+    var onEnterPictureInPicture: ((Int, Int) -> Boolean)? = null
+
+    /** True while the activity is in the picture-in-picture window (only the page is shown). */
+    var pipActive by mutableStateOf(false)
+        private set
+
     // The normal tabs and the private tabs are two separate windows, each with its own list.
     private val normalTabs = mutableStateListOf<BrowserTab>()
     private val privateTabs = mutableStateListOf<BrowserTab>()
@@ -348,14 +355,17 @@ class BrowserController(context: Context) {
 
         // Pull to refresh: a long pull, only at the very top of a page that is not loading and
         // did not just finish loading. Everything else is a normal scroll. A load that hangs for
-        // a long time does not block it.
+        // a long time does not block it. Reader mode scrolls in its own overlay, so its own top
+        // state is used (the original page underneath stays at scroll 0). Full screen videos
+        // never reload the page.
         val pull = (REFRESH_PULL_DP * context.resources.displayMetrics.density).toInt()
         container.setDistanceToTriggerSync(pull)
         container.setOnChildScrollUpCallback { _, _ ->
             val t = current
             val since = System.currentTimeMillis() - t.lastLoadAt
-            t.scrollOffset > 0 ||
-                !t.domAtTop ||
+            val notAtTop = if (t.readerActive) !t.readerAtTop else t.scrollOffset > 0 || !t.domAtTop
+            t.fullscreen ||
+                notAtTop ||
                 (t.isLoading && since < 10_000) ||
                 since < 1500
         }
@@ -456,6 +466,13 @@ class BrowserController(context: Context) {
     fun refreshAskAi() {
         for (t in allTabs()) {
             if (t.isOpened()) t.refreshAskAi()
+        }
+    }
+
+    /** Tells every open page whether background playback is on (pages then stay visibly active). */
+    fun refreshBackgroundPlayback() {
+        for (t in allTabs()) {
+            if (t.isOpened()) t.refreshBackgroundPlayback()
         }
     }
 
@@ -1348,6 +1365,52 @@ class BrowserController(context: Context) {
     /** Hides the error page and shows the page the site sent anyway. */
     fun dismissError() {
         current.dismissError()
+    }
+
+    // ---------------------------------------------------------------- reader mode and PiP
+
+    /**
+     * Turns Reader mode on or off in the shown tab. Returns null on success, or a message for the
+     * user when there is no readable article (or the page did not answer).
+     */
+    suspend fun setReader(enabled: Boolean): String? {
+        val t = current
+        if (t.isHome || t.pageError != null) return "Open a page with an article first."
+        val data = t.setReader(enabled) ?: return "The page did not respond. Try again."
+        if (data.optBoolean("ok")) return null
+        return data.optString("msg").ifBlank { "No readable article found on this page." }
+    }
+
+    /**
+     * Puts the shown tab's video into Android's picture-in-picture window. Returns null when the
+     * window opened, or a short message when it could not (for example when there is no video).
+     */
+    suspend fun enterPictureInPicture(): String? {
+        if (pipActive) return null
+        val t = current
+        if (t.isHome || t.pageError != null) return "Open a page with a video first."
+        val data = t.preparePip() ?: return "The page did not respond. Try again."
+        if (!data.optBoolean("ok")) {
+            return data.optString("msg").ifBlank { "No video found on this page." }
+        }
+        val width = data.optInt("width", 16).coerceAtLeast(1)
+        val height = data.optInt("height", 9).coerceAtLeast(1)
+        val entered = onEnterPictureInPicture?.invoke(width, height) ?: false
+        if (!entered) {
+            t.exitPip()
+            return "Picture-in-picture is not available right now."
+        }
+        pipActive = true
+        return null
+    }
+
+    /** Called by the activity when its picture-in-picture state changes. */
+    fun setPipMode(active: Boolean) {
+        if (pipActive == active) return
+        pipActive = active
+        if (!active) {
+            for (t in allTabs()) t.exitPip()
+        }
     }
 
     fun destroy() {

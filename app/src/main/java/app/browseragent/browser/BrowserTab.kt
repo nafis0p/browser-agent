@@ -75,12 +75,14 @@ class BrowserTab internal constructor(
     val openerId: Int = -1,
     restoredGroup: Int = -1,
 ) {
-    private fun newSession(): GeckoSession =
-        if (isPrivate) {
-            GeckoSession(GeckoSessionSettings.Builder().usePrivateMode(true).build())
-        } else {
-            GeckoSession()
-        }
+    private fun newSession(): GeckoSession = GeckoSession(
+        GeckoSessionSettings.Builder()
+            .usePrivateMode(isPrivate)
+            // Media keeps running when another tab is shown or the app is in the background;
+            // the background playback setting decides when the browser pauses it instead.
+            .suspendMediaWhenInactive(false)
+            .build(),
+    )
 
     /** The Firefox session. A tab that went to sleep gets a fresh one for its next wake-up. */
     var session = newSession()
@@ -129,6 +131,14 @@ class BrowserTab internal constructor(
 
     /** True while the page shows a video (a watch page, or a page with a video element). */
     var hasVideo by mutableStateOf(false)
+        private set
+
+    /** True while the page is shown in Reader mode. */
+    var readerActive by mutableStateOf(false)
+        private set
+
+    /** True while Reader mode's article is scrolled to its top (its own scroll container). */
+    var readerAtTop by mutableStateOf(true)
         private set
 
     /** True while the page shows a PDF in Firefox's built-in PDF.js viewer. */
@@ -213,6 +223,9 @@ class BrowserTab internal constructor(
         var url = ""
     }
 
+    private fun isTopOrTopFrame(port: WebExtension.Port): Boolean =
+        frames.firstOrNull { it.port === port }?.isTop == true
+
     private val frames = ArrayList<Frame>()
     private var subFrames: List<Frame> = emptyList()
     private val replies = HashMap<Int, CompletableDeferred<JSONObject>>()
@@ -231,6 +244,7 @@ class BrowserTab internal constructor(
                         f.url = m.optString("url")
                     }
                     sendAskAiState(port)
+                    sendBackgroundPlaybackState(port)
                 }
                 "reply" -> {
                     replies[m.optInt("rid")]?.complete(m.optJSONObject("data") ?: JSONObject())
@@ -244,6 +258,18 @@ class BrowserTab internal constructor(
                 // The page shows a video, or no longer does.
                 "video" -> {
                     hasVideo = m.optBoolean("present")
+                }
+                // Reader mode was turned on or off from the page's own Exit button.
+                "reader" -> {
+                    if (isTopOrTopFrame(port)) {
+                        val on = m.optBoolean("active")
+                        readerActive = on
+                        readerAtTop = if (on) m.optBoolean("top", true) else true
+                    }
+                }
+                // The Reader mode article scrolled to or away from its top.
+                "readerscroll" -> {
+                    if (isTopOrTopFrame(port)) readerAtTop = m.optBoolean("top", true)
                 }
                 // The user tapped the Ask AI button on a video (the port is the frame that owns it).
                 "askvideo" -> {
@@ -385,6 +411,8 @@ class BrowserTab internal constructor(
                     domAtTop = true
                     scrollingDown = false
                     hasVideo = false
+                    readerActive = false
+                    readerAtTop = true
                     isPdf = false
                     resetTranslation()
                     navigationSeq++
@@ -794,6 +822,8 @@ class BrowserTab internal constructor(
         scrollingDown = false
         fullscreen = false
         hasVideo = false
+        readerActive = false
+        readerAtTop = true
         isPdf = false
         resetTranslation()
         navigationSeq++
@@ -835,6 +865,23 @@ class BrowserTab internal constructor(
     internal fun refreshAskAi() {
         if (!opened) return
         for (f in frames.toList()) sendAskAiState(f.port)
+    }
+
+    /** Tells the page of this tab whether background playback is on (it keeps the page visible). */
+    private fun sendBackgroundPlaybackState(port: WebExtension.Port) {
+        runCatching {
+            port.postMessage(
+                JSONObject()
+                    .put("op", "background_playback")
+                    .put("enabled", owner.backgroundPlaybackAllowed()),
+            )
+        }
+    }
+
+    /** Tells the page scripts of this tab whether background playback changed. */
+    internal fun refreshBackgroundPlayback() {
+        if (!opened) return
+        for (f in frames.toList()) sendBackgroundPlaybackState(f.port)
     }
 
     /**
@@ -899,10 +946,19 @@ class BrowserTab internal constructor(
     fun showHome() {
         isHome = true
         isPdf = false
+        readerActive = false
+        readerAtTop = true
+        stopReader()
         resetTranslation()
         navigationSeq++
         pdfCheckSeq++
         owner.tabsChanged()
+    }
+
+    /** Takes Reader mode off the page without reloading it (used when going to the start page). */
+    private fun stopReader() {
+        val top = frames.lastOrNull { it.ready && it.isTop } ?: return
+        runCatching { top.port.postMessage(JSONObject().put("op", "reader").put("on", false).put("rid", 0)) }
     }
 
     fun dismissError() {
@@ -1017,6 +1073,39 @@ class BrowserTab internal constructor(
         zoom = v
         val top = frames.firstOrNull { it.ready && it.isTop } ?: return
         runCatching { top.port.postMessage(JSONObject().put("op", "zoom").put("value", v).put("rid", 0)) }
+    }
+
+    // ---------------------------------------------------------------- reader mode and PiP
+
+    /**
+     * Turns Reader mode on or off on the page. Returns the page script's answer (ok, active, msg),
+     * or null when the page cannot be read.
+     */
+    suspend fun setReader(enabled: Boolean): JSONObject? {
+        if (isHome || pageError != null) return null
+        val top = topFrame() ?: return null
+        val data = ask(top, JSONObject().put("op", "reader").put("on", enabled), 8000) ?: return null
+        if (data.optBoolean("ok")) {
+            readerActive = data.optBoolean("active", enabled)
+            readerAtTop = if (readerActive) data.optBoolean("top", true) else true
+        }
+        return data
+    }
+
+    /**
+     * Prepares the page's video for Android's picture-in-picture window. The answer has ok, width
+     * and height (the video's shape) when a video was found.
+     */
+    suspend fun preparePip(): JSONObject? {
+        if (isHome || pageError != null) return null
+        val top = topFrame() ?: return null
+        return ask(top, JSONObject().put("op", "pip").put("on", true), 8000)
+    }
+
+    /** Puts the page back the way it was after leaving the picture-in-picture window. */
+    fun exitPip() {
+        val top = frames.lastOrNull { it.ready && it.isTop } ?: return
+        runCatching { top.port.postMessage(JSONObject().put("op", "pip").put("on", false).put("rid", 0)) }
     }
 
     // ---------------------------------------------------------------- saved logins

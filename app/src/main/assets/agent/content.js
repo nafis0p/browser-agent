@@ -8,6 +8,42 @@
   var port = browser.runtime.connectNative('browser');
   var acting = false; // true while the agent itself is acting (its events are not "user" events)
 
+  // ---------------------------------------------------------------- background playback
+  // With background playback on, sites are told the page is still visible. Many players (YouTube
+  // for example) pause their media when the Page Visibility API reports hidden, which happens when
+  // the browser is left or another tab is shown. With the setting off the real visibility is kept.
+  var backgroundPlaybackOn = true;
+  var backgroundPatched = false;
+  var pageDocument = document;
+  try { if (document.wrappedJSObject) pageDocument = document.wrappedJSObject; } catch (e) {}
+
+  function applyBackgroundPlayback(on) {
+    backgroundPlaybackOn = !!on;
+    if (!pageDocument) return;
+    try {
+      if (backgroundPlaybackOn) {
+        if (!backgroundPatched) {
+          Object.defineProperties(pageDocument, {
+            hidden: { configurable: true, value: false },
+            visibilityState: { configurable: true, value: 'visible' },
+          });
+          backgroundPatched = true;
+        }
+      } else if (backgroundPatched) {
+        try { delete pageDocument.hidden; } catch (e) {}
+        try { delete pageDocument.visibilityState; } catch (e) {}
+        backgroundPatched = false;
+      }
+    } catch (e) {}
+  }
+
+  function stopHiddenEvent(e) {
+    if (backgroundPlaybackOn) e.stopImmediatePropagation();
+  }
+  window.addEventListener('visibilitychange', stopHiddenEvent, true);
+  window.addEventListener('webkitvisibilitychange', stopHiddenEvent, true);
+  applyBackgroundPlayback(true);
+
   // Fields that hold personal data: their values are never sent to the AI.
   var SENS = new RegExp('pass|pwd|pin|otp|cvv|cvc|card|cc-|iban|account|ssn|social|e-?mail|phone|tel|mobile|address|street|zip|postal|billing|birth|dob|user|login|first-?name|last-?name|full-?name|surname', 'i');
 
@@ -27,6 +63,12 @@
   var video = null;
   try {
     if (window.__videoInit) video = window.__videoInit({ port: port, isTop: isTop, clean: clean });
+  } catch (e) {}
+
+  // Reader mode. The code is in reader.js, which runs before this file.
+  var reader = null;
+  try {
+    if (window.__readerInit) reader = window.__readerInit({ port: port, isTop: isTop, clean: clean });
   } catch (e) {}
 
   // Scrolling (pull to refresh, hiding the toolbar) and the suggestions under text fields. The
@@ -233,6 +275,100 @@
     document.addEventListener('DOMContentLoaded', function () {
       if (currentZoom !== 1) applyZoom(currentZoom);
     });
+  }
+
+  // ---------------------------------------------------------------- picture-in-picture
+  // For Android's PiP window the playing video is made to fill the whole browser view. The page
+  // itself is left in place, only its video and the page scroll are styled for the moment; leaving
+  // PiP puts every saved style back exactly as it was.
+
+  var pipVideo = null;
+  var pipSaved = null;
+
+  function saveStyle(el) {
+    return el.hasAttribute('style') ? el.getAttribute('style') : null;
+  }
+
+  function restoreStyle(el, saved) {
+    if (saved === null) el.removeAttribute('style');
+    else el.setAttribute('style', saved);
+  }
+
+  function clearPip() {
+    if (pipSaved) {
+      if (pipVideo) restoreStyle(pipVideo, pipSaved.video);
+      if (document.documentElement) restoreStyle(document.documentElement, pipSaved.html);
+      if (document.body) restoreStyle(document.body, pipSaved.body);
+      pipVideo = null;
+      pipSaved = null;
+      try { window.dispatchEvent(new Event('resize')); } catch (e) {}
+    }
+    return { ok: true, active: false };
+  }
+
+  function setPip(on) {
+    if (!on) return clearPip();
+    if (pipVideo) {
+      return {
+        ok: true, active: true,
+        width: pipVideo.videoWidth || 16,
+        height: pipVideo.videoHeight || 9,
+        title: document.title || ''
+      };
+    }
+    var vids = document.querySelectorAll('video');
+    var best = null;
+    var bestScore = 0;
+    for (var i = 0; i < vids.length; i++) {
+      var v = vids[i];
+      var r = v.getBoundingClientRect();
+      var area = Math.max(0, r.width) * Math.max(0, r.height);
+      // A playing video, or one with loaded frames, wins; then the largest one on screen.
+      var score = area + (v.paused ? 0 : 10000000) + ((v.videoWidth || 0) > 0 ? 1000000 : 0);
+      if (score > bestScore) {
+        bestScore = score;
+        best = v;
+      }
+    }
+    if (!best) return { ok: false, msg: 'No video found on this page.' };
+    pipVideo = best;
+    pipSaved = {
+      video: saveStyle(best),
+      html: document.documentElement ? saveStyle(document.documentElement) : null,
+      body: document.body ? saveStyle(document.body) : null
+    };
+    best.style.cssText = [
+      'position:fixed!important',
+      'inset:0!important',
+      'left:0!important',
+      'top:0!important',
+      'right:0!important',
+      'bottom:0!important',
+      'width:100vw!important',
+      'height:100vh!important',
+      'max-width:none!important',
+      'max-height:none!important',
+      'min-width:0!important',
+      'min-height:0!important',
+      'margin:0!important',
+      'padding:0!important',
+      'border:0!important',
+      'border-radius:0!important',
+      'background:#000!important',
+      'object-fit:contain!important',
+      'z-index:2147483647!important',
+      'transform:none!important',
+      'display:block!important',
+    ].join(';');
+    if (document.documentElement) document.documentElement.style.setProperty('overflow', 'hidden', 'important');
+    if (document.body) document.body.style.setProperty('overflow', 'hidden', 'important');
+    try { window.dispatchEvent(new Event('resize')); } catch (e) {}
+    return {
+      ok: true, active: true,
+      width: best.videoWidth || 16,
+      height: best.videoHeight || 9,
+      title: document.title || ''
+    };
   }
 
   // ---------------------------------------------------------------- logins (password manager)
@@ -971,6 +1107,10 @@
   }
 
   port.onMessage.addListener(function (msg) {
+    if (msg.op === 'background_playback') {
+      applyBackgroundPlayback(!!msg.enabled);
+      return;
+    }
     if (msg.op === 'ask_ai') {
       if (video) video.setAskEnabled(!!msg.enabled, msg.remember !== false);
       return;
@@ -999,6 +1139,26 @@
         if (zv === 1) browser.storage.local.remove(zoomKey); else browser.storage.local.set(rec);
       }
       port.postMessage({ type: 'reply', rid: msg.rid, data: { ok: true, zoom: currentZoom } });
+      return;
+    }
+    if (msg.op === 'reader') {
+      var rr;
+      try {
+        rr = reader ? reader.set(!!msg.on) : { ok: false, msg: 'Reader mode is not available.' };
+      } catch (e) {
+        rr = { ok: false, msg: String(e && e.message ? e.message : e) };
+      }
+      port.postMessage({ type: 'reply', rid: msg.rid, data: rr });
+      return;
+    }
+    if (msg.op === 'pip') {
+      var pp;
+      try {
+        pp = setPip(!!msg.on);
+      } catch (e) {
+        pp = { ok: false, msg: String(e && e.message ? e.message : e) };
+      }
+      port.postMessage({ type: 'reply', rid: msg.rid, data: pp });
       return;
     }
     if (msg.op === 'fill_login') {

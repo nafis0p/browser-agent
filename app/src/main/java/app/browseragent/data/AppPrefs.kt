@@ -117,8 +117,8 @@ class AppPrefs(context: Context) {
 
     /**
      * What the toolbar button beside the address bar does: "ai" (the default), "new_tab",
-     * "new_private_tab", "share", "print", "find", "downloads", "bookmarks" or "none".
-     * Reads the old on/off AI-button switch when no choice has been saved yet.
+     * "new_private_tab", "share", "print", "find", "reader", "pip", "downloads", "bookmarks"
+     * or "none". Reads the old on/off AI-button switch when no choice has been saved yet.
      */
     var toolbarAction by mutableStateOf(
         sp.getString("toolbar_action", null)

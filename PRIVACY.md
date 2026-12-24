@@ -3,7 +3,7 @@
 Browser Agent has no server of its own and collects nothing about you. Everything below stays on your phone unless it is listed under "What leaves your phone".
 
 ## What is kept on your phone
-- Tabs, history, bookmarks, downloads and saved pages.
+- Tabs, history, bookmarks (with their folders), downloads and saved pages.
 - Cookies and site data, like any browser (you can block or clear them under Settings > Privacy & security).
 - Passwords you chose to save. They are encrypted with a key of the Android Keystore that cannot leave the phone. Viewing them asks for your phone lock.
 - Your AI providers, keys and models, and the personal data you typed for the AI to use. API keys are stored with Android's encrypted preferences.
@@ -12,6 +12,7 @@ Browser Agent has no server of its own and collects nothing about you. Everythin
 ## What leaves your phone
 - **Websites you visit** receive the requests that any browser sends. You can reduce this with the cookie policy, HTTPS-only mode and an ad blocker such as uBlock Origin.
 - **Your network status stays on the phone.** Android's network state is read only to show "No internet connection" instead of "Site not found" when an address cannot be reached.
+- **Reader mode and picture-in-picture** run on your phone. Reader mode reads the page already loaded and shows a cleaned copy; picture-in-picture only moves the page's video into Android's floating window. Neither sends page text or other data anywhere. A video in a picture-in-picture window is visible over other apps, just like any floating video.
 - **Search suggestions.** While you type in the address bar, the text is sent to your search engine to get suggestions. Turn this off under Settings > Search.
 - **Translation language models.** Page translation runs on your phone with Firefox Translations (Mozilla Bergamot). The page text is not sent to Google or another translation service. The first time you translate a language pair, the needed language model and engine are downloaded from Mozilla's servers.
 - **The AI provider you chose**, only when you use the AI. No provider or model is set up by default. It receives your messages, and the text and the list of buttons and fields of the page you are on, so it can answer and act. Text that matches personal data you stored (your email, password, phone, address, card) and the saved logins of the site is replaced by placeholders before anything is sent. The AI does not work in private tabs unless you turn on "AI in private tabs" (off by default); when it is on, the same messages and page text go to your provider, but private-tab chats are not saved. When you ask about a video, the captions of that video are read by the app (from YouTube, or from the page) and only the parts the AI asks for are sent.

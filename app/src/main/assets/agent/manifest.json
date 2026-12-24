@@ -1,8 +1,8 @@
 {
   "manifest_version": 2,
   "name": "Browser Agent Bridge",
-  "version": "1.5",
-  "description": "Lets the Browser Agent app read pages, perform actions in them, save them for offline reading, zoom them, read the captions of videos and suggest form entries.",
+  "version": "1.7",
+  "description": "Lets the Browser Agent app read pages, perform actions in them, save them for offline reading, show reader mode, fill the screen for picture-in-picture, zoom them, read the captions of videos and suggest form entries.",
   "browser_specific_settings": {
     "gecko": {
       "id": "agent@browseragent.app"
@@ -15,7 +15,7 @@
   "content_scripts": [
     {
       "matches": ["<all_urls>"],
-      "js": ["video.js", "pageui.js", "content.js"],
+      "js": ["video.js", "pageui.js", "reader.js", "content.js"],
       "all_frames": true,
       "match_about_blank": true,
       "run_at": "document_start"

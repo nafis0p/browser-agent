@@ -1,12 +1,15 @@
 package app.browseragent
 
 import android.Manifest
+import android.app.PictureInPictureParams
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.util.Rational
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
@@ -155,6 +158,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         browser = BrowserController(this)
+        browser.onEnterPictureInPicture = { width, height -> enterPip(width, height) }
         // While private tabs are open, an ongoing "Incognito is open" notification stays up; tapping it
         // brings the app back and closes all private tabs.
         privateTabsNotification = PrivateTabsNotification(this)
@@ -176,6 +180,7 @@ class MainActivity : ComponentActivity() {
         // Background media playback: a foreground service and media notification while something
         // plays (the setting decides whether playback may continue when the app is in the background).
         browser.backgroundPlaybackAllowed = { vm.prefs.backgroundPlayback }
+        browser.refreshBackgroundPlayback()
         mediaPlayback = MediaPlaybackManager(this, browser, vm.prefs) { permissions, done ->
             val ask = browser.prompts.requestAndroid
             if (ask != null) ask(permissions, done) else done(false)
@@ -183,6 +188,7 @@ class MainActivity : ComponentActivity() {
         browser.onMediaStateChanged = { mediaPlayback.update() }
         vm.prefs.onBackgroundPlaybackChanged = {
             if (!vm.prefs.backgroundPlayback) browser.pauseBackgroundMedia()
+            browser.refreshBackgroundPlayback()
             mediaPlayback.update()
         }
         // The time after which unused tabs go to sleep is the one set under Settings > Tabs.
@@ -290,6 +296,33 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Opens Android's picture-in-picture window for the video the page prepared. */
+    private fun enterPip(width: Int, height: Int): Boolean {
+        val w = width.coerceAtLeast(1)
+        val h = height.coerceAtLeast(1)
+        // Android accepts aspect ratios between 1:2.39 and 2.39:1.
+        var rw = w
+        var rh = h
+        if (rw > rh * 2.39f) rw = (rh * 2.39f).toInt().coerceAtLeast(1)
+        else if (rh > rw * 2.39f) rh = (rw * 2.39f).toInt().coerceAtLeast(1)
+        return try {
+            val params = PictureInPictureParams.Builder()
+                .setAspectRatio(Rational(rw, rh))
+                .build()
+            enterPictureInPictureMode(params)
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        if (::browser.isInitialized) {
+            browser.setPipMode(isInPictureInPictureMode)
+            if (isInPictureInPictureMode) browser.setAppVisible(true)
+        }
+    }
+
     // The app is already open and another app sends it a link.
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -311,8 +344,11 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
-        // With background playback off, media pauses when the app leaves the screen.
-        if (::browser.isInitialized) browser.setAppVisible(false)
+        // With background playback off, media pauses when the app leaves the screen. A video in the
+        // picture-in-picture window stays playing.
+        if (::browser.isInitialized && !isInPictureInPictureMode && !browser.pipActive) {
+            browser.setAppVisible(false)
+        }
         super.onPause()
     }
 

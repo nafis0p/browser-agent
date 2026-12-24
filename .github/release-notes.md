@@ -3,6 +3,10 @@
 **Install:** download `browser-agent-v2.6.0.apk` below and open it (Android 8.0 or newer). The `SHA256SUMS.txt` file lets you check the download.
 
 **What's new**
+- Reader mode: open the menu > Reader mode, or choose Reader mode for the toolbar button, to see the main article of a page in a clean, distraction-free view. Exit from the Reader bar, the menu or Escape; the original page stays underneath, unchanged.
+- Bookmark folders: organize bookmarks into folders, rename or delete folders, filter by folder, and move bookmarks between folders. Backups include the folder layout.
+- Picture-in-picture: send the page's video to Android's floating picture-in-picture window from the menu or toolbar button and keep using other apps; leaving the window restores the page.
+- Background playback: pages are kept visibly active so sites that pause on visibility changes (such as YouTube) keep audio and video playing when you leave the app or switch tabs; the media notification can pause or stop them.
 - Missing-site errors: an address that cannot be resolved now shows its own "Site not found" page. "No internet connection" is kept for offline or failed connections, and HTTP 404 keeps its own "Page not found" page.
 - First-run welcome guide: a new install opens with a short welcome message and one-tap guides to set up the optional AI, customize the browser (theme, colours, start page and search) or make Browser Agent the default browser.
 - No AI provider by default: fresh installs start with no provider, API key or model pre-filled. The AI panel and start-page card point straight to Providers & models, where you add your own provider and model; the browser works fully without the AI.
@@ -10,7 +14,7 @@
 - On-device page translation: open the menu > Translate page. Translation runs on your phone with Firefox Translations (Mozilla Bergamot), not Google or a cloud translation service. A language model that is not on the phone yet is downloaded once from Mozilla.
 - PDFs from anywhere: PDFs opened from other apps, download notifications and the Downloads screen now open in a browser tab, and the PDF viewer keeps working offline.
 - Custom search engines can be edited: change the name, results address or suggestions address of a saved engine and save your changes without adding it again.
-- More control: pick what the toolbar button beside the address bar does (AI, new tab, private tab, share, print, find, downloads, bookmarks or nothing), swipe tab and group cards to close them, use the new home button, choose whether the AI chat opens at the bottom or top of the page, and keep one-time verification codes out of password saving and autofill.
+- More control: pick what the toolbar button beside the address bar does (AI, new tab, private tab, share, print, find, reader mode, picture-in-picture, downloads, bookmarks or nothing), swipe tab and group cards to close them, use the new home button, choose whether the AI chat opens at the bottom or top of the page, and keep one-time verification codes out of password saving and autofill.
 - Clearer permission prompts: location, camera, microphone and notification prompts and site settings use matching icons, so you can see at a glance what a site is asking for.
 - PDF viewing and Ask about PDF: PDF links open in the browser, and an "Ask about PDF" button lets you ask the AI questions about the document using its extracted text. Text extraction is more reliable across different PDF types (including compressed and multi-page documents); scanned image-only PDFs still need text recognition. The AI chat also keeps the page or video context visible while you work.
 - Password manager improvements: more reliable saving and autofill across sign-in forms, clearer save/update prompts, and a redesigned Passwords screen with search, show/hide, copy with automatic clipboard clearing, edit and delete. Passwords stay encrypted on the phone and are never shared with the AI.
@@ -21,6 +25,8 @@
 - Final polish: clearer Base URL wording, Next/Done keyboard navigation between form fields, consistent trash icons for delete actions, and fixes for video Ask AI context and settings/backup details.
 
 **Known limits**
+- Reader mode picks the main article automatically; pages without a recognizable article keep their normal view.
+- Picture-in-picture depends on the video and device supporting Android's floating window; the video is fitted to the window and the page is restored when you close it.
 - Ask AI on videos is experimental: reading captions can fail on some videos (YouTube changes this often).
 - PDF answers depend on the PDF containing selectable text; image-only scans cannot be read without OCR.
 - AI in private tabs is off by default. When it is on, requests go to the AI provider you chose, but chats are not saved.

@@ -55,7 +55,10 @@ private data class BackupBrowser(
 )
 
 @Serializable
-private data class BackupBookmark(val title: String, val url: String)
+private data class BackupFolder(val name: String)
+
+@Serializable
+private data class BackupBookmark(val title: String, val url: String, val folder: String = "")
 
 @Serializable
 private data class BackupData(
@@ -65,6 +68,7 @@ private data class BackupData(
     val browser: BackupBrowser,
     val prefs: JsonObject = JsonObject(emptyMap()),
     val bookmarks: List<BackupBookmark> = emptyList(),
+    val folders: List<BackupFolder> = emptyList(),
     val passwords: List<Login> = emptyList(),
 )
 
@@ -131,7 +135,12 @@ object Backup {
                 }
             }
         }
-        val marks = Bookmarks.get(context).items.map { BackupBookmark(it.title, it.url) }
+        val markStore = Bookmarks.get(context)
+        val folderNames = markStore.folders.associate { it.id to it.name }
+        val marks = markStore.items.map {
+            BackupBookmark(it.title, it.url, it.folderId?.let { id -> folderNames[id] } ?: "")
+        }
+        val folderList = markStore.folders.map { BackupFolder(it.name) }
         val logins = if (includePasswords) Passwords.get(context).items.toList() else emptyList()
 
         val data = BackupData(
@@ -162,6 +171,7 @@ object Backup {
             ),
             prefs = prefs,
             bookmarks = marks,
+            folders = folderList,
             passwords = logins,
         )
 
@@ -246,13 +256,28 @@ object Backup {
         }
         editor.apply()
 
-        // Bookmarks and passwords are added to what is there.
+        // Bookmarks (with their folders) and passwords are added to what is there.
         val marks = Bookmarks.get(context)
+        val foldersByName = marks.folders.associateBy { it.name.lowercase() }.toMutableMap()
+        fun folderFor(name: String?): String? {
+            val wanted = name?.trim().orEmpty()
+            if (wanted.isEmpty()) return null
+            val key = wanted.lowercase()
+            foldersByName[key]?.let { return it.id }
+            val made = marks.addFolder(wanted) ?: return null
+            foldersByName[key] = made
+            return made.id
+        }
+        for (f in data.folders) folderFor(f.name)
         var addedMarks = 0
         for (b in data.bookmarks) {
-            if (!marks.isBookmarked(b.url)) {
-                marks.add(b.title, b.url)
+            val folderId = folderFor(b.folder)
+            val existing = marks.find(b.url)
+            if (existing == null) {
+                marks.add(b.title, b.url, folderId)
                 addedMarks++
+            } else if (existing.folderId == null && folderId != null) {
+                marks.move(existing.id, folderId)
             }
         }
         val vault = Passwords.get(context)
