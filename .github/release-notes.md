@@ -1,8 +1,13 @@
-## Browser Agent 2.5.0
+## Browser Agent 2.6.0
 
-**Install:** download `browser-agent-v2.5.0.apk` below and open it (Android 8.0 or newer). The `SHA256SUMS.txt` file lets you check the download.
+**Install:** download `browser-agent-v2.6.0.apk` below and open it (Android 8.0 or newer). The `SHA256SUMS.txt` file lets you check the download.
 
 **What's new**
+- On-device page translation: open the menu > Translate page. Translation runs on your phone with Firefox Translations (Mozilla Bergamot), not Google or a cloud translation service. A language model that is not on the phone yet is downloaded once from Mozilla.
+- PDFs from anywhere: PDFs opened from other apps, download notifications and the Downloads screen now open in a browser tab, and the PDF viewer keeps working offline.
+- Custom search engines can be edited: change the name, results address or suggestions address of a saved engine and save your changes without adding it again.
+- More control: pick what the toolbar button beside the address bar does (AI, new tab, private tab, share, print, find, downloads, bookmarks or nothing), swipe tab and group cards to close them, use the new home button, choose whether the AI chat opens at the bottom or top of the page, and keep one-time verification codes out of password saving and autofill.
+- Clearer permission prompts: location, camera, microphone and notification prompts and site settings use matching icons, so you can see at a glance what a site is asking for.
 - PDF viewing and Ask about PDF: PDF links open in the browser, and an "Ask about PDF" button lets you ask the AI questions about the document using its extracted text. Text extraction is more reliable across different PDF types (including compressed and multi-page documents); scanned image-only PDFs still need text recognition. The AI chat also keeps the page or video context visible while you work.
 - Password manager improvements: more reliable saving and autofill across sign-in forms, clearer save/update prompts, and a redesigned Passwords screen with search, show/hide, copy with automatic clipboard clearing, edit and delete. Passwords stay encrypted on the phone and are never shared with the AI.
 - Smarter address bar: search-results pages now show the search words instead of the full address, ready to edit and search again with one tap. This works with built-in, custom and one-time search engines, and still finds the words when a search site adds extra parameters, reorders them, or uses a country/mobile address.

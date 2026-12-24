@@ -27,9 +27,21 @@ object SiteInfoState {
 }
 
 @Composable
-internal fun PermissionRow(label: String, value: String, onPick: (String) -> Unit) {
+internal fun PermissionRow(
+    label: String,
+    value: String,
+    icon: String = "",
+    fallback: String = "",
+    onPick: (String) -> Unit,
+) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(label, style = MaterialTheme.typography.titleSmall)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (icon.isNotEmpty()) {
+                AppIcon(icon, size = 18.dp, tint = MaterialTheme.colorScheme.primary, fallback = fallback)
+                Spacer(Modifier.width(6.dp))
+            }
+            Text(label, style = MaterialTheme.typography.titleSmall)
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             for ((v, name) in listOf("" to "Ask", "allow" to "Allow", "block" to "Block")) {
                 FilterChip(selected = value == v, onClick = { onPick(v) }, label = { Text(name) })
@@ -136,10 +148,30 @@ internal fun SiteInfoDialog(browser: BrowserController) {
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        PermissionRow("Location", perms.get(site, "location")) { choose("location", it) }
-                        PermissionRow("Camera", perms.get(site, "camera")) { choose("camera", it) }
-                        PermissionRow("Microphone", perms.get(site, "microphone")) { choose("microphone", it) }
-                        PermissionRow("Notifications", perms.get(site, "notifications")) { choose("notifications", it) }
+                        PermissionRow(
+                            "Location",
+                            perms.get(site, "location"),
+                            icon = "location",
+                            fallback = "\ud83d\udccd",
+                        ) { choose("location", it) }
+                        PermissionRow(
+                            "Camera",
+                            perms.get(site, "camera"),
+                            icon = "camera",
+                            fallback = "\ud83d\udcf7",
+                        ) { choose("camera", it) }
+                        PermissionRow(
+                            "Microphone",
+                            perms.get(site, "microphone"),
+                            icon = "microphone",
+                            fallback = "\ud83c\udfa4",
+                        ) { choose("microphone", it) }
+                        PermissionRow(
+                            "Notifications",
+                            perms.get(site, "notifications"),
+                            icon = "notification",
+                            fallback = "\ud83d\udd14",
+                        ) { choose("notifications", it) }
                         TextButton(
                             onClick = {
                                 perms.reset(site)

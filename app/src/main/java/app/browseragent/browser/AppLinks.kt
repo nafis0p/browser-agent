@@ -52,8 +52,9 @@ object AppLinkHub {
 
     // Addresses that are never apps.
     private val notApp = setOf(
-        "about", "file", "data", "blob", "javascript", "moz-extension", "resource", "view-source",
-        "ws", "wss", "ftp", "jar", "chrome", "moz-icon", "wyciwyg", "moz-safe-about", "gecko",
+        "about", "content", "file", "data", "blob", "javascript", "moz-extension", "resource",
+        "view-source", "ws", "wss", "ftp", "jar", "chrome", "moz-icon", "wyciwyg", "moz-safe-about",
+        "gecko",
     )
 
     // Phone, mail and map links open their app at once.

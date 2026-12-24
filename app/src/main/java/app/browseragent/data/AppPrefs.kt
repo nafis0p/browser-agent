@@ -378,6 +378,17 @@ class AppPrefs(context: Context) {
         sp.edit().putString("pw_autofill", mode).apply()
     }
 
+    // ---------------------------------------------------------------- translation
+
+    /** BCP 47 code of the language the user last chose for page translation (empty: phone language). */
+    var translateTarget by mutableStateOf(sp.getString("translate_target", "") ?: "")
+        private set
+
+    fun chooseTranslateTarget(code: String) {
+        translateTarget = code
+        sp.edit().putString("translate_target", code).apply()
+    }
+
     // ---------------------------------------------------------------- homepage background
 
     /** default, color, gradient, radial or image: what is drawn behind the start page. */

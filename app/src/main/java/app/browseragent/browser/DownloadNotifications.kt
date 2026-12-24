@@ -16,6 +16,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import app.browseragent.DownloadActionReceiver
 import app.browseragent.DownloadService
+import app.browseragent.MainActivity
 import java.io.File
 import java.util.Locale
 
@@ -116,8 +117,9 @@ class DownloadNotifications(
         return PendingIntent.getActivity(context, 1, launch, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 
-    /** Opens the finished file in the app that handles it. */
+    /** Opens the finished file in the app that handles it (PDFs open in this browser). */
     private fun openFile(item: DownloadItem): PendingIntent? {
+        val pdf = isPdf(item.name, item.mime)
         val uri: Uri = when {
             item.uri.isNotBlank() -> Uri.parse(item.uri)
             item.path.isNotBlank() -> try {
@@ -127,9 +129,15 @@ class DownloadNotifications(
             }
             else -> return openApp()
         }
+        val mime = when {
+            pdf -> "application/pdf"
+            item.mime.isNotBlank() -> item.mime
+            else -> "*/*"
+        }
         val intent = Intent(Intent.ACTION_VIEW)
-            .setDataAndType(uri, item.mime.ifBlank { "*/*" })
+            .setDataAndType(uri, mime)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (pdf) intent.setClass(context, MainActivity::class.java)
         return PendingIntent.getActivity(
             context,
             idOf(item.id),

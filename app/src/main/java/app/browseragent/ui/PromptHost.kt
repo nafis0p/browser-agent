@@ -30,6 +30,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
@@ -229,15 +230,54 @@ internal fun BrowserPromptHost(browser: BrowserController) {
             confirmButton = { TextButton(onClick = { reply(PromptAnswer(true)) }) { Text("Leave") } },
             dismissButton = { TextButton(onClick = { reply(PromptAnswer(false)) }) { Text("Stay") } },
         )
-        else -> AlertDialog(
-            // permission and media: a site wants to use the location, camera, microphone or notifications
-            onDismissRequest = { reply(PromptAnswer(false)) },
-            title = { Text(p.host) },
-            text = { Text("This site " + p.message + ". Your choice is remembered; you can change it with the shield in the address bar.") },
-            confirmButton = { TextButton(onClick = { reply(PromptAnswer(true)) }) { Text("Allow") } },
-            dismissButton = { TextButton(onClick = { reply(PromptAnswer(false)) }) { Text("Block") } },
-        )
+        // permission and media: a site wants to use the location, camera, microphone or notifications
+        else -> PermissionPromptDialog(p) { reply(it) }
     }
+}
+
+private fun permissionPromptIcons(p: BrowserPrompt): List<Pair<String, String>> {
+    val msg = p.message.lowercase()
+    val icons = ArrayList<Pair<String, String>>()
+    if (msg.contains("location")) icons.add("location" to "\ud83d\udccd")
+    if (msg.contains("camera")) icons.add("camera" to "\ud83d\udcf7")
+    if (msg.contains("microphone")) icons.add("microphone" to "\ud83c\udfa4")
+    if (msg.contains("notification")) icons.add("notification" to "\ud83d\udd14")
+    return icons
+}
+
+/** The allow/block question for a site permission, with the matching icon for each resource. */
+@Composable
+private fun PermissionPromptDialog(p: BrowserPrompt, reply: (PromptAnswer) -> Unit) {
+    val icons = permissionPromptIcons(p)
+    AlertDialog(
+        onDismissRequest = { reply(PromptAnswer(false)) },
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                for ((icon, fallback) in icons) {
+                    AppIcon(
+                        icon,
+                        size = 26.dp,
+                        tint = MaterialTheme.colorScheme.primary,
+                        fallback = fallback,
+                    )
+                    Spacer(Modifier.width(6.dp))
+                }
+                Text(
+                    p.host,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        },
+        text = {
+            Text(
+                "This site " + p.message + ". Your choice is remembered; you can change it " +
+                    "with the shield in the address bar.",
+            )
+        },
+        confirmButton = { TextButton(onClick = { reply(PromptAnswer(true)) }) { Text("Allow") } },
+        dismissButton = { TextButton(onClick = { reply(PromptAnswer(false)) }) { Text("Block") } },
+    )
 }
 
 @Composable

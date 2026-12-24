@@ -890,16 +890,34 @@ internal fun SearchSettings(vm: AgentViewModel, prefs: AppPrefs) {
     var newName by remember { mutableStateOf("") }
     var newUrl by remember { mutableStateOf("") }
     var newSuggest by remember { mutableStateOf("") }
+    var editingIndex by remember { mutableStateOf<Int?>(null) }
+    val editAt = editingIndex?.takeIf { it in prefs.customEngines.indices }
     var note by remember { mutableStateOf("") }
+    val scroll = rememberScrollState()
+
+    fun resetForm() {
+        editingIndex = null
+        newName = ""
+        newUrl = ""
+        newSuggest = ""
+    }
 
     // Fill in a likely suggestions address for well-known sites.
     LaunchedEffect(newUrl) {
-        if (newSuggest.isBlank()) {
+        if (editAt == null && newSuggest.isBlank()) {
             guessSuggestUrl(newUrl)?.let { newSuggest = it }
         }
     }
 
-    SettingsPage {
+    // Bring the form into view when an engine is picked for editing.
+    LaunchedEffect(editAt) {
+        if (editAt != null) {
+            withFrameNanos { }
+            scroll.animateScrollTo(Int.MAX_VALUE)
+        }
+    }
+
+    SettingsPage(scroll) {
         SettingsSection(
             "Search engine",
             "Used for searches from the address bar. While typing, a row under the suggestions lets you search with another engine once.",
@@ -917,7 +935,7 @@ internal fun SearchSettings(vm: AgentViewModel, prefs: AppPrefs) {
                         fallback = "\ud83c\udf10",
                     )
                 }
-                for (c in prefs.customEngines) {
+                for ((index, c) in prefs.customEngines.withIndex()) {
                     val selected = vm.searchEngine == "custom" && vm.store.customSearchUrl == c.template
                     SettingsDivider()
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -932,8 +950,25 @@ internal fun SearchSettings(vm: AgentViewModel, prefs: AppPrefs) {
                         }
                         TextButton(
                             onClick = {
-                                prefs.saveEngines(prefs.customEngines.filter { it != c })
+                                editingIndex = index
+                                newName = c.name
+                                newUrl = c.template
+                                newSuggest = c.suggest
+                                note = ""
+                            },
+                        ) {
+                            AppIcon("edit", size = 16.dp, fallback = "\u270e")
+                            Spacer(Modifier.width(4.dp))
+                            Text("Edit")
+                        }
+                        TextButton(
+                            onClick = {
+                                prefs.saveEngines(
+                                    prefs.customEngines.filterIndexed { i, _ -> i != index },
+                                )
                                 if (selected) vm.chooseSearch("duckduckgo", "")
+                                if (editingIndex != null) resetForm()
+                                note = ""
                             },
                         ) {
                             AppIcon("delete_bin", size = 16.dp, fallback = "\ud83d\uddd1")
@@ -962,10 +997,14 @@ internal fun SearchSettings(vm: AgentViewModel, prefs: AppPrefs) {
         }
 
         SettingsSection(
-            "Add a search engine",
-            "Search for a word on a site, copy the results address and paste it below.",
-            "new_tab",
-            "+",
+            if (editAt != null) "Edit a search engine" else "Add a search engine",
+            if (editAt != null) {
+                "Change the name, results address or suggestions address, then save your changes."
+            } else {
+                "Search for a word on a site, copy the results address and paste it below."
+            },
+            if (editAt != null) "edit" else "new_tab",
+            if (editAt != null) "\u270e" else "+",
         ) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SettingsHint(
@@ -1025,19 +1064,46 @@ internal fun SearchSettings(vm: AgentViewModel, prefs: AppPrefs) {
                         val t = toSearchTemplate(newUrl)
                         if (t != null) {
                             val name = newName.trim().ifBlank { hostOf(t) }
-                            prefs.saveEngines(prefs.customEngines + CustomEngine(name, t, newSuggest.trim()))
-                            vm.chooseSearch("custom", t)
-                            newName = ""
-                            newUrl = ""
-                            newSuggest = ""
-                            note = "Added '" + name + "' and selected it."
+                            val updated = CustomEngine(name, t, newSuggest.trim())
+                            val editIndex = editAt
+                            if (editIndex != null) {
+                                val old = prefs.customEngines[editIndex]
+                                val wasSelected =
+                                    vm.searchEngine == "custom" && vm.store.customSearchUrl == old.template
+                                val list = prefs.customEngines.toMutableList()
+                                list[editIndex] = updated
+                                prefs.saveEngines(list)
+                                if (wasSelected) vm.chooseSearch("custom", t)
+                                resetForm()
+                                note = "Saved changes to '" + name + "'."
+                            } else {
+                                prefs.saveEngines(prefs.customEngines + updated)
+                                vm.chooseSearch("custom", t)
+                                resetForm()
+                                note = "Added '" + name + "' and selected it."
+                            }
                         }
                     },
                     enabled = toSearchTemplate(newUrl) != null,
                 ) {
-                    AppIcon("new_tab", size = 18.dp, fallback = "+")
+                    AppIcon(
+                        if (editAt != null) "save" else "new_tab",
+                        size = 18.dp,
+                        fallback = if (editAt != null) "\ud83d\udcbe" else "+",
+                    )
                     Spacer(Modifier.width(6.dp))
-                    Text("Add search engine")
+                    Text(if (editAt != null) "Save changes" else "Add search engine")
+                }
+                if (editAt != null) {
+                    OutlinedButton(
+                        onClick = {
+                            resetForm()
+                            note = ""
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Cancel")
+                    }
                 }
                 SettingsNote(note)
             }
@@ -1190,6 +1256,22 @@ private fun permissionLabel(kind: String): String = when (kind) {
     else -> kind
 }
 
+private fun permissionIcon(kind: String): String = when (kind) {
+    "location" -> "location"
+    "camera" -> "camera"
+    "microphone" -> "microphone"
+    "notifications" -> "notification"
+    else -> ""
+}
+
+private fun permissionFallback(kind: String): String = when (kind) {
+    "location" -> "\ud83d\udccd"
+    "camera" -> "\ud83d\udcf7"
+    "microphone" -> "\ud83c\udfa4"
+    "notifications" -> "\ud83d\udd14"
+    else -> ""
+}
+
 /** What sites may use, and the Android permissions the app itself needs. */
 @Composable
 internal fun PermissionsSettings(prefs: AppPrefs) {
@@ -1237,7 +1319,12 @@ internal fun PermissionsSettings(prefs: AppPrefs) {
                             }
                         }
                         for (kind in SitePermissions.KINDS) {
-                            PermissionRow(permissionLabel(kind), perms.get(site, kind)) { value ->
+                            PermissionRow(
+                                permissionLabel(kind),
+                                perms.get(site, kind),
+                                icon = permissionIcon(kind),
+                                fallback = permissionFallback(kind),
+                            ) { value ->
                                 perms.set(site, kind, value)
                                 prefs.onForgetPermissions?.invoke(site)
                             }
@@ -1275,6 +1362,23 @@ internal fun PermissionsSettings(prefs: AppPrefs) {
                         "site needs them. If a site is allowed here but Android has not given the app the " +
                         "permission, the system asks then. You can change these in Android's settings.",
                 )
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(18.dp),
+                ) {
+                    for ((icon, fallback, label) in listOf(
+                        Triple("location", "\ud83d\udccd", "Location"),
+                        Triple("camera", "\ud83d\udcf7", "Camera"),
+                        Triple("microphone", "\ud83c\udfa4", "Microphone"),
+                        Triple("notification", "\ud83d\udd14", "Notifications"),
+                    )) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            SettingsIconBadge(icon, fallback, size = 34.dp, iconSize = 18.dp)
+                            Spacer(Modifier.height(4.dp))
+                            Text(label, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
                 Button(
                     onClick = {
                         try {

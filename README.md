@@ -5,7 +5,7 @@ A private-first web browser for Android, built on the Firefox engine (GeckoView)
 ## What it does
 
 **Browsing**
-- Firefox engine, tabs (with tab sleep to save memory), tab groups (name, colour, add tabs, open, ungroup or close), private tabs, find in page, page zoom per site, text size, desktop site, print, offline pages, bookmarks, history, passwords.
+- Firefox engine, tabs (with tab sleep to save memory), tab groups (name, colour, add tabs, open, ungroup or close), private tabs, find in page, on-device page translation (Firefox Translations, not Google), page zoom per site, text size, desktop site, print, offline pages, bookmarks, history, passwords.
 - A Chrome-desktop-style top tab bar: each tab shows its favicon, a truncated title and a close button; tap a tab to switch to it. It hides together with the toolbar when the scroll-to-hide setting is on.
 - Tab groups: create and name a group, pick a colour, add tabs, open the grouped tabs together, then edit, disband or close the whole group. Normal tabs, Incognito and Tab groups can be switched from the tab switcher, the tab strip mode button or the side menu at any time. The Normal view shows all tab groups and ungrouped tabs; the Tab groups view shows only groups. Tabs can be picked for bookmarking or deleting together, dragged onto a group card to join it, and every group can bookmark all its tabs or disband while keeping the tabs open.
 - Downloads with pause and resume, a progress notification with buttons, and a choice of where files go.

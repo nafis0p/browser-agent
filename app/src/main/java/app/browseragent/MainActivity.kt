@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -22,6 +23,8 @@ import app.browseragent.browser.BrowserController
 import app.browseragent.browser.DownloadNotifications
 import app.browseragent.browser.MediaPlaybackManager
 import app.browseragent.browser.PrivateTabsNotification
+import app.browseragent.browser.cachePdfForBrowser
+import app.browseragent.browser.isPdfUri
 import app.browseragent.data.ACCENTS
 import app.browseragent.ui.AppRoot
 
@@ -57,16 +60,44 @@ class MainActivity : ComponentActivity() {
         done?.invoke(results.isNotEmpty() && results.values.all { it })
     }
 
-    /** The web address another app asked this browser to open (a tapped link), or null. */
-    private fun linkFrom(intent: Intent?): String? {
-        if (intent == null || intent.action != Intent.ACTION_VIEW) return null
-        val url = intent.data?.toString() ?: return null
-        return if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("file://")) url else null
-    }
-
     /** A link from another app opens in a new tab. */
     private fun openLink(url: String) {
         if (!browser.newTab(url)) browser.load(url)
+    }
+
+    /** Opens a local PDF in the browser, copying other apps' files to a stable app copy first. */
+    private fun openPdf(uri: Uri) {
+        val original = uri.toString()
+        if (uri.scheme.equals("content", ignoreCase = true) && uri.authority == packageName + ".files") {
+            openLink(original)
+            return
+        }
+        val app = applicationContext
+        Thread({
+            val url = cachePdfForBrowser(app, uri) ?: original
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) openLink(url)
+            }
+        }, "pdf-open").start()
+    }
+
+    /**
+     * Opens the address another app asked this browser to open (a tapped link, a saved page or a
+     * local PDF). True when the intent was a link for this browser.
+     */
+    private fun openIncoming(intent: Intent?): Boolean {
+        if (intent == null || intent.action != Intent.ACTION_VIEW) return false
+        val data = intent.data ?: return false
+        when (data.scheme?.lowercase()) {
+            "http", "https" -> openLink(data.toString())
+            "file" -> if (isPdfUri(this, data, intent.type)) openPdf(data) else openLink(data.toString())
+            "content" -> {
+                if (!isPdfUri(this, data, intent.type)) return false
+                openPdf(data)
+            }
+            else -> return false
+        }
+        return true
     }
 
     private fun clearOnExitWanted(): Boolean =
@@ -146,10 +177,8 @@ class MainActivity : ComponentActivity() {
         // A link from another app is opened. Otherwise the tabs of the last run are brought back, and
         // only when there are none, the homepage is opened (or the start page is shown).
         if (savedInstanceState == null) {
-            val link = linkFrom(intent)
-            if (link != null) {
-                openLink(link)
-            } else if (!browser.restoredTabs) {
+            val openedLink = openIncoming(intent)
+            if (!openedLink && !browser.restoredTabs) {
                 val homepage = vm.store.homepage
                 if (homepage.isNotBlank()) browser.load(homepage)
             }
@@ -220,8 +249,7 @@ class MainActivity : ComponentActivity() {
             setIntent(Intent(intent).setAction(Intent.ACTION_MAIN))
             return
         }
-        val link = linkFrom(intent)
-        if (link != null) openLink(link)
+        openIncoming(intent)
     }
 
     override fun onResume() {

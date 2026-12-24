@@ -28,6 +28,7 @@ import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.MediaSession
+import org.mozilla.geckoview.TranslationsController
 import org.mozilla.geckoview.WebExtension
 import org.mozilla.geckoview.WebRequestError
 import org.mozilla.geckoview.WebResponse
@@ -129,6 +130,28 @@ class BrowserTab internal constructor(
 
     /** True while the page shows a PDF in Firefox's built-in PDF.js viewer. */
     var isPdf by mutableStateOf(false)
+        private set
+
+    /** True while Firefox's on-device translation is showing the page in another language. */
+    var translationActive by mutableStateOf(false)
+        private set
+
+    /** True while the translation engine is preparing or downloading its language model. */
+    var translationBusy by mutableStateOf(false)
+        private set
+
+    /** The language pair currently requested or shown (BCP 47 codes). */
+    var translationFrom by mutableStateOf("")
+        private set
+    var translationTo by mutableStateOf("")
+        private set
+
+    /** Language tag Firefox detected for the page (used to pick the "from" language). */
+    var translationDetected by mutableStateOf("")
+        private set
+
+    /** A short explanation shown in the translate dialog when something failed. */
+    var translationError by mutableStateOf("")
         private set
 
     /** True while this tab is playing audio or video (used for background playback). */
@@ -360,6 +383,7 @@ class BrowserTab internal constructor(
                     scrollingDown = false
                     hasVideo = false
                     isPdf = false
+                    resetTranslation()
                     navigationSeq++
                     pdfCheckSeq++
                     zoom = 1.0
@@ -457,6 +481,20 @@ class BrowserTab internal constructor(
                 }
             },
         )
+        // Firefox Translations reports the detected page language and the progress of the
+        // on-device translation here. The page text never leaves the phone.
+        s.setTranslationsSessionDelegate(
+            object : TranslationsController.SessionTranslation.Delegate {
+                override fun onTranslationStateChange(
+                    session: GeckoSession,
+                    translationState: TranslationsController.SessionTranslation.TranslationState?,
+                ) {
+                    handler.post {
+                        if (session === this@BrowserTab.session) applyTranslationState(translationState)
+                    }
+                }
+            },
+        )
         s.setMediaSessionDelegate(
             object : MediaSession.Delegate {
                 override fun onActivated(session: GeckoSession, mediaSession: MediaSession) {
@@ -508,6 +546,148 @@ class BrowserTab internal constructor(
         if (mediaPlaying == playing) return
         mediaPlaying = playing
         owner.onMediaChanged(this)
+    }
+
+    // ---------------------------------------------------------------- on-device translation
+
+    private fun resetTranslation() {
+        translationActive = false
+        translationBusy = false
+        translationFrom = ""
+        translationTo = ""
+        translationDetected = ""
+        translationError = ""
+    }
+
+    private fun applyTranslationState(state: TranslationsController.SessionTranslation.TranslationState?) {
+        if (state == null) return
+        val detected = state.detectedLanguages?.docLangTag
+        if (!detected.isNullOrBlank()) translationDetected = detected
+
+        val pair = state.requestedTranslationPair
+        val from = pair?.fromLanguage
+        val to = pair?.toLanguage
+        val hasPair = !from.isNullOrBlank() && !to.isNullOrBlank()
+        if (hasPair) {
+            translationFrom = from.orEmpty()
+            translationTo = to.orEmpty()
+        }
+
+        val err = state.error
+        if (!err.isNullOrBlank()) {
+            translationError = translationStateErrorText(err)
+            translationBusy = false
+        }
+
+        val changed = state.hasVisibleChange == true
+        translationActive = changed
+        translationBusy = when {
+            changed -> false
+            !err.isNullOrBlank() -> false
+            hasPair -> {
+                translationError = ""
+                true
+            }
+            else -> false
+        }
+    }
+
+    private fun translationStateErrorText(raw: String): String = when {
+        raw.contains("download", true) || raw.contains("network", true) ->
+            "Could not download the language model. Check your connection and try again."
+        raw.contains("support", true) ->
+            "This page's language cannot be translated on this device."
+        else -> "Could not translate this page. Try again."
+    }
+
+    private fun translationExceptionText(error: Throwable): String =
+        when ((error as? TranslationsController.TranslationsException)?.code) {
+            TranslationsController.TranslationsException.ERROR_ENGINE_NOT_SUPPORTED ->
+                "Translation is not supported on this device."
+            TranslationsController.TranslationsException.ERROR_ENGINE_DEACTIVATED ->
+                "Translation is not available."
+            TranslationsController.TranslationsException.ERROR_LANGUAGE_NOT_SUPPORTED ->
+                "This language pair is not supported."
+            TranslationsController.TranslationsException.ERROR_MODEL_DOWNLOAD_REQUIRED ->
+                "The language model needs to be downloaded first."
+            TranslationsController.TranslationsException.ERROR_MODEL_COULD_NOT_RETRIEVE ->
+                "Could not load the language model. Try again."
+            TranslationsController.TranslationsException.ERROR_MODEL_COULD_NOT_DOWNLOAD ->
+                "Could not download the language model. Check your connection and try again."
+            TranslationsController.TranslationsException.ERROR_COULD_NOT_RESTORE ->
+                "Could not show the original page."
+            TranslationsController.TranslationsException.ERROR_COULD_NOT_TRANSLATE ->
+                "Could not translate this page."
+            else -> "Could not translate this page. Check your connection and try again."
+        }
+
+    /**
+     * Translates the current page on the phone with Firefox Translations (Mozilla Bergamot).
+     * A missing language model is downloaded once; the page text itself is never uploaded.
+     */
+    fun translatePage(from: String, to: String) {
+        if (isHome || pageError != null || !opened) return
+        val translation = session.sessionTranslation
+        if (translation == null) {
+            translationError = "Translation is not available in this tab."
+            return
+        }
+        translationError = ""
+        translationBusy = true
+        translationFrom = from
+        translationTo = to
+        val options = TranslationsController.SessionTranslation.TranslationOptions.Builder()
+            .downloadModel(true)
+            .build()
+        try {
+            translation.translate(from, to, options).accept(
+                { _ -> },
+                { error ->
+                    handler.post {
+                        if (session === this@BrowserTab.session) {
+                            translationBusy = false
+                            translationError = translationExceptionText(error ?: RuntimeException())
+                        }
+                    }
+                },
+            )
+        } catch (e: Exception) {
+            translationBusy = false
+            translationError = translationExceptionText(e)
+        }
+    }
+
+    /** Puts the original, untranslated page back. */
+    fun restoreOriginalPage() {
+        if (!opened) return
+        val translation = session.sessionTranslation ?: return
+        translationError = ""
+        translationBusy = true
+        try {
+            translation.restoreOriginalPage().accept(
+                { _ ->
+                    handler.post {
+                        if (session === this@BrowserTab.session) {
+                            translationBusy = false
+                            translationActive = false
+                            translationFrom = ""
+                            translationTo = ""
+                        }
+                    }
+                },
+                { error ->
+                    handler.post {
+                        if (session === this@BrowserTab.session) {
+                            translationBusy = false
+                            translationError = translationExceptionText(error ?: RuntimeException())
+                        }
+                    }
+                },
+            )
+        } catch (e: Exception) {
+            translationBusy = false
+            translationError = translationExceptionText(e)
+        }
     }
 
     /** Pauses the page's media (used by the media notification and when leaving the app). */
@@ -604,6 +784,7 @@ class BrowserTab internal constructor(
         fullscreen = false
         hasVideo = false
         isPdf = false
+        resetTranslation()
         navigationSeq++
         pdfCheckSeq++
         zoom = 1.0
@@ -707,6 +888,7 @@ class BrowserTab internal constructor(
     fun showHome() {
         isHome = true
         isPdf = false
+        resetTranslation()
         navigationSeq++
         pdfCheckSeq++
         owner.tabsChanged()

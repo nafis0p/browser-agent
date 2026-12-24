@@ -135,7 +135,7 @@ fun AppRoot(vm: AgentViewModel, browser: BrowserController, prefs: AppPrefs) {
                                     page = Page.BROWSER
                                     aiOpen = true
                                 }
-                                Page.DOWNLOADS -> DownloadsScreen(browser)
+                                Page.DOWNLOADS -> DownloadsScreen(browser) { page = Page.BROWSER }
                                 Page.OFFLINE -> OfflineScreen(browser) { page = Page.BROWSER }
                                 Page.BOOKMARKS -> BookmarksScreen(browser) { page = Page.BROWSER }
                                 Page.PASSWORDS -> PasswordsScreen(prefs, browser) { page = Page.BROWSER }

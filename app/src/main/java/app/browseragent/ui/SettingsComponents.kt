@@ -1,6 +1,7 @@
 package app.browseragent.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -125,11 +126,14 @@ internal fun SettingsHeader(
 
 /** A scrollable settings page with consistent spacing. */
 @Composable
-internal fun SettingsPage(content: @Composable ColumnScope.() -> Unit) {
+internal fun SettingsPage(
+    scroll: ScrollState = rememberScrollState(),
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Column(
         Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scroll)
             .padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
         content = content,

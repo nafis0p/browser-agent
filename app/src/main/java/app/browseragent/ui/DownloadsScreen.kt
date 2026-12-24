@@ -27,6 +27,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import app.browseragent.browser.BrowserController
 import app.browseragent.browser.DownloadItem
+import app.browseragent.browser.cachePdfForBrowser
+import app.browseragent.browser.isPdf
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -49,7 +52,35 @@ private fun fileUri(ctx: Context, item: DownloadItem): Uri =
         FileProvider.getUriForFile(ctx, ctx.packageName + ".files", File(item.path))
     }
 
-private fun openFile(ctx: Context, item: DownloadItem) {
+private fun openFile(
+    ctx: Context,
+    browser: BrowserController,
+    item: DownloadItem,
+    onBrowserOpen: () -> Unit,
+    scope: CoroutineScope,
+) {
+    if (isPdf(item.name, item.mime)) {
+        val uri = runCatching { fileUri(ctx, item) }.getOrNull()
+        if (uri == null) {
+            Toast.makeText(ctx, "Could not open this PDF", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val original = uri.toString()
+        if (uri.scheme.equals("content", ignoreCase = true) && uri.authority == ctx.packageName + ".files") {
+            if (!browser.newTab(original)) browser.load(original)
+            onBrowserOpen()
+            return
+        }
+        val app = ctx.applicationContext
+        scope.launch {
+            val url = withContext(Dispatchers.IO) { cachePdfForBrowser(app, uri) } ?: original
+            withContext(Dispatchers.Main) {
+                if (!browser.newTab(url)) browser.load(url)
+                onBrowserOpen()
+            }
+        }
+        return
+    }
     try {
         val intent = Intent(Intent.ACTION_VIEW)
             .setDataAndType(fileUri(ctx, item), item.mime)
@@ -397,7 +428,7 @@ private fun DownloadRow(
 
 /** The list of downloaded files: pause, resume, open, share, copy the link, delete. */
 @Composable
-internal fun DownloadsScreen(browser: BrowserController) {
+internal fun DownloadsScreen(browser: BrowserController, onBrowserOpen: () -> Unit = {}) {
     val ctx = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
@@ -453,7 +484,7 @@ internal fun DownloadsScreen(browser: BrowserController) {
             items(d.items, key = { it.id }) { item ->
                 DownloadRow(
                     item = item,
-                    onOpen = { openFile(ctx, item) },
+                    onOpen = { openFile(ctx, browser, item, onBrowserOpen, scope) },
                     onShare = { shareFile(ctx, item) },
                     onSave = {
                         saveTarget = item
