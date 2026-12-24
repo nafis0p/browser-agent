@@ -64,12 +64,14 @@ class Store(context: Context) {
     private val vaultSer = MapSerializer(String.serializer(), String.serializer())
     private val shortcutSer = ListSerializer(Shortcut.serializer())
 
+    /** Saved AI providers. A fresh install has none: the AI stays optional until one is added. */
     var providers: List<Provider>
-        get() = load("providers", providerSer) ?: defaultProviders()
+        get() = load("providers", providerSer) ?: emptyList()
         set(value) = save("providers", providerSer, value)
 
+    /** Saved model aliases (empty until the user adds a provider and a model). */
     var aliases: List<ModelAlias>
-        get() = load("aliases", aliasSer) ?: defaultAliases()
+        get() = load("aliases", aliasSer) ?: emptyList()
         set(value) = save("aliases", aliasSer, value)
 
     var mcpServers: List<McpServer>
@@ -214,29 +216,5 @@ class Store(context: Context) {
         Shortcut("Reddit", "https://www.reddit.com"),
         Shortcut("Gmail", "https://mail.google.com"),
         Shortcut("Maps", "https://maps.google.com"),
-    )
-
-    private fun defaultProviders() = listOf(
-        Provider("gemini", "Gemini", "https://generativelanguage.googleapis.com/v1beta/openai"),
-        Provider("openrouter", "OpenRouter", "https://openrouter.ai/api/v1"),
-        Provider("groq", "Groq", "https://api.groq.com/openai/v1"),
-    )
-
-    // Model ids are examples: check each provider's current list.
-    private fun defaultAliases() = listOf(
-        ModelAlias(
-            "gemini-flash",
-            listOf(
-                Route("Gemini", "gemini-2.0-flash"),
-                Route("OpenRouter", "google/gemini-2.0-flash-001"),
-            ),
-        ),
-        ModelAlias(
-            "llama-3.3-70b",
-            listOf(
-                Route("Groq", "llama-3.3-70b-versatile"),
-                Route("OpenRouter", "meta-llama/llama-3.3-70b-instruct"),
-            ),
-        ),
     )
 }

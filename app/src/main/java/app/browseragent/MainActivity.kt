@@ -23,9 +23,12 @@ import app.browseragent.browser.BrowserController
 import app.browseragent.browser.DownloadNotifications
 import app.browseragent.browser.MediaPlaybackManager
 import app.browseragent.browser.PrivateTabsNotification
+import app.browseragent.browser.UpdateNotification
 import app.browseragent.browser.cachePdfForBrowser
 import app.browseragent.browser.isPdfUri
 import app.browseragent.data.ACCENTS
+import app.browseragent.data.ReleaseInfo
+import app.browseragent.data.Updates
 import app.browseragent.ui.AppRoot
 
 class MainActivity : ComponentActivity() {
@@ -33,12 +36,28 @@ class MainActivity : ComponentActivity() {
     private lateinit var browser: BrowserController
     private lateinit var privateTabsNotification: PrivateTabsNotification
     private lateinit var mediaPlayback: MediaPlaybackManager
+    private lateinit var updateNotification: UpdateNotification
+    private var pendingUpdate: Pair<ReleaseInfo, String>? = null
 
-    // Android 13 and newer: the incognito notification needs the permission of the user (asked once).
+    private fun notificationPermissionGranted(): Boolean =
+        Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+
+    // Android 13 and newer: the incognito and update notifications need the user's permission.
     private val notificationPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
-    ) {
+    ) { granted ->
         if (::browser.isInitialized) privateTabsNotification.update(browser.privateTabCount() > 0)
+        val pending = pendingUpdate
+        pendingUpdate = null
+        if (pending != null && granted && ::updateNotification.isInitialized) {
+            if (updateNotification.show(pending.first, pending.second)) {
+                getSharedPreferences("app_prefs", MODE_PRIVATE).edit()
+                    .putString("update_notified_tag", pending.first.tag)
+                    .apply()
+            }
+        }
     }
 
     private fun askNotificationPermissionOnce() {
@@ -103,12 +122,43 @@ class MainActivity : ComponentActivity() {
     private fun clearOnExitWanted(): Boolean =
         getSharedPreferences("app_prefs", MODE_PRIVATE).getBoolean("clear_on_exit", false)
 
+    /**
+     * Ask GitHub in the background whether a newer release exists. A new version is announced
+     * once with a notification (after asking for notification permission on Android 13+ if
+     * needed). The user can also check manually under Settings > About.
+     */
+    private fun checkForUpdatesAtStartup() {
+        val app = applicationContext
+        Thread({
+            val release = Updates.fetchLatestRelease() ?: return@Thread
+            val (installed, _) = Updates.appVersion(app)
+            if (Updates.isNewerVersion(release.tag, installed) != true) return@Thread
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                val sp = getSharedPreferences("app_prefs", MODE_PRIVATE)
+                if (sp.getString("update_notified_tag", null) == release.tag) return@runOnUiThread
+                if (notificationPermissionGranted()) {
+                    if (updateNotification.show(release, installed)) {
+                        sp.edit().putString("update_notified_tag", release.tag).apply()
+                    }
+                } else if (Build.VERSION.SDK_INT >= 33 &&
+                    sp.getString("update_permission_tag", null) != release.tag
+                ) {
+                    sp.edit().putString("update_permission_tag", release.tag).apply()
+                    pendingUpdate = release to installed
+                    notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
+        }, "update-check").start()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         browser = BrowserController(this)
         // While private tabs are open, an ongoing "Incognito is open" notification stays up; tapping it
         // brings the app back and closes all private tabs.
         privateTabsNotification = PrivateTabsNotification(this)
+        updateNotification = UpdateNotification(this)
         browser.onPrivateTabsChanged = { open ->
             privateTabsNotification.update(open)
             if (open) askNotificationPermissionOnce()
@@ -182,6 +232,7 @@ class MainActivity : ComponentActivity() {
                 val homepage = vm.store.homepage
                 if (homepage.isNotBlank()) browser.load(homepage)
             }
+            checkForUpdatesAtStartup()
         }
 
         onBackPressedDispatcher.addCallback(

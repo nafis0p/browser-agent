@@ -39,6 +39,11 @@ private enum class SPage {
     AI, PROVIDERS, FRAMEWORK, PROMPT, MCP, PRIVACY, ABOUT,
 }
 
+/** Where Settings opens when it is entered from the welcome guide or a shortcut. */
+internal enum class SettingsStart {
+    HOME, APPEARANCE, PROVIDERS,
+}
+
 /** Where Back goes: AI sub-pages return to "AI settings", the rest to the main list. */
 private fun parentOf(p: SPage): SPage = when (p) {
     SPage.HUB -> SPage.HUB
@@ -227,8 +232,22 @@ private val AI_SECTIONS = listOf(
  *   About
  */
 @Composable
-fun SettingsNav(vm: AgentViewModel, prefs: AppPrefs, onOpenUrl: (String) -> Unit, onExit: () -> Unit) {
-    var page by remember { mutableStateOf(SPage.HUB) }
+fun SettingsNav(
+    vm: AgentViewModel,
+    prefs: AppPrefs,
+    onOpenUrl: (String) -> Unit,
+    onExit: () -> Unit,
+    start: SettingsStart = SettingsStart.HOME,
+) {
+    var page by remember(start) {
+        mutableStateOf(
+            when (start) {
+                SettingsStart.APPEARANCE -> SPage.APPEARANCE
+                SettingsStart.PROVIDERS -> SPage.PROVIDERS
+                SettingsStart.HOME -> SPage.HUB
+            },
+        )
+    }
     BackHandler(enabled = page != SPage.HUB) { page = parentOf(page) }
     val head = headerOf(page)
 

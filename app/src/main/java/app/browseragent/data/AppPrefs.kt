@@ -45,6 +45,18 @@ class AppPrefs(context: Context) {
     var customEngines by mutableStateOf(loadEngines())
         private set
 
+    /**
+     * True once the first-run welcome guide has been shown and dismissed. New installs start
+     * false, so the guide opens the first time the browser does.
+     */
+    var welcomeSeen by mutableStateOf(sp.getBoolean("welcome_seen", false))
+        private set
+
+    fun chooseWelcomeSeen(seen: Boolean) {
+        welcomeSeen = seen
+        sp.edit().putBoolean("welcome_seen", seen).apply()
+    }
+
     /** False: the AI assistant is switched off (nothing is sent to any AI provider). */
     var agentEnabled by mutableStateOf(sp.getBoolean("agent_enabled", true))
         private set

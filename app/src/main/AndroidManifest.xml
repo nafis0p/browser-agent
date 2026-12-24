@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Local network status, used to tell "No internet connection" from a site that does not exist. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!-- Asked only when a page wants the location, camera or microphone and the user allows it. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />

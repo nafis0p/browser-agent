@@ -40,6 +40,7 @@ internal fun AiPanel(
     onClose: () -> Unit,
     onResize: (Float) -> Unit = {},
     atBottom: Boolean = true,
+    onSetupAi: () -> Unit = {},
 ) {
     var input by remember { mutableStateOf("") }
     var menuOpen by remember { mutableStateOf(false) }
@@ -240,6 +241,33 @@ internal fun AiPanel(
                         message = "Turn it on in Settings > AI settings > Behaviour & privacy.",
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                     )
+                } else if (!vm.aiConfigured) {
+                    Box(
+                        Modifier.weight(1f).fillMaxWidth(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(
+                            Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            EmptyState(
+                                icon = "key",
+                                title = "Set up an AI provider",
+                                message = "No AI provider is set up yet. Add a provider, API key and model in " +
+                                    "Settings > AI settings > Providers & models. The browser works normally " +
+                                    "without the AI.",
+                            )
+                            Button(
+                                onClick = onSetupAi,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+                            ) {
+                                AppIcon("setting", size = 18.dp, fallback = "\u2699")
+                                Spacer(Modifier.width(6.dp))
+                                Text("Open AI settings")
+                            }
+                            Spacer(Modifier.height(18.dp))
+                        }
+                    }
                 } else {
                     if (vm.entries.isEmpty()) {
                         EmptyChat(Modifier.weight(1f).fillMaxWidth()) { vm.send(it) }

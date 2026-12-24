@@ -1,6 +1,5 @@
 package app.browseragent.ui
 
-import android.content.Context
 import android.os.Build
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -27,34 +26,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import app.browseragent.data.ReleaseInfo
+import app.browseragent.data.Updates
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonObject
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import java.util.concurrent.TimeUnit
 
 private const val REPO = "nafis0p/browser-agent"
-private const val RELEASES_URL = "https://github.com/$REPO/releases/latest"
 private const val RELEASES_PAGE_URL = "https://github.com/$REPO/releases"
-private const val API_URL = "https://api.github.com/repos/$REPO/releases/latest"
-
-private val http = OkHttpClient.Builder()
-    .connectTimeout(10, TimeUnit.SECONDS)
-    .callTimeout(20, TimeUnit.SECONDS)
-    .build()
-
-private data class ReleaseInfo(
-    val tag: String,
-    val pageUrl: String,
-    val apkUrl: String?,
-)
 
 private sealed class UpdateState {
     class UpToDate(val release: ReleaseInfo) : UpdateState()
@@ -62,72 +41,11 @@ private sealed class UpdateState {
     class Unknown(val release: ReleaseInfo) : UpdateState()
 }
 
-private fun appVersion(ctx: Context): Pair<String, Long> {
-    return try {
-        @Suppress("DEPRECATION")
-        val info = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
-        val name = info.versionName?.trim()?.takeIf { it.isNotEmpty() } ?: "unknown"
-        @Suppress("DEPRECATION")
-        val code = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
-        name to code
-    } catch (e: Exception) {
-        "unknown" to 0L
-    }
-}
-
 /** GeckoView's version, when its generated BuildConfig is available at runtime. */
 private fun geckoVersion(): String? = runCatching {
     val cls = Class.forName("org.mozilla.geckoview.BuildConfig")
     (cls.getField("MOZ_APP_VERSION").get(null) as? String)?.trim()?.takeIf { it.isNotEmpty() }
 }.getOrNull()
-
-private fun versionParts(version: String): List<Int>? {
-    val cleaned = version.trim().removePrefix("v").removePrefix("V")
-    val m = Regex("^(\\d+(?:\\.\\d+)*)").find(cleaned) ?: return null
-    return m.groupValues[1].split('.').mapNotNull { it.toIntOrNull() }.ifEmpty { null }
-}
-
-/** True if latest is newer, false if the same/older, null if either is not a numeric version. */
-private fun isNewerVersion(latest: String, installed: String): Boolean? {
-    val a = versionParts(latest) ?: return null
-    val b = versionParts(installed) ?: return null
-    for (i in 0 until maxOf(a.size, b.size)) {
-        val x = a.getOrElse(i) { 0 }
-        val y = b.getOrElse(i) { 0 }
-        if (x != y) return x > y
-    }
-    return false
-}
-
-private fun fetchLatestRelease(): ReleaseInfo? {
-    return try {
-        val request = Request.Builder()
-            .url(API_URL)
-            .header("Accept", "application/vnd.github+json")
-            .header("User-Agent", "BrowserAgent-Android")
-            .build()
-        http.newCall(request).execute().use { resp ->
-            if (!resp.isSuccessful) return null
-            val body = resp.body?.string() ?: return null
-            val o = Json.parseToJsonElement(body).jsonObject
-            val tag = (o["tag_name"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
-            val page = (o["html_url"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
-                .ifBlank { RELEASES_URL }
-            val assets = o["assets"] as? JsonArray
-            val apkUrl = assets?.asSequence()
-                ?.mapNotNull { it as? JsonObject }
-                ?.firstOrNull { asset ->
-                    val name = (asset["name"] as? JsonPrimitive)?.contentOrNull.orEmpty()
-                    name.endsWith(".apk", ignoreCase = true)
-                }
-                ?.let { (it["browser_download_url"] as? JsonPrimitive)?.contentOrNull?.trim() }
-                ?.takeIf { it.isNotEmpty() }
-            ReleaseInfo(tag.ifBlank { "latest" }, page, apkUrl)
-        }
-    } catch (e: Exception) {
-        null
-    }
-}
 
 private val FAQ = listOf(
     "What is an AI provider?" to
@@ -149,13 +67,13 @@ private val FAQ = listOf(
         "free quota. It is stored encrypted on this phone and is only sent to the provider you choose. " +
         "If it is ever leaked, delete it on the provider's website and make a new one.",
     "How do I set it up?" to
-        "1. Open Settings > AI settings > Providers & models.\n" +
-        "2. Under Providers, paste your API key into the Gemini, OpenRouter or Groq box (their Base " +
-        "URLs are already filled in). To use another service, tap Add provider and fill in Name, " +
-        "Base URL and API key. Remember the Name you gave it.\n" +
-        "3. Under Models, look at a model's Routes. Each line is written as ProviderName: model-id, " +
-        "for example OpenRouter: google/gemini-2.0-flash-001. The part before the colon must match " +
-        "the provider's Name, and model-id must be written exactly as the provider shows it.\n" +
+        "1. Open Settings > AI settings > Providers & models. No AI provider is set up by default.\n" +
+        "2. Under Providers, tap Add provider and fill in Name, Base URL and API key. The Base URL " +
+        "examples are under What is a Base URL? above. Remember the Name you gave it.\n" +
+        "3. Under Models, tap Add model and give it a name. Add one route per line, written as " +
+        "ProviderName: model-id, for example OpenRouter: google/gemini-2.0-flash-001. The part " +
+        "before the colon must match the provider's Name, and model-id must be written exactly as " +
+        "the provider shows it.\n" +
         "4. Tap Save at the bottom of the page, then tap the AI button in the toolbar and ask a " +
         "question.",
     "Can I use it for free?" to
@@ -170,7 +88,8 @@ private val FAQ = listOf(
         "services are under Free resources below.",
     "Is my data private?" to
         "The browser does not send anything to the app's developers. When you do not use the AI, no AI " +
-        "requests are made.\n\n" +
+        "requests are made. The only automatic request is the update check to GitHub's release page " +
+        "when the browser starts; it sends no account or device ID.\n\n" +
         "When you ask the AI, your question and the relevant page text go to the provider you chose. " +
         "Personal details stored as placeholders (for example your password or card number) are not " +
         "sent to the AI. API keys are stored encrypted on this phone. Chats in private tabs are not " +
@@ -190,7 +109,7 @@ private val FAQ = listOf(
 internal fun AboutSettings(openUrl: (String) -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val (versionName, versionCode) = remember { appVersion(ctx) }
+    val (versionName, versionCode) = remember { Updates.appVersion(ctx) }
     val engine = remember { geckoVersion() }
     var checking by remember { mutableStateOf(false) }
     var update by remember { mutableStateOf<UpdateState?>(null) }
@@ -202,11 +121,11 @@ internal fun AboutSettings(openUrl: (String) -> Unit) {
         update = null
         updateError = ""
         scope.launch {
-            val release = withContext(Dispatchers.IO) { fetchLatestRelease() }
+            val release = withContext(Dispatchers.IO) { Updates.fetchLatestRelease() }
             if (release == null) {
                 updateError = "Could not check GitHub for updates. Check your internet connection and try again."
             } else {
-                update = when (isNewerVersion(release.tag, versionName)) {
+                update = when (Updates.isNewerVersion(release.tag, versionName)) {
                     true -> UpdateState.Available(release)
                     false -> UpdateState.UpToDate(release)
                     null -> UpdateState.Unknown(release)

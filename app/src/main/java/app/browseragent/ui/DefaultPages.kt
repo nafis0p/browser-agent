@@ -28,30 +28,48 @@ private data class ErrorTip(
 )
 
 /**
- * The built-in pages the browser shows instead of a broken web page: no network connection and
- * 404 not found. The layout is deliberately calm and self-contained, with the address, the main
- * actions and a few helpful ideas all visible without leaving the page.
+ * The built-in pages the browser shows instead of a broken web page: no network connection,
+ * HTTP 404 not found, and site not found (the address cannot be resolved). The layout is
+ * deliberately calm and self-contained, with the address, the main actions and a few helpful
+ * ideas all visible without leaving the page.
  */
 @Composable
 internal fun ErrorPage(browser: BrowserController, err: PageError) {
     val cs = MaterialTheme.colorScheme
     val notFound = err.kind == "notfound"
+    val siteNotFound = err.kind == "site"
+    val missing = notFound || siteNotFound
 
-    val eyebrow = if (notFound) "ERROR 404" else "NO CONNECTION"
-    val title = if (notFound) "Page not found" else "No internet connection"
-    val message = if (notFound) {
-        "The page you asked for does not exist. It may have moved, been deleted, or the address might have a typo."
-    } else {
-        "Check your Wi-Fi or mobile data, then try again. If you are online, the site may be temporarily unavailable."
+    val eyebrow = when {
+        notFound -> "ERROR 404"
+        siteNotFound -> "SITE NOT FOUND"
+        else -> "NO CONNECTION"
     }
-    val tips = if (notFound) {
-        listOf(
+    val title = when {
+        notFound -> "Page not found"
+        siteNotFound -> "Site not found"
+        else -> "No internet connection"
+    }
+    val message = when {
+        notFound ->
+            "The page you asked for does not exist. It may have moved, been deleted, or the address might have a typo."
+        siteNotFound ->
+            "This site's address could not be found. Check the spelling, or the site may no longer exist."
+        else ->
+            "Check your Wi-Fi or mobile data, then try again. If you are online, the site may be temporarily unavailable."
+    }
+    val tips = when {
+        notFound -> listOf(
             ErrorTip("search_in_page", "\ud83d\udd0d", "Check the address for typos."),
             ErrorTip("history", "\ud83d\udd52", "The page may have moved or been removed."),
             ErrorTip("open_in_app", "\u2197", "You can still open the site's own page below."),
         )
-    } else {
-        listOf(
+        siteNotFound -> listOf(
+            ErrorTip("search_in_page", "\ud83d\udd0d", "Check the site's address for typos."),
+            ErrorTip("globe", "\ud83c\udf10", "The site may have moved or been taken down."),
+            ErrorTip("refresh", "\u21bb", "Try again in a moment if it was only a temporary problem."),
+        )
+        else -> listOf(
             ErrorTip("globe", "\ud83c\udf10", "Check that Wi-Fi or mobile data is on."),
             ErrorTip("refresh", "\u21bb", "Wait a moment and try reloading the page."),
             ErrorTip("sheild", "\ud83d\udee1\ufe0f", "If you use a VPN or a private DNS, try turning it off."),
@@ -100,15 +118,20 @@ internal fun ErrorPage(browser: BrowserController, err: PageError) {
                             .background(cs.primaryContainer),
                         contentAlignment = Alignment.Center,
                     ) {
-                        if (notFound) {
-                            Text(
+                        when {
+                            notFound -> Text(
                                 "404",
                                 fontSize = 32.sp,
                                 fontWeight = FontWeight.Black,
                                 color = cs.onPrimaryContainer,
                             )
-                        } else {
-                            AppIcon(
+                            siteNotFound -> AppIcon(
+                                "globe",
+                                size = 42.dp,
+                                tint = cs.onPrimaryContainer,
+                                fallback = "\ud83c\udf10",
+                            )
+                            else -> AppIcon(
                                 "warning",
                                 size = 42.dp,
                                 tint = cs.onPrimaryContainer,
@@ -132,7 +155,7 @@ internal fun ErrorPage(browser: BrowserController, err: PageError) {
                             Modifier
                                 .size(7.dp)
                                 .clip(CircleShape)
-                                .background(if (notFound) cs.primary else cs.error),
+                                .background(if (missing) cs.primary else cs.error),
                         )
                         Spacer(Modifier.width(7.dp))
                         Text(
@@ -251,7 +274,7 @@ internal fun ErrorPage(browser: BrowserController, err: PageError) {
                             AppIcon("info", size = 16.dp, tint = cs.primary, fallback = "i")
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                if (notFound) "What you can do" else "Try this",
+                                if (missing) "What you can do" else "Try this",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = cs.onSurface,
                             )

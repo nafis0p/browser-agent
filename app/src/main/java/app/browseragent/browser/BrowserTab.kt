@@ -42,7 +42,10 @@ internal const val NATIVE_APP = "browser"
 private const val MAX_PDF_BYTES = 64 * 1024 * 1024
 private const val MAX_PDF_CHECK_TRIES = 5
 
-/** Why a page is not shown normally. The kind is either network or notfound. */
+/**
+ * Why a page is not shown normally. The kind is "network" (offline or connection failed),
+ * "notfound" (the site answered HTTP 404) or "site" (the address itself does not exist).
+ */
 class PageError(val kind: String, val url: String)
 
 private fun JsonObject.str(k: String): String = (this[k] as? JsonPrimitive)?.contentOrNull ?: ""
@@ -469,7 +472,15 @@ class BrowserTab internal constructor(
                     error: WebRequestError,
                 ): GeckoResult<String> {
                     lastErrorAt = System.currentTimeMillis()
-                    pageError = PageError("network", uri ?: this@BrowserTab.url)
+                    val kind = when (error.code) {
+                        // The host name could not be resolved. If the phone has no working internet
+                        // connection that is the cause; otherwise the site itself does not exist
+                        // (or the address has a typo), which is not the same as being offline.
+                        WebRequestError.ERROR_UNKNOWN_HOST ->
+                            if (owner.hasInternetConnection()) "site" else "network"
+                        else -> "network"
+                    }
+                    pageError = PageError(kind, uri ?: this@BrowserTab.url)
                     return GeckoResult.fromValue<String>(null)
                 }
             },
@@ -1172,10 +1183,10 @@ class BrowserTab internal constructor(
         }
         val err = pageError
         if (err != null) {
-            val what = if (err.kind == "notfound") {
-                "404 Not Found: this page does not exist."
-            } else {
-                "The page could not be loaded (network error)."
+            val what = when (err.kind) {
+                "notfound" -> "404 Not Found: this page does not exist."
+                "site" -> "Site not found: this site's address does not exist."
+                else -> "The page could not be loaded (network error)."
             }
             return "URL: " + err.url + "\nTitle: Error\n<page_text untrusted>\n" + what +
                 " Open another address with navigate.\n</page_text>\nInteractive elements (use these ids):\n"

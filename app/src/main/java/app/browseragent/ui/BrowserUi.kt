@@ -84,6 +84,11 @@ fun AppRoot(vm: AgentViewModel, browser: BrowserController, prefs: AppPrefs) {
     var page by remember { mutableStateOf(Page.BROWSER) }
     var aiOpen by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
+    var settingsStart by remember { mutableStateOf(SettingsStart.HOME) }
+    val openPage: (Page) -> Unit = { target ->
+        if (target == Page.SETTINGS) settingsStart = SettingsStart.HOME
+        page = target
+    }
 
     // Back from the store goes to the list of installed extensions, from anywhere else to the browser.
     val backTo = if (page == Page.ADDONS) Page.EXTENSIONS else Page.BROWSER
@@ -103,8 +108,12 @@ fun AppRoot(vm: AgentViewModel, browser: BrowserController, prefs: AppPrefs) {
             visible = page == Page.BROWSER && browser.extensions.popup == null,
             aiOpen = aiOpen,
             onToggleAi = { aiOpen = !aiOpen },
-            go = { page = it },
+            go = openPage,
             onMenu = { menuOpen = true },
+            onSetupAi = {
+                settingsStart = SettingsStart.PROVIDERS
+                page = Page.SETTINGS
+            },
         )
         if (page != Page.BROWSER) {
             Surface(Modifier.fillMaxSize().pointerInput(Unit) {}) {
@@ -116,7 +125,9 @@ fun AppRoot(vm: AgentViewModel, browser: BrowserController, prefs: AppPrefs) {
                             if (!browser.newTab(url)) browser.load(url)
                             page = Page.BROWSER
                         },
-                    ) { page = Page.BROWSER }
+                        onExit = { page = Page.BROWSER },
+                        start = settingsStart,
+                    )
                     Page.TABS -> TabsScreen(browser) { page = Page.BROWSER }
                     else -> Column(Modifier.fillMaxSize()) {
                         SubBar(
@@ -160,11 +171,26 @@ fun AppRoot(vm: AgentViewModel, browser: BrowserController, prefs: AppPrefs) {
             browser = browser,
             aiOpen = aiOpen,
             onToggleAi = { aiOpen = !aiOpen },
-            go = { page = it },
+            go = openPage,
         )
 
         // The panel of an extension's button (full screen, above everything).
         ExtensionPopupScreen(browser)
+    }
+
+    // First launch: a short welcome and guide (set up the optional AI, customize, default browser).
+    if (!prefs.welcomeSeen) {
+        WelcomeDialog(
+            prefs = prefs,
+            onSetupAi = {
+                settingsStart = SettingsStart.PROVIDERS
+                page = Page.SETTINGS
+            },
+            onCustomize = {
+                settingsStart = SettingsStart.APPEARANCE
+                page = Page.SETTINGS
+            },
+        )
     }
 
     // Every dialog that can appear on top of any screen. A question about a video opens the AI panel.
@@ -205,6 +231,7 @@ private fun BrowserPage(
     onToggleAi: () -> Unit,
     go: (Page) -> Unit,
     onMenu: () -> Unit,
+    onSetupAi: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
@@ -408,6 +435,7 @@ private fun BrowserPage(
                         browser,
                         showAi = aiOn,
                         onAskAi = { if (aiOn && !aiOpen) onToggleAi() },
+                        onSetupAi = onSetupAi,
                     )
                 }
             } else if (err != null) {
@@ -576,6 +604,7 @@ private fun BrowserPage(
                             }
                         },
                         atBottom = panelAtBottom,
+                        onSetupAi = onSetupAi,
                     )
                 }
             }

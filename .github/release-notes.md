@@ -3,6 +3,10 @@
 **Install:** download `browser-agent-v2.6.0.apk` below and open it (Android 8.0 or newer). The `SHA256SUMS.txt` file lets you check the download.
 
 **What's new**
+- Missing-site errors: an address that cannot be resolved now shows its own "Site not found" page. "No internet connection" is kept for offline or failed connections, and HTTP 404 keeps its own "Page not found" page.
+- First-run welcome guide: a new install opens with a short welcome message and one-tap guides to set up the optional AI, customize the browser (theme, colours, start page and search) or make Browser Agent the default browser.
+- No AI provider by default: fresh installs start with no provider, API key or model pre-filled. The AI panel and start-page card point straight to Providers & models, where you add your own provider and model; the browser works fully without the AI.
+- Update notifications: when GitHub has a newer release, the browser checks at launch and shows a friendly notification (with a randomly chosen line such as "Hey, vX.Y.Z is available!" or "You're lagging behind — vX.Y.Z is out") once per version. Tap it to open the release, or use Download update to get the APK directly. Manual checks under Settings > About still work.
 - On-device page translation: open the menu > Translate page. Translation runs on your phone with Firefox Translations (Mozilla Bergamot), not Google or a cloud translation service. A language model that is not on the phone yet is downloaded once from Mozilla.
 - PDFs from anywhere: PDFs opened from other apps, download notifications and the Downloads screen now open in a browser tab, and the PDF viewer keeps working offline.
 - Custom search engines can be edited: change the name, results address or suggestions address of a saved engine and save your changes without adding it again.
@@ -20,7 +24,8 @@
 - Ask AI on videos is experimental: reading captions can fail on some videos (YouTube changes this often).
 - PDF answers depend on the PDF containing selectable text; image-only scans cannot be read without OCR.
 - AI in private tabs is off by default. When it is on, requests go to the AI provider you chose, but chats are not saved.
-- Background media playback and the incognito notice use notifications; on Android 13 and newer, allow notifications for the ongoing controls.
+- Background media playback and the incognito notice use notifications; on Android 13 and newer, allow notifications for the ongoing controls and update alerts.
+- The startup update check contacts GitHub's release API to compare the latest published version with the installed one; notifications need Android's notification permission on Android 13 and newer.
 - A new version installs over the old one and keeps your data when both are signed with the release key. If you are coming from a debug build signed with another key, uninstall it first (its data will be lost).
 
 See the README and PRIVACY pages in the repository for details.

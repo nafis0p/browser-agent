@@ -70,11 +70,29 @@ class AgentViewModel(app: Application) : AndroidViewModel(app), AgentUi {
     var pendingConfirm by mutableStateOf<String?>(null)
         private set
 
+    /** Saved AI providers, observable so the AI screens update right after Save. */
+    var providers by mutableStateOf(store.providers)
+        private set
+
     var aliases by mutableStateOf(store.aliases)
         private set
 
     var activeAlias by mutableStateOf(store.activeAlias)
         private set
+
+    /** True once a provider with a key and a matching model route have been saved. */
+    val aiConfigured: Boolean
+        get() {
+            val usable = providers.filter {
+                it.name.isNotBlank() && it.baseUrl.isNotBlank() && it.apiKey.isNotBlank()
+            }
+            if (usable.isEmpty() || aliases.isEmpty()) return false
+            return aliases.any { a ->
+                a.routes.any { r ->
+                    usable.any { p -> p.name.equals(r.provider, ignoreCase = true) }
+                }
+            }
+        }
 
     var mcpStatus by mutableStateOf("")
         private set
@@ -336,6 +354,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app), AgentUi {
     fun saveSettings(providers: List<Provider>, newAliases: List<ModelAlias>) {
         store.providers = providers
         store.aliases = newAliases
+        this.providers = providers
         aliases = newAliases
         if (newAliases.none { it.name == activeAlias }) setActive(newAliases.firstOrNull()?.name)
     }

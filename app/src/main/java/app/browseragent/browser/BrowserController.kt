@@ -2,6 +2,8 @@ package app.browseragent.browser
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -274,6 +276,23 @@ class BrowserController(context: Context) {
     val desktopMode: Boolean get() = current.desktopMode
     val isHome: Boolean get() = current.isHome
     val pageError: PageError? get() = current.pageError
+
+    /**
+     * True when Android reports an active connection with internet access. Used only to tell
+     * "No internet connection" from "Site not found" when a host name cannot be resolved.
+     */
+    fun hasInternetConnection(): Boolean {
+        return try {
+            val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                ?: return true
+            val network = cm.activeNetwork ?: return false
+            val caps = cm.getNetworkCapabilities(network) ?: return false
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        } catch (e: Exception) {
+            true
+        }
+    }
 
     /** True while the AI works in a tab that the user is not looking at. */
     val agentAway: Boolean

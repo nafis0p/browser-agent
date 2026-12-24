@@ -16,10 +16,13 @@ A private-first web browser for Android, built on the Firefox engine (GeckoView)
 - Extensions open their own settings (options) page directly in a tab, and their popups close cleanly (with Close, Back, or when the extension sends you to its settings page). Every extension has an "Allow in private tabs" switch under Extensions; it is off by default.
 - Open in app: links that belong to another app (Play Store, chats, videos) can open there.
 - Can be set as the default browser.
+- First-run guide: a welcome message on a new install points to AI setup, appearance customization and setting Browser Agent as the default browser.
+- Update notifications: when a newer release is available on GitHub, a friendly notification (with a randomly chosen nudge, shown once per version) offers the release page and direct APK download. Updates can still be checked manually under Settings > About.
 - Per-site permissions (location, camera, microphone, notifications) with a clear-cookies button, per-site cookie choices (follow the browser, block all, block third-party, allow all, and "Forget me when I close the site"), a global cookie policy, HTTPS-only mode and the Global Privacy Control signal.
 - Gestures: pull to refresh, hide the toolbar while scrolling, slide the toolbar to switch tabs. All can be turned off.
 
 **AI assistant**
+- No AI provider is set up by default. The AI panel and start-page card offer a shortcut to add one under Settings > AI settings > Providers & models; the browser works normally without it.
 - Works with any OpenAI-compatible provider. Several providers and models can be chained, so another one is tried when one fails.
 - Reads the page, clicks, fills in forms, scrolls and works across tabs. Personal data such as your email, passwords and card details are never shown to the AI: it writes placeholders and the app fills in the real values after you approve.
 - Passwords of the built-in password manager are filled the same way and are never sent to the AI.
@@ -35,11 +38,14 @@ A new version installs over the old one and keeps your settings, because every r
 
 ## First steps
 
-1. Open the menu (the three dots) > Settings > AI settings > Providers & models.
-2. Add a provider (the address of its OpenAI-compatible API and your key) and a model name.
-3. Tap the AI button in the toolbar and ask for something, for example: "find the cheapest flight to ...".
+1. The first time you open the browser, a short welcome guide offers shortcuts to set up the optional AI, customize the browser and make it your default browser.
+2. To set up the AI, open the menu (the three dots) > Settings > AI settings > Providers & models. No AI provider is filled in by default.
+3. Tap Add provider (its OpenAI-compatible API address and your key) and Add model (give it a name and a route such as `ProviderName: model-id`), then tap Save.
+4. Tap the AI button in the toolbar (or the AI card on the start page) and ask for something, for example: "find the cheapest flight to ...".
 
-The AI is optional: turn it off under Settings > AI settings > Behaviour & privacy and the app is a normal browser.
+The AI is optional: turn it off under Settings > AI settings > Behaviour & privacy and the app is a normal browser. If the AI button is tapped before a provider is set up, it offers a shortcut to the same setup page.
+
+When a newer release is published on GitHub, the app checks at startup and shows a notification once per version with a link to the release and APK download. You can also check manually and download updates under Settings > About.
 
 ## Privacy
 

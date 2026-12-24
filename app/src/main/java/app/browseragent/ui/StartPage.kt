@@ -35,6 +35,7 @@ internal fun StartPage(
     browser: BrowserController,
     showAi: Boolean,
     onAskAi: () -> Unit,
+    onSetupAi: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     val prefs = vm.prefs
@@ -87,19 +88,34 @@ internal fun StartPage(
             Spacer(Modifier.height(20.dp))
 
             if (showAi && prefs.startAiCard) {
-                Card(Modifier.fillMaxWidth().clickable(onClick = onAskAi)) {
+                val aiReady = vm.aiConfigured
+                Card(
+                    Modifier.fillMaxWidth().clickable(onClick = if (aiReady) onAskAi else onSetupAi),
+                ) {
                     Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             Modifier.size(40.dp).clip(CircleShape).background(cs.primary),
                             contentAlignment = Alignment.Center,
                         ) {
-                            AppIcon("sparkles", size = 22.dp, tint = cs.onPrimary, fallback = "AI")
+                            AppIcon(
+                                if (aiReady) "sparkles" else "key",
+                                size = 22.dp,
+                                tint = cs.onPrimary,
+                                fallback = if (aiReady) "AI" else "\ud83d\udd11",
+                            )
                         }
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("Ask AI to browse for you", style = MaterialTheme.typography.titleSmall)
                             Text(
-                                "Search, read pages and fill forms. You stay in control.",
+                                if (aiReady) "Ask AI to browse for you" else "Set up the AI (optional)",
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                            Text(
+                                if (aiReady) {
+                                    "Search, read pages and fill forms. You stay in control."
+                                } else {
+                                    "No provider is set up yet. Add your own provider and API key to use the AI."
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = cs.onSurfaceVariant,
                             )
