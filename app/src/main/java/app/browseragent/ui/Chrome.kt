@@ -58,7 +58,7 @@ internal fun ProgressLine(browser: BrowserController) {
     if (browser.isLoading && !browser.isHome) {
         LinearProgressIndicator(
             progress = { browser.progress / 100f },
-            modifier = Modifier.fillMaxWidth().height(2.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(2.dp),
         )
     } else {
         Spacer(Modifier.height(2.dp))
@@ -117,10 +117,14 @@ internal fun AddressBar(
     }
 
     Surface(
-        shape = RoundedCornerShape(26.dp),
-        color = cs.surfaceContainerHighest,
-        border = if (editing) BorderStroke(1.5.dp, cs.primary) else null,
-        modifier = modifier.padding(horizontal = 4.dp, vertical = 6.dp).height(46.dp),
+        shape = RoundedCornerShape(20.dp),
+        color = cs.surfaceContainerHighest.copy(alpha = 0.72f),
+        border = if (editing) {
+            BorderStroke(1.5.dp, cs.primary)
+        } else {
+            BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.28f))
+        },
+        modifier = modifier.padding(horizontal = 2.dp, vertical = 2.dp).height(40.dp),
     ) {
         Row(Modifier.padding(start = 2.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             if (!editing && !browser.isHome) {
@@ -373,26 +377,37 @@ internal fun TabStrip(browser: BrowserController) {
     LaunchedEffect(selected, tabs.size) {
         if (tabs.isNotEmpty()) listState.animateScrollToItem(selected.coerceIn(0, tabs.lastIndex))
     }
-    Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            BoxWithConstraints(Modifier.weight(1f)) {
-                // Fill the width while there are few tabs; with many tabs each keeps a usable width
-                // and the row scrolls sideways instead of squeezing titles away.
-                val per = maxWidth / tabs.size
-                val tabWidth = if (per < 128.dp) 128.dp else per
-                LazyRow(
-                    state = listState,
-                    modifier = Modifier.fillMaxWidth().height(38.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    itemsIndexed(tabs, key = { _, t -> t.id }) { i, t ->
-                        TabStripItem(
-                            tab = t,
-                            selected = i == selected,
-                            width = tabWidth,
-                            onClick = { browser.selectTab(i) },
-                            onClose = { browser.closeTab(i) },
-                        )
+    val cs = MaterialTheme.colorScheme
+    Box(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 3.dp)) {
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = cs.surfaceContainer.copy(alpha = 0.88f),
+            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.35f)),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BoxWithConstraints(Modifier.weight(1f)) {
+                    // Fill the width while there are few tabs; with many tabs each keeps a usable
+                    // width and the row scrolls sideways instead of squeezing titles away.
+                    val per = maxWidth / tabs.size
+                    val tabWidth = if (per < 128.dp) 128.dp else per
+                    LazyRow(
+                        state = listState,
+                        modifier = Modifier.fillMaxWidth().height(36.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        itemsIndexed(tabs, key = { _, t -> t.id }) { i, t ->
+                            TabStripItem(
+                                tab = t,
+                                selected = i == selected,
+                                width = tabWidth,
+                                onClick = { browser.selectTab(i) },
+                                onClose = { browser.closeTab(i) },
+                            )
+                        }
                     }
                 }
             }
@@ -418,10 +433,10 @@ private fun TabStripItem(
     Row(
         Modifier
             .width(width)
-            .height(34.dp)
+            .height(32.dp)
             .padding(horizontal = 2.dp)
-            .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp))
-            .background(if (selected) cs.surfaceContainerHighest else Color.Transparent)
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (selected) cs.primary.copy(alpha = 0.16f) else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(start = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -435,7 +450,7 @@ private fun TabStripItem(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.bodySmall,
-            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             color = if (selected) cs.onSurface else cs.onSurfaceVariant,
         )
         Box(
@@ -472,69 +487,80 @@ internal fun TopBar(
     val focus = LocalFocusManager.current
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
+    val cs = MaterialTheme.colorScheme
+    // A floating capsule keeps the controls together instead of forming a full-width strip.
+    Box(Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 4.dp, bottom = 2.dp)) {
+        Surface(
+            shape = RoundedCornerShape(26.dp),
+            color = cs.surfaceContainer,
+            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
+            tonalElevation = 1.dp,
+            shadowElevation = 3.dp,
+            modifier = Modifier.fillMaxWidth(),
         ) {
-            if (address.editing) {
-                NavButton("arrow-back", "\u2190", true, 38.dp, "Back") { focus.clearFocus() }
-            } else {
-                NavButton("home", "\u2302", !browser.isHome, 38.dp, "Start page") { browser.showHome() }
-            }
-            val searchTemplates = buildList {
-                add(browser.searchTemplate)
-                for (e in SEARCH_ENGINES) add(e.template)
-                for (c in vm.prefs.customEngines) if (c.template.isNotBlank()) add(c.template)
-            }.distinct()
-            AddressBar(browser, address, searchTemplates, Modifier.weight(1f))
-            if (!address.editing) {
-                val action = toolbarActionOf(vm.prefs.toolbarAction)
-                val aiHere = vm.prefs.agentEnabled &&
-                    (!browser.current.isPrivate || vm.prefs.aiInPrivate)
-                val hasPage = !browser.isHome && browser.pageError == null
-                when (action.key) {
-                    "ai" -> if (aiHere) AiButton(aiOpen, vm.running, 36.dp, onToggleAi)
-                    "none" -> {}
-                    else -> {
-                        val enabled = when (action.key) {
-                            "new_tab", "new_private_tab", "downloads", "bookmarks" -> true
-                            "share", "print", "find", "reader", "pip" -> hasPage
-                            else -> false
-                        }
-                        ToolbarActionButton(action, enabled) {
-                            when (action.key) {
-                                "new_tab" -> if (!browser.newTab()) {
-                                    Toast.makeText(ctx, "Tab limit reached", Toast.LENGTH_SHORT).show()
-                                }
-                                "new_private_tab" -> if (!browser.newPrivateTab()) {
-                                    Toast.makeText(ctx, "Tab limit reached", Toast.LENGTH_SHORT).show()
-                                }
-                                "share" -> {
-                                    val send = Intent(Intent.ACTION_SEND).apply {
-                                        type = "text/plain"
-                                        putExtra(Intent.EXTRA_TEXT, browser.url)
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (address.editing) {
+                    NavButton("arrow-back", "\u2190", true, 38.dp, "Back") { focus.clearFocus() }
+                } else {
+                    NavButton("home", "\u2302", !browser.isHome, 38.dp, "Start page") { browser.showHome() }
+                }
+                val searchTemplates = buildList {
+                    add(browser.searchTemplate)
+                    for (e in SEARCH_ENGINES) add(e.template)
+                    for (c in vm.prefs.customEngines) if (c.template.isNotBlank()) add(c.template)
+                }.distinct()
+                AddressBar(browser, address, searchTemplates, Modifier.weight(1f))
+                if (!address.editing) {
+                    val action = toolbarActionOf(vm.prefs.toolbarAction)
+                    val aiHere = vm.prefs.agentEnabled &&
+                        (!browser.current.isPrivate || vm.prefs.aiInPrivate)
+                    val hasPage = !browser.isHome && browser.pageError == null
+                    when (action.key) {
+                        "ai" -> if (aiHere) AiButton(aiOpen, vm.running, 36.dp, onToggleAi)
+                        "none" -> {}
+                        else -> {
+                            val enabled = when (action.key) {
+                                "new_tab", "new_private_tab", "downloads", "bookmarks" -> true
+                                "share", "print", "find", "reader", "pip" -> hasPage
+                                else -> false
+                            }
+                            ToolbarActionButton(action, enabled) {
+                                when (action.key) {
+                                    "new_tab" -> if (!browser.newTab()) {
+                                        Toast.makeText(ctx, "Tab limit reached", Toast.LENGTH_SHORT).show()
                                     }
-                                    ctx.startActivity(Intent.createChooser(send, "Share link"))
+                                    "new_private_tab" -> if (!browser.newPrivateTab()) {
+                                        Toast.makeText(ctx, "Tab limit reached", Toast.LENGTH_SHORT).show()
+                                    }
+                                    "share" -> {
+                                        val send = Intent(Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(Intent.EXTRA_TEXT, browser.url)
+                                        }
+                                        ctx.startActivity(Intent.createChooser(send, "Share link"))
+                                    }
+                                    "print" -> scope.launch { printCurrentPage(ctx, browser) }
+                                    "find" -> browser.openFind()
+                                    "reader" -> scope.launch {
+                                        val err = browser.setReader(!browser.current.readerActive)
+                                        if (err != null) Toast.makeText(ctx, err, Toast.LENGTH_SHORT).show()
+                                    }
+                                    "pip" -> scope.launch {
+                                        val err = browser.enterPictureInPicture()
+                                        if (err != null) Toast.makeText(ctx, err, Toast.LENGTH_SHORT).show()
+                                    }
+                                    "downloads" -> go(Page.DOWNLOADS)
+                                    "bookmarks" -> go(Page.BOOKMARKS)
                                 }
-                                "print" -> scope.launch { printCurrentPage(ctx, browser) }
-                                "find" -> browser.openFind()
-                                "reader" -> scope.launch {
-                                    val err = browser.setReader(!browser.current.readerActive)
-                                    if (err != null) Toast.makeText(ctx, err, Toast.LENGTH_SHORT).show()
-                                }
-                                "pip" -> scope.launch {
-                                    val err = browser.enterPictureInPicture()
-                                    if (err != null) Toast.makeText(ctx, err, Toast.LENGTH_SHORT).show()
-                                }
-                                "downloads" -> go(Page.DOWNLOADS)
-                                "bookmarks" -> go(Page.BOOKMARKS)
                             }
                         }
                     }
+                    TabButton(browser.tabs.size, 38.dp) { go(Page.TABS) }
+                    NavButton("more-vertical", "\u22ee", true, 38.dp, "Menu") { onMenu() }
                 }
-                TabButton(browser.tabs.size, 38.dp) { go(Page.TABS) }
-                NavButton("more-vertical", "\u22ee", true, 38.dp, "Menu") { onMenu() }
             }
         }
     }

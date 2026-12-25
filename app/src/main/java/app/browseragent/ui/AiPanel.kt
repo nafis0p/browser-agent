@@ -87,9 +87,9 @@ internal fun AiPanel(
     Surface(
         modifier = modifier,
         shape = if (atBottom) {
-            RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+            RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
         } else {
-            RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp)
+            RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)
         },
         color = cs.surface,
         tonalElevation = 3.dp,
@@ -126,12 +126,12 @@ internal fun AiPanel(
                 ) {
                     Box(
                         Modifier
-                            .size(34.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(cs.primary.copy(alpha = 0.16f)),
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(cs.primary),
                         contentAlignment = Alignment.Center,
                     ) {
-                        AppIcon("sparkles", size = 18.dp, tint = cs.primary, fallback = "\u2726")
+                        AppIcon("sparkles", size = 20.dp, tint = cs.onPrimary, fallback = "\u2726")
                     }
                     Spacer(Modifier.width(8.dp))
                     Column(Modifier.weight(1f)) {

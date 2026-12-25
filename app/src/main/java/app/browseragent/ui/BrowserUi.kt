@@ -504,6 +504,13 @@ private fun BrowserPage(
                         showAi = aiOn,
                         onAskAi = { if (aiOn && !aiOpen) onToggleAi() },
                         onSetupAi = onSetupAi,
+                        onNewPrivateTab = {
+                            if (!browser.newPrivateTab()) {
+                                Toast.makeText(ctx, "Tab limit reached", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        onOpenTabs = { go(Page.TABS) },
+                        onOpenBookmarks = { go(Page.BOOKMARKS) },
                     )
                 }
             } else if (err != null) {
@@ -531,10 +538,10 @@ private fun BrowserPage(
                         Modifier
                             .fillMaxWidth()
                             .align(Alignment.TopStart)
-                            .padding(horizontal = 8.dp)
-                            .padding(top = 2.dp)
+                            .padding(horizontal = 12.dp)
+                            .padding(top = 4.dp)
                             .zIndex(3f),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(22.dp),
                         tonalElevation = 6.dp,
                         shadowElevation = 8.dp,
                     ) {
@@ -611,9 +618,9 @@ private fun BrowserPage(
                 val panelAtBottom = vm.prefs.aiPanelAtBottom
                 val panelAlign = if (panelAtBottom) Alignment.BottomCenter else Alignment.TopCenter
                 val panelShape = if (panelAtBottom) {
-                    RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+                    RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
                 } else {
-                    RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp)
+                    RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)
                 }
                 val panelModifier = Modifier
                     .align(panelAlign)

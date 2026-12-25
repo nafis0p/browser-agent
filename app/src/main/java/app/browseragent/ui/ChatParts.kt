@@ -1,6 +1,7 @@
 package app.browseragent.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -16,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -156,19 +158,30 @@ internal fun EmptyChat(modifier: Modifier, onPick: (String) -> Unit) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for ((label, prompt, icon) in ideas) {
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(18.dp),
                     color = cs.surfaceContainerHigh.copy(alpha = 0.72f),
                     border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)),
                     modifier = Modifier.fillMaxWidth().clickable { onPick(prompt) },
                 ) {
                     Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 11.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        AppIcon(icon, size = 18.dp, tint = cs.primary, fallback = "\u2726")
-                        Spacer(Modifier.width(10.dp))
+                        Box(
+                            Modifier.size(34.dp).clip(RoundedCornerShape(12.dp))
+                                .background(cs.primary.copy(alpha = 0.13f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            AppIcon(icon, size = 18.dp, tint = cs.primary, fallback = "\u2726")
+                        }
+                        Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            Text(
+                                label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Spacer(Modifier.height(1.dp))
                             Text(
                                 prompt,
                                 style = MaterialTheme.typography.labelSmall,
@@ -177,7 +190,14 @@ internal fun EmptyChat(modifier: Modifier, onPick: (String) -> Unit) {
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        AppIcon("chevron-right", size = 16.dp, tint = cs.onSurfaceVariant, fallback = "\u203a")
+                        Spacer(Modifier.width(6.dp))
+                        Box(
+                            Modifier.size(26.dp).clip(CircleShape)
+                                .background(cs.primary.copy(alpha = 0.10f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            AppIcon("chevron-right", size = 15.dp, tint = cs.primary, fallback = "\u203a")
+                        }
                     }
                 }
             }
