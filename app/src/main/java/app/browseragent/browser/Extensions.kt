@@ -33,12 +33,16 @@ class ExtItem(
     val allowedInPrivate: Boolean,
     val blocklisted: Boolean,
     val icon: Image?,
+    /** True for a plugin made by Browser Agent (shown with an Official badge). */
+    val official: Boolean,
 )
 
 /** A question to the user: this add-on wants to be installed, updated or given more access. */
 class ExtPrompt(
     val title: String,
     val icon: Image?,
+    /** True for a plugin made by Browser Agent (shown with an Official badge). */
+    val official: Boolean,
     val permissions: List<String>,
     val origins: List<String>,
     val allowLabel: String,
@@ -65,7 +69,8 @@ class Extensions(private val runtime: GeckoRuntime, context: Context) {
     private val controller: WebExtensionController get() = runtime.webExtensionController
     private val main = Handler(Looper.getMainLooper())
     private var notifications: WebNotifications? = null
-    private val sp = context.applicationContext.getSharedPreferences("extension_settings", Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val sp = appContext.getSharedPreferences("extension_settings", Context.MODE_PRIVATE)
 
     /** Whether each add-on may run in private tabs. Kept here so the switch updates at once. */
     private val privateAllowed = mutableStateMapOf<String, Boolean>()
@@ -167,6 +172,7 @@ class Extensions(private val runtime: GeckoRuntime, context: Context) {
         val p = ExtPrompt(
             title = title,
             icon = extension.metaData?.icon,
+            official = OfficialPlugins.isOfficial(extension.id),
             permissions = permissions.toList(),
             origins = origins.toList(),
             allowLabel = allowLabel,
@@ -371,6 +377,7 @@ class Extensions(private val runtime: GeckoRuntime, context: Context) {
             blocklisted = m?.blocklistState == WebExtension.BlocklistStateFlags.BLOCKED ||
                 m?.blocklistState == WebExtension.BlocklistStateFlags.SOFTBLOCKED,
             icon = m?.icon,
+            official = OfficialPlugins.isOfficial(e.id),
         )
     }
 
@@ -378,7 +385,10 @@ class Extensions(private val runtime: GeckoRuntime, context: Context) {
     fun refresh() {
         controller.list().accept(
             { list ->
-                val exts = (list ?: emptyList()).filter { !it.isBuiltIn }
+                // Official plugins are bundled built-in extensions, shown once the user adds them.
+                val exts = (list ?: emptyList()).filter {
+                    !it.isBuiltIn || OfficialPlugins.isOfficial(it.id)
+                }
                 for (e in exts) {
                     e.setActionDelegate(actionDelegate)
                     e.setTabDelegate(tabDelegate)
@@ -441,6 +451,35 @@ class Extensions(private val runtime: GeckoRuntime, context: Context) {
             }
             runCatching { session.webExtensionController.setActionDelegate(item.ext, delegate) }
         }
+    }
+
+    /**
+     * Adds one of the official Browser Agent plugins. It ships inside the app as a built-in
+     * extension, so this works offline and needs no Mozilla signature; nothing is installed until
+     * the user taps Download. onDone gets null on success, or a short reason.
+     */
+    fun installOfficial(plugin: OfficialPlugin, onDone: (String?) -> Unit) {
+        if (isInstalled(plugin.id)) {
+            onDone(null)
+            return
+        }
+        if (busy != null) {
+            onDone("Wait for the other add-on to finish")
+            return
+        }
+        busy = "Downloading " + plugin.name + "\u2026"
+        val location = "resource://android/assets/official/" + plugin.asset + "/"
+        controller.ensureBuiltIn(location, plugin.id).accept(
+            { _ ->
+                busy = null
+                refresh()
+                onDone(null)
+            },
+            { err ->
+                busy = null
+                onDone(err?.message ?: "Could not install it")
+            },
+        )
     }
 
     /** Installs the add-on file at the address. onDone gets null on success, or a short reason. */

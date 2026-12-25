@@ -23,6 +23,8 @@ import app.browseragent.browser.Amo
 import app.browseragent.browser.AmoAddon
 import app.browseragent.browser.BrowserController
 import app.browseragent.browser.ExtItem
+import app.browseragent.browser.OfficialPlugin
+import app.browseragent.browser.OfficialPlugins
 import kotlinx.coroutines.delay
 import org.mozilla.geckoview.GeckoView
 
@@ -66,6 +68,105 @@ private fun describeOrigin(o: String): String =
         "Read and change your data on " + o.substringAfter("://").substringBefore('/').removePrefix("*.")
     }
 
+/** The badge that marks a plugin made by Browser Agent in Extensions. */
+@Composable
+private fun OfficialBadge() {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = cs.primary.copy(alpha = 0.15f),
+        contentColor = cs.primary,
+    ) {
+        Row(
+            Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AppIcon("check", size = 12.dp, fallback = "\u2713")
+            Spacer(Modifier.width(3.dp))
+            Text(
+                "Official",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+}
+
+/** One optional official plugin in Extensions: what it does, and a Download button. */
+@Composable
+private fun OfficialPluginRow(
+    plugin: OfficialPlugin,
+    installed: Boolean,
+    busy: Boolean,
+    onInstall: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    Card(modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = cs.primary.copy(alpha = 0.14f),
+                    modifier = Modifier.size(42.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        AppIcon(
+                            plugin.icon,
+                            size = 22.dp,
+                            tint = cs.primary,
+                            fallback = plugin.iconFallback,
+                        )
+                    }
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            plugin.name,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        OfficialBadge()
+                    }
+                    Text(
+                        "Version " + plugin.version + "  \u00b7  Optional",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                if (installed) {
+                    OutlinedButton(onClick = {}, enabled = false) {
+                        AppIcon("check", size = 18.dp, fallback = "\u2713")
+                        Spacer(Modifier.width(6.dp))
+                        Text("Added")
+                    }
+                } else {
+                    Button(enabled = !busy, onClick = onInstall) {
+                        AppIcon("download", size = 18.dp, fallback = "\u2b07")
+                        Spacer(Modifier.width(6.dp))
+                        Text("Download")
+                    }
+                }
+            }
+            if (plugin.description.isNotBlank()) {
+                Text(
+                    plugin.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+        }
+    }
+}
+
 /** Firefox asks before an add-on is installed. This is where the user decides. */
 @Composable
 internal fun ExtensionPromptDialog(browser: BrowserController) {
@@ -82,6 +183,17 @@ internal fun ExtensionPromptDialog(browser: BrowserController) {
         },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (p.official) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OfficialBadge()
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "Made by Browser Agent",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
                 if (lines.isEmpty()) {
                     Text("It asks for no special permissions.")
                 } else {
@@ -161,10 +273,22 @@ private fun InstalledRow(item: ExtItem, browser: BrowserController, onOpenTab: (
                 ExtensionActionIcon(action?.icon ?: item.icon, action, 42.dp)
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(item.name, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            item.name,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (item.official) {
+                            Spacer(Modifier.width(6.dp))
+                            OfficialBadge()
+                        }
+                    }
                     val meta = listOf(
                         if (item.version.isNotBlank()) "Version " + item.version else "",
-                        item.creator,
+                        if (item.official) "Browser Agent" else item.creator,
                     ).filter { it.isNotBlank() }.joinToString("  \u00b7  ")
                     if (meta.isNotBlank()) {
                         Text(
@@ -242,17 +366,19 @@ private fun InstalledRow(item: ExtItem, browser: BrowserController, onOpenTab: (
                     Spacer(Modifier.width(6.dp))
                     Text("Details")
                 }
-                TextButton(
-                    enabled = browser.extensions.busy == null,
-                    onClick = {
-                        browser.extensions.update(item) { message ->
-                            Toast.makeText(ctx, message, Toast.LENGTH_LONG).show()
-                        }
-                    },
-                ) {
-                    AppIcon("refresh", size = 18.dp, fallback = "\u21bb")
-                    Spacer(Modifier.width(6.dp))
-                    Text("Update")
+                if (!item.official) {
+                    TextButton(
+                        enabled = browser.extensions.busy == null,
+                        onClick = {
+                            browser.extensions.update(item) { message ->
+                                Toast.makeText(ctx, message, Toast.LENGTH_LONG).show()
+                            }
+                        },
+                    ) {
+                        AppIcon("refresh", size = 18.dp, fallback = "\u21bb")
+                        Spacer(Modifier.width(6.dp))
+                        Text("Update")
+                    }
                 }
                 TextButton(onClick = { confirmRemove = true }) {
                     AppIcon("delete_bin", size = 18.dp, fallback = "\ud83d\uddd1")
@@ -307,7 +433,7 @@ private fun ExtensionDetailsDialog(
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 val meta = listOf(
                     if (item.version.isNotBlank()) "Version " + item.version else "",
-                    item.creator,
+                    if (item.official) "Browser Agent" else item.creator,
                 ).filter { it.isNotBlank() }.joinToString("  \u00b7  ")
                 if (meta.isNotBlank()) {
                     Text(
@@ -315,6 +441,17 @@ private fun ExtensionDetailsDialog(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+                if (item.official) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OfficialBadge()
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "Made by Browser Agent",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
                 if (item.description.isNotBlank()) {
                     Text(item.description)
@@ -365,6 +502,7 @@ private fun ExtensionDetailsDialog(
 /** Manage extensions: the installed ones, and two ways to add more. */
 @Composable
 internal fun ExtensionsScreen(browser: BrowserController, onGetMore: () -> Unit, onOpenTab: () -> Unit) {
+    val ctx = LocalContext.current
     val ext = browser.extensions
     LaunchedEffect(Unit) { ext.refresh() }
 
@@ -391,16 +529,54 @@ internal fun ExtensionsScreen(browser: BrowserController, onGetMore: () -> Unit,
             LinearProgressIndicator(Modifier.fillMaxWidth())
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item(key = "official-title") {
+                Column(Modifier.padding(top = 4.dp)) {
+                    Text(
+                        "Official plugins",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        "Optional add-ons made by Browser Agent. Nothing is added until you tap Download.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            items(OfficialPlugins.all, key = { "official-" + it.id }) { plugin ->
+                OfficialPluginRow(
+                    plugin = plugin,
+                    installed = ext.isInstalled(plugin.id),
+                    busy = busy != null,
+                    onInstall = {
+                        ext.installOfficial(plugin) { err ->
+                            Toast.makeText(
+                                ctx,
+                                if (err == null) plugin.name + " added" else "Could not add: " + err,
+                                Toast.LENGTH_LONG,
+                            ).show()
+                        }
+                    },
+                )
+            }
+            item(key = "installed-title") {
+                Text(
+                    "Installed extensions",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
             if (ext.installed.isEmpty()) {
                 item {
                     EmptyState(
                         icon = "extension",
-                        title = "No extensions yet",
-                        message = "An ad blocker such as uBlock Origin is a good first choice.",
+                        title = "No extensions installed yet",
+                        message = "Pick an official plugin above, or add an ad blocker such as uBlock Origin.",
                     )
                 }
             }
-            items(ext.installed, key = { it.id }) { item -> InstalledRow(item, browser, onOpenTab) }
+            items(ext.installed, key = { "installed-" + it.id }) { item -> InstalledRow(item, browser, onOpenTab) }
         }
     }
 }
@@ -454,7 +630,7 @@ internal fun ExtensionStoreScreen(browser: BrowserController) {
         }
         if (loading) {
             LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
-        } else if (results.isEmpty()) {
+        } else if (results.isEmpty() && query.isNotBlank()) {
             EmptyState(
                 icon = "search",
                 title = "No extensions found",
@@ -462,7 +638,48 @@ internal fun ExtensionStoreScreen(browser: BrowserController) {
             )
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
-            items(results, key = { it.slug }) { a ->
+            if (query.isBlank()) {
+                item(key = "store-official-title") {
+                    Column(Modifier.padding(top = 10.dp, bottom = 4.dp)) {
+                        Text(
+                            "Official plugins",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            "Optional add-ons made by Browser Agent, bundled with the app.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                items(OfficialPlugins.all, key = { "store-official-" + it.id }) { plugin ->
+                    OfficialPluginRow(
+                        plugin = plugin,
+                        installed = ext.isInstalled(plugin.id),
+                        busy = busy != null,
+                        onInstall = {
+                            ext.installOfficial(plugin) { err ->
+                                Toast.makeText(
+                                    ctx,
+                                    if (err == null) plugin.name + " added" else "Could not add: " + err,
+                                    Toast.LENGTH_LONG,
+                                ).show()
+                            }
+                        },
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
+                }
+                item(key = "store-amo-title") {
+                    Text(
+                        "From Mozilla Add-ons",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
+                    )
+                }
+            }
+            items(results, key = { "amo-" + it.slug }) { a ->
                 val have = ext.isInstalled(a.guid)
                 Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

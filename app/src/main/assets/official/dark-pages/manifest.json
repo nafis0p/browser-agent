@@ -1,0 +1,23 @@
+{
+  "manifest_version": 2,
+  "name": "Dark pages",
+  "version": "1.0",
+  "description": "Turns light pages dark with a colour inversion that keeps photos and videos looking normal.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "dark-pages@browseragent.app"
+    }
+  },
+  "icons": {
+    "48": "icons/icon48.png",
+    "96": "icons/icon96.png"
+  },
+  "permissions": ["<all_urls>"],
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "css": ["dark.css"],
+      "run_at": "document_start"
+    }
+  ]
+}

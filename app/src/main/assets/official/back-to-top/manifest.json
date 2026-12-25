@@ -1,0 +1,23 @@
+{
+  "manifest_version": 2,
+  "name": "Back to top",
+  "version": "1.0",
+  "description": "Adds a small button when you scroll down a page so one tap takes you back to the top.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "back-to-top@browseragent.app"
+    }
+  },
+  "icons": {
+    "48": "icons/icon48.png",
+    "96": "icons/icon96.png"
+  },
+  "permissions": ["<all_urls>"],
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

@@ -16,6 +16,7 @@ A private-first web browser for Android, built on the Firefox engine (GeckoView)
 - Home screen widgets: choose Search (a wide search/address bar), Ask AI (a prompt button with Summarize, Explain and Research starters that open the AI panel with the prompt ready to edit) or Quick actions (New tab, Private, Tabs and Bookmarks). The widgets show no page data and only open the browser with the chosen action; starter prompts are not sent until you tap Send.
 - Per-page orientation locks: a page or fullscreen video can ask for portrait or landscape, and the rest of the browser follows the phone.
 - Extensions from addons.mozilla.org (uBlock Origin works), popups and sign-in windows, HTTP login boxes, file and camera uploads, colour, date and time inputs, form suggestions and datalists.
+- Official plugins: optional add-ons made by Browser Agent (Back to top, Video speed and Dark pages) are listed under Extensions with an Official badge. Nothing is installed until you tap Download; each can be turned off in private tabs, disabled or removed like any other extension. Their files are bundled in the app, so adding them works offline.
 - Extensions open their own settings (options) page directly in a tab, and their popups close cleanly (with Close, Back, or when the extension sends you to its settings page). Every extension has an "Allow in private tabs" switch under Extensions; it is off by default.
 - Open in app: links that belong to another app (Play Store, chats, videos) can open there.
 - Can be set as the default browser.

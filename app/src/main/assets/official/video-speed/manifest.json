@@ -1,0 +1,23 @@
+{
+  "manifest_version": 2,
+  "name": "Video speed",
+  "version": "1.0",
+  "description": "Adds a small button on pages with video to cycle the playback speed: 1x, 1.25x, 1.5x and 2x.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "video-speed@browseragent.app"
+    }
+  },
+  "icons": {
+    "48": "icons/icon48.png",
+    "96": "icons/icon96.png"
+  },
+  "permissions": ["<all_urls>"],
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
