@@ -82,7 +82,14 @@ private fun Context.findActivity(): Activity? {
 // ==================================================================== root
 
 @Composable
-fun AppRoot(vm: AgentViewModel, browser: BrowserController, prefs: AppPrefs) {
+fun AppRoot(
+    vm: AgentViewModel,
+    browser: BrowserController,
+    prefs: AppPrefs,
+    appForeground: Boolean = true,
+    lockEpoch: Int = 0,
+    onRequestPrivateUnlock: ((Boolean) -> Unit) -> Unit = { it(false) },
+) {
     val ctx = LocalContext.current
     var page by remember { mutableStateOf(Page.BROWSER) }
     var aiOpen by remember { mutableStateOf(false) }
@@ -90,6 +97,48 @@ fun AppRoot(vm: AgentViewModel, browser: BrowserController, prefs: AppPrefs) {
     var aiDraft by remember { mutableStateOf<String?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
     var settingsStart by remember { mutableStateOf(SettingsStart.HOME) }
+
+    // Private tabs stay covered until biometrics or the screen lock confirms it is the user.
+    var privateUnlocked by remember { mutableStateOf(!prefs.lockPrivateTabs) }
+    var privatePrompted by remember { mutableStateOf(false) }
+    var privateUnlockInFlight by remember { mutableStateOf(false) }
+    fun unlockPrivate() {
+        if (privateUnlockInFlight) return
+        privateUnlockInFlight = true
+        onRequestPrivateUnlock { ok ->
+            privateUnlockInFlight = false
+            if (ok && prefs.lockPrivateTabs && browser.privateWindow) {
+                privateUnlocked = true
+                privatePrompted = false
+            }
+        }
+    }
+    // Turning the lock on or off takes effect at once.
+    LaunchedEffect(prefs.lockPrivateTabs) {
+        privateUnlocked = !prefs.lockPrivateTabs
+        privatePrompted = false
+    }
+    // Leaving the private window re-arms the lock for the next visit.
+    LaunchedEffect(browser.privateWindow) {
+        if (!browser.privateWindow) {
+            privateUnlocked = false
+            privatePrompted = false
+        }
+    }
+    // Going to the background locks the private window again for when the app returns.
+    LaunchedEffect(lockEpoch) {
+        if (lockEpoch > 0) {
+            privateUnlocked = false
+            privatePrompted = false
+        }
+    }
+    val privateLocked = prefs.lockPrivateTabs && browser.privateWindow && !privateUnlocked
+    LaunchedEffect(privateLocked, appForeground, privatePrompted) {
+        if (privateLocked && appForeground && !privatePrompted && !privateUnlockInFlight) {
+            privatePrompted = true
+            unlockPrivate()
+        }
+    }
     val openPage: (Page) -> Unit = { target ->
         if (target == Page.SETTINGS) settingsStart = SettingsStart.HOME
         page = target
@@ -151,7 +200,7 @@ fun AppRoot(vm: AgentViewModel, browser: BrowserController, prefs: AppPrefs) {
         BrowserPage(
             vm = vm,
             browser = browser,
-            visible = page == Page.BROWSER && browser.extensions.popup == null,
+            visible = !privateLocked && page == Page.BROWSER && browser.extensions.popup == null,
             aiOpen = aiOpen,
             onToggleAi = { aiOpen = !aiOpen },
             aiDraft = aiDraft,
@@ -224,27 +273,43 @@ fun AppRoot(vm: AgentViewModel, browser: BrowserController, prefs: AppPrefs) {
 
         // The panel of an extension's button (full screen, above everything).
         ExtensionPopupScreen(browser)
+
+        if (privateLocked) {
+            PrivateLockScreen(
+                unlocking = privateUnlockInFlight,
+                onUnlock = { unlockPrivate() },
+                onUseNormalTabs = { browser.showWindow(false) },
+            )
+        }
     }
 
-    // First launch: a short welcome and guide (set up the optional AI, customize, default browser).
-    if (!prefs.welcomeSeen) {
-        WelcomeDialog(
-            prefs = prefs,
-            onSetupAi = {
-                settingsStart = SettingsStart.PROVIDERS
-                page = Page.SETTINGS
-            },
-            onCustomize = {
-                settingsStart = SettingsStart.APPEARANCE
-                page = Page.SETTINGS
-            },
-        )
+    // Back while locked goes back to normal tabs without touching the private pages.
+    if (privateLocked) {
+        BackHandler { browser.showWindow(false) }
     }
 
-    // Every dialog that can appear on top of any screen. A question about a video opens the AI panel.
-    GlobalDialogs(vm, browser) {
-        page = Page.BROWSER
-        aiOpen = true
+    // Pages cannot open dialogs over the lock screen.
+    if (!privateLocked) {
+        // First launch: a short welcome and guide (set up the optional AI, customize, default browser).
+        if (!prefs.welcomeSeen) {
+            WelcomeDialog(
+                prefs = prefs,
+                onSetupAi = {
+                    settingsStart = SettingsStart.PROVIDERS
+                    page = Page.SETTINGS
+                },
+                onCustomize = {
+                    settingsStart = SettingsStart.APPEARANCE
+                    page = Page.SETTINGS
+                },
+            )
+        }
+
+        // Every dialog that can appear on top of any screen. A question about a video opens the AI panel.
+        GlobalDialogs(vm, browser) {
+            page = Page.BROWSER
+            aiOpen = true
+        }
     }
 }
 

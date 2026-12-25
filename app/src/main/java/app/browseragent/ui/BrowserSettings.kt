@@ -1622,6 +1622,34 @@ internal fun BrowserPrivacySettings(vm: AgentViewModel, prefs: AppPrefs) {
             "\ud83d\udd76",
         ) {
             SettingsSwitchRow(
+                title = "Open links in private tab",
+                subtitle = "Links and files opened from other apps start in a new private tab instead of a normal tab.",
+                checked = prefs.openLinksInPrivate,
+                onChange = { prefs.chooseOpenLinksInPrivate(it) },
+                icon = "incognito",
+                fallback = "\ud83d\udd76",
+            )
+            SettingsDivider()
+            SettingsSwitchRow(
+                title = "Lock private tabs with biometrics",
+                subtitle = "Ask for your fingerprint, face or screen lock before private tabs are shown, and when you come back to the app. Requires a screen lock on this phone.",
+                checked = prefs.lockPrivateTabs,
+                onChange = { on ->
+                    if (on && !privateLockAvailable(ctx)) {
+                        Toast.makeText(
+                            ctx,
+                            "Set up a screen lock first in Android Settings",
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    } else {
+                        prefs.chooseLockPrivateTabs(on)
+                    }
+                },
+                icon = "key",
+                fallback = "\ud83d\udd12",
+            )
+            SettingsDivider()
+            SettingsSwitchRow(
                 title = "Block screenshots in private tabs",
                 subtitle = "Screenshots and screen recording show a black screen, and the app switcher hides the page.",
                 checked = prefs.blockPrivateScreenshots,

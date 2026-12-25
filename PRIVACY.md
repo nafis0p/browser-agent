@@ -7,7 +7,7 @@ Browser Agent has no server of its own and collects nothing about you. Everythin
 - Cookies and site data, like any browser (you can block or clear them under Settings > Privacy & security).
 - Passwords you chose to save. They are encrypted with a key of the Android Keystore that cannot leave the phone. Viewing them asks for your phone lock.
 - Your AI providers, keys and models, and the personal data you typed for the AI to use. API keys are stored with Android's encrypted preferences.
-- Private tabs keep nothing: no history, no cookies after they close, no saved tabs, no bookmarks, and no passwords are offered for saving. Their pages are hidden from screenshots by default. Extensions do not run in private tabs unless you turn on "Allow in private tabs" for that extension. If you turn on "AI in private tabs", those chats stay in memory only and are never saved to AI chat history.
+- Private tabs keep nothing: no history, no cookies after they close, no saved tabs, no bookmarks, and no passwords are offered for saving. Their pages are hidden from screenshots by default. Extensions do not run in private tabs unless you turn on "Allow in private tabs" for that extension. If you turn on "AI in private tabs", those chats stay in memory only and are never saved to AI chat history. If you turn on "Lock private tabs with biometrics", Android's fingerprint, face or screen-lock prompt runs on your phone; the app never sees or stores your biometric data. If you turn on "Open links in private tab", links and files that other apps send to Browser Agent open in a private tab.
 
 ## What leaves your phone
 - **Websites you visit** receive the requests that any browser sends. You can reduce this with the cookie policy, HTTPS-only mode and an ad blocker such as uBlock Origin.
@@ -29,6 +29,7 @@ Browser Agent has no server of its own and collects nothing about you. Everythin
 - Turn background media playback off: Settings > Tabs & gestures > Media.
 - Forget a site's cookies when you leave it: open the shield in the address bar > Cookies and site data > "Forget me when I close the site", or block its cookies there.
 - Stop an extension in private tabs: Extensions > Allow in private tabs (off by default for every extension).
+- Choose whether links from other apps open privately, or lock private tabs behind your screen lock: Settings > Privacy & security > Private tabs.
 - Clear history, cookies, site data, AI chats: Settings > Privacy & security.
 
 There is no account, no advertising and no analytics.

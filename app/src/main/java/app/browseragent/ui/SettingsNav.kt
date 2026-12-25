@@ -128,7 +128,7 @@ private val MAIN_SECTIONS = listOf(
             HubEntry(
                 SPage.BPRIVACY,
                 "Privacy & security",
-                "Fingerprinting, cookies, secure connections, other apps, private tabs and clearing data",
+                "Fingerprinting, cookies, secure connections, other apps, private tab lock and clearing data",
                 "sheild",
                 "\ud83d\udee1\ufe0f",
             ),

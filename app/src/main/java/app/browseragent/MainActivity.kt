@@ -1,24 +1,35 @@
 package app.browseragent
 
 import android.Manifest
+import android.app.Activity
+import android.app.KeyguardManager
 import android.app.PictureInPictureParams
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.hardware.biometrics.BiometricManager
+import android.hardware.biometrics.BiometricPrompt
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.CancellationSignal
 import android.util.Rational
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.core.content.ContextCompat
 import app.browseragent.agent.AgentViewModel
@@ -42,6 +53,27 @@ class MainActivity : ComponentActivity() {
     private lateinit var mediaPlayback: MediaPlaybackManager
     private lateinit var updateNotification: UpdateNotification
     private var pendingUpdate: Pair<ReleaseInfo, String>? = null
+
+    /** True between onResume and onStop; the private lock waits for the app to be visible. */
+    private var appForeground by mutableStateOf(false)
+
+    /** Goes up each time the app is sent to the background, so private tabs lock again. */
+    private var privateLockEpoch by mutableIntStateOf(0)
+
+    // Face/fingerprint/screen-lock confirmation for private tabs (also works on Android 8.x
+    // through the phone lock screen).
+    private var privateUnlockInFlight = false
+    private var privateCredentialInFlight = false
+    private var privateUnlockResult: ((Boolean) -> Unit)? = null
+    private var privateUnlockCancel: CancellationSignal? = null
+    private val privateCredentialUnlock = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        privateCredentialInFlight = false
+        // The phone's lock screen was opened on purpose; its answer counts even though our
+        // activity is still stopped while the result is delivered.
+        finishPrivateUnlock(result.resultCode == Activity.RESULT_OK, allowWhileStopped = true)
+    }
 
     private fun notificationPermissionGranted(): Boolean =
         Build.VERSION.SDK_INT < 33 ||
@@ -83,9 +115,126 @@ class MainActivity : ComponentActivity() {
         done?.invoke(results.isNotEmpty() && results.values.all { it })
     }
 
-    /** A link from another app opens in a new tab. */
+    /** A link from another app opens in a new tab (or a private one, if chosen in settings). */
     private fun openLink(url: String) {
-        if (!browser.newTab(url)) browser.load(url)
+        if (vm.prefs.openLinksInPrivate) {
+            if (!browser.newPrivateTab(url)) {
+                if (browser.current.isPrivate) {
+                    browser.load(url)
+                } else {
+                    Toast.makeText(this, "Tab limit reached", Toast.LENGTH_SHORT).show()
+                }
+            }
+        } else if (!browser.newTab(url)) {
+            browser.load(url)
+        }
+    }
+
+    /** Finishes one private-tab unlock request and tells the UI whether it succeeded. */
+    private fun finishPrivateUnlock(ok: Boolean, allowWhileStopped: Boolean = false) {
+        privateUnlockCancel = null
+        privateUnlockInFlight = false
+        val done = privateUnlockResult
+        privateUnlockResult = null
+        // A biometric answer that arrives after the app went away must not unlock it in secret.
+        done?.invoke(ok && (appForeground || allowWhileStopped))
+    }
+
+    /** Falls back to the phone's PIN, pattern or password confirmation. */
+    private fun launchPrivateCredentialUnlock() {
+        privateUnlockCancel = null
+        val keyguard = getSystemService(KeyguardManager::class.java)
+        if (keyguard == null || !keyguard.isDeviceSecure) {
+            Toast.makeText(this, "Set up a screen lock to lock private tabs", Toast.LENGTH_LONG).show()
+            finishPrivateUnlock(false)
+            return
+        }
+        val intent = keyguard.createConfirmDeviceCredentialIntent(
+            "Unlock private tabs",
+            "Confirm your phone lock to see private tabs",
+        )
+        if (intent == null) {
+            Toast.makeText(this, "Set up a screen lock to lock private tabs", Toast.LENGTH_LONG).show()
+            finishPrivateUnlock(false)
+            return
+        }
+        try {
+            privateCredentialInFlight = true
+            privateCredentialUnlock.launch(intent)
+        } catch (e: Exception) {
+            privateCredentialInFlight = false
+            Toast.makeText(this, "Could not ask for your screen lock", Toast.LENGTH_SHORT).show()
+            finishPrivateUnlock(false)
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.P)
+    private fun launchPrivateBiometricPrompt(): Boolean {
+        return try {
+            val builder = BiometricPrompt.Builder(this)
+                .setTitle("Unlock private tabs")
+                .setSubtitle("Confirm your identity to see private tabs")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                builder.setAllowedAuthenticators(
+                    BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                        BiometricManager.Authenticators.DEVICE_CREDENTIAL,
+                )
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                builder.setDeviceCredentialAllowed(true)
+            } else {
+                builder.setNegativeButtonText("Cancel")
+            }
+            val cancel = CancellationSignal()
+            privateUnlockCancel = cancel
+            builder.build().authenticate(
+                cancel,
+                ContextCompat.getMainExecutor(this),
+                object : BiometricPrompt.AuthenticationCallback() {
+                    override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                        finishPrivateUnlock(true)
+                    }
+
+                    override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                        // No biometrics enrolled/available (or locked out): offer the phone lock instead.
+                        // 7/9 = lockout, 11 = none enrolled, 1/12/14/15/18 = hardware/credential issues.
+                        if (appForeground &&
+                            (errorCode == 1 || errorCode == 7 || errorCode == 9 || errorCode == 11 ||
+                                errorCode == 12 || errorCode == 14 || errorCode == 15 || errorCode == 18)
+                        ) {
+                            launchPrivateCredentialUnlock()
+                        } else {
+                            finishPrivateUnlock(false)
+                        }
+                    }
+
+                    override fun onAuthenticationFailed() {
+                        // Not recognised; the prompt stays up so the user can try again.
+                    }
+                },
+            )
+            true
+        } catch (e: Exception) {
+            privateUnlockCancel = null
+            false
+        }
+    }
+
+    /** Asks for biometrics or the screen lock before private tabs are shown. */
+    private fun requestPrivateUnlock(done: (Boolean) -> Unit) {
+        if (privateUnlockInFlight || isFinishing || isDestroyed) {
+            done(false)
+            return
+        }
+        val keyguard = getSystemService(KeyguardManager::class.java)
+        if (keyguard == null || !keyguard.isDeviceSecure) {
+            Toast.makeText(this, "Set up a screen lock to lock private tabs", Toast.LENGTH_LONG).show()
+            done(false)
+            return
+        }
+        privateUnlockInFlight = true
+        privateUnlockResult = done
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && launchPrivateBiometricPrompt()) return
+        launchPrivateCredentialUnlock()
     }
 
     /** Opens a local PDF in the browser, copying other apps' files to a stable app copy first. */
@@ -314,7 +463,16 @@ class MainActivity : ComponentActivity() {
                     onPrimaryContainer = accentColor,
                 )
             }
-            MaterialTheme(colorScheme = scheme) { AppRoot(vm, browser, vm.prefs) }
+            MaterialTheme(colorScheme = scheme) {
+                AppRoot(
+                    vm,
+                    browser,
+                    vm.prefs,
+                    appForeground = appForeground,
+                    lockEpoch = privateLockEpoch,
+                    onRequestPrivateUnlock = { done -> requestPrivateUnlock(done) },
+                )
+            }
         }
     }
 
@@ -361,6 +519,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        appForeground = true
         if (::browser.isInitialized) privateTabsNotification.update(browser.privateTabCount() > 0)
         if (::browser.isInitialized) browser.setAppVisible(true)
         if (::mediaPlayback.isInitialized) mediaPlayback.update()
@@ -376,6 +535,10 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        appForeground = false
+        // Sending the app away locks private tabs again. The phone's own screen-lock confirmation is
+        // a separate activity we opened, so returning from it does not count as leaving the app.
+        if (!privateCredentialInFlight) privateLockEpoch++
         // Remember the open tabs right away in case the system ends the app.
         browser.persistTabs()
         super.onStop()
@@ -390,6 +553,11 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        privateUnlockCancel?.cancel()
+        privateUnlockCancel = null
+        privateUnlockResult = null
+        privateUnlockInFlight = false
+        privateCredentialInFlight = false
         if (isFinishing && clearOnExitWanted()) {
             browser.extensions.siteData.clearEverything { }
         }

@@ -187,6 +187,17 @@ class AppPrefs(context: Context) {
     var blockPrivateScreenshots by mutableStateOf(sp.getBoolean("private_secure", true))
         private set
 
+    /** True: links and files opened from other apps start in a private tab. */
+    var openLinksInPrivate by mutableStateOf(sp.getBoolean("open_links_private", false))
+        private set
+
+    /**
+     * True: private tabs stay hidden until the user confirms with biometrics or the phone's screen
+     * lock. Entering the private window and returning to the app both ask again.
+     */
+    var lockPrivateTabs by mutableStateOf(sp.getBoolean("lock_private_tabs", false))
+        private set
+
     // ---------------------------------------------------------------- cookies and connections
 
     /** all (accept every cookie), third (block cookies of other sites) or none (block every cookie). */
@@ -355,6 +366,16 @@ class AppPrefs(context: Context) {
     fun choosePrivateScreenshots(blocked: Boolean) {
         blockPrivateScreenshots = blocked
         sp.edit().putBoolean("private_secure", blocked).apply()
+    }
+
+    fun chooseOpenLinksInPrivate(on: Boolean) {
+        openLinksInPrivate = on
+        sp.edit().putBoolean("open_links_private", on).apply()
+    }
+
+    fun chooseLockPrivateTabs(on: Boolean) {
+        lockPrivateTabs = on
+        sp.edit().putBoolean("lock_private_tabs", on).apply()
     }
 
     fun chooseCookieMode(mode: String) {
