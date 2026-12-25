@@ -86,6 +86,8 @@ fun AppRoot(vm: AgentViewModel, browser: BrowserController, prefs: AppPrefs) {
     val ctx = LocalContext.current
     var page by remember { mutableStateOf(Page.BROWSER) }
     var aiOpen by remember { mutableStateOf(false) }
+    // A starter prompt from the Ask AI widget waits here until the AI panel opens and takes it.
+    var aiDraft by remember { mutableStateOf<String?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
     var settingsStart by remember { mutableStateOf(SettingsStart.HOME) }
     val openPage: (Page) -> Unit = { target ->
@@ -107,14 +109,18 @@ fun AppRoot(vm: AgentViewModel, browser: BrowserController, prefs: AppPrefs) {
             }
             BrowserUiAction.OPEN_AI -> {
                 if (vm.prefs.agentEnabled) {
+                    val canUseHere = !browser.current.isPrivate || vm.prefs.aiInPrivate
                     page = Page.BROWSER
                     aiOpen = true
+                    aiDraft = if (canUseHere) request.text.takeIf { it.isNotBlank() } else null
                 } else {
+                    aiDraft = null
                     settingsStart = SettingsStart.AI
                     page = Page.SETTINGS
                 }
             }
             BrowserUiAction.OPEN_TABS -> page = Page.TABS
+            BrowserUiAction.OPEN_BOOKMARKS -> page = Page.BOOKMARKS
             BrowserUiAction.NEW_TAB -> {
                 if (!browser.newTab()) {
                     Toast.makeText(ctx, "Tab limit reached", Toast.LENGTH_SHORT).show()
@@ -148,6 +154,8 @@ fun AppRoot(vm: AgentViewModel, browser: BrowserController, prefs: AppPrefs) {
             visible = page == Page.BROWSER && browser.extensions.popup == null,
             aiOpen = aiOpen,
             onToggleAi = { aiOpen = !aiOpen },
+            aiDraft = aiDraft,
+            onAiDraftConsumed = { aiDraft = null },
             go = openPage,
             onMenu = { menuOpen = true },
             onSetupAi = {
@@ -269,6 +277,8 @@ private fun BrowserPage(
     visible: Boolean,
     aiOpen: Boolean,
     onToggleAi: () -> Unit,
+    aiDraft: String?,
+    onAiDraftConsumed: () -> Unit,
     go: (Page) -> Unit,
     onMenu: () -> Unit,
     onSetupAi: () -> Unit,
@@ -663,6 +673,8 @@ private fun BrowserPage(
                         },
                         atBottom = panelAtBottom,
                         onSetupAi = onSetupAi,
+                        initialInput = aiDraft,
+                        onInitialInputConsumed = onAiDraftConsumed,
                     )
                 }
             }

@@ -1,11 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="widget_background">#FFFFFBF8</color>
-    <color name="widget_search_background">#FFF1ECE6</color>
     <color name="widget_text">#FF1F1B18</color>
-    <color name="widget_text_muted">#FF655F5A</color>
-    <color name="widget_icon">#FF5C554F</color>
+    <color name="widget_text_muted">#FF6B625B</color>
     <color name="widget_accent">#FFFB542B</color>
-    <color name="widget_ripple">#14000000</color>
-    <color name="widget_border">#14000000</color>
+    <color name="widget_border">#1F000000</color>
+    <color name="widget_search_start">#FFFFF7F1</color>
+    <color name="widget_search_end">#FFF0EAE4</color>
+    <color name="widget_round_surface">#FFFFFFFF</color>
+    <color name="widget_ai_start">#FFFF6D3F</color>
+    <color name="widget_ai_end">#FFE13B71</color>
+    <color name="widget_ai_text">#FFFFFFFF</color>
+    <color name="widget_ai_prompt">#FFFFFFFF</color>
+    <color name="widget_ai_on_prompt">#FFE63B52</color>
+    <color name="widget_ai_prompt_ripple">#22000000</color>
+    <color name="widget_tile">#FFF2ECE6</color>
+    <color name="widget_tile_ripple">#14000000</color>
 </resources>

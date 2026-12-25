@@ -41,8 +41,17 @@ internal fun AiPanel(
     onResize: (Float) -> Unit = {},
     atBottom: Boolean = true,
     onSetupAi: () -> Unit = {},
+    initialInput: String? = null,
+    onInitialInputConsumed: () -> Unit = {},
 ) {
     var input by remember { mutableStateOf("") }
+    // A starter prompt from the home screen widget is put in the input ready to edit and send.
+    LaunchedEffect(initialInput) {
+        if (!initialInput.isNullOrBlank()) {
+            input = initialInput
+            onInitialInputConsumed()
+        }
+    }
     var menuOpen by remember { mutableStateOf(false) }
     var moreOpen by remember { mutableStateOf(false) }
     // Index of the message that is being edited (-1: none) and its text.

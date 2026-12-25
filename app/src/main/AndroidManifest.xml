@@ -114,17 +114,39 @@
             </intent-filter>
         </activity>
 
-        <!-- Home screen widget: search bar and quick actions for AI, New tab, Private and Tabs. -->
+        <!-- Home screen widgets: Search, Ask AI and Quick actions (New tab, Private, Tabs, Bookmarks). -->
         <receiver
             android:name=".widget.BrowserWidgetProvider"
             android:exported="true"
-            android:label="@string/widget_label">
+            android:label="@string/widget_search_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/browser_widget_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.AiWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_ai_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/browser_ai_widget_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.QuickActionsWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_quick_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/browser_quick_widget_info" />
         </receiver>
     </application>
 </manifest>

@@ -133,9 +133,10 @@ class MainActivity : ComponentActivity() {
             ACTION_WIDGET_NEW_TAB -> BrowserUiAction.NEW_TAB
             ACTION_WIDGET_PRIVATE_TAB -> BrowserUiAction.NEW_PRIVATE_TAB
             ACTION_WIDGET_TABS -> BrowserUiAction.OPEN_TABS
+            ACTION_WIDGET_BOOKMARKS -> BrowserUiAction.OPEN_BOOKMARKS
             else -> return false
         }
-        browser.requestUiAction(uiAction)
+        browser.requestUiAction(uiAction, intent.getStringExtra(EXTRA_WIDGET_PROMPT).orEmpty())
         // The action was for this launch only; do not run it again if the screen is recreated.
         setIntent(Intent(intent).setAction(Intent.ACTION_MAIN))
         return true
@@ -404,5 +405,7 @@ class MainActivity : ComponentActivity() {
         const val ACTION_WIDGET_NEW_TAB = "app.browseragent.action.WIDGET_NEW_TAB"
         const val ACTION_WIDGET_PRIVATE_TAB = "app.browseragent.action.WIDGET_PRIVATE_TAB"
         const val ACTION_WIDGET_TABS = "app.browseragent.action.WIDGET_TABS"
+        const val ACTION_WIDGET_BOOKMARKS = "app.browseragent.action.WIDGET_BOOKMARKS"
+        const val EXTRA_WIDGET_PROMPT = "app.browseragent.extra.WIDGET_PROMPT"
     }
 }

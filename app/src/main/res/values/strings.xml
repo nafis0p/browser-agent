@@ -1,10 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="widget_label">Browser Agent</string>
-    <string name="widget_description">Search or type an address, and jump straight to AI, a new tab, private browsing or your tabs.</string>
+    <string name="widget_search_label">Search</string>
+    <string name="widget_ai_label">Ask AI</string>
+    <string name="widget_quick_label">Quick actions</string>
+    <string name="widget_search_description">An instant search and address bar for Browser Agent.</string>
+    <string name="widget_ai_description">Ask the AI to do something, with one-tap starter prompts.</string>
+    <string name="widget_quick_description">New tab, private tab, tabs and bookmarks in one tap.</string>
     <string name="widget_search_hint">Search or type URL</string>
-    <string name="widget_action_ai">AI</string>
+    <string name="widget_search_action">Open search</string>
+    <string name="widget_ai_title">Browser Agent AI</string>
+    <string name="widget_ai_cta">Ask AI to do something</string>
+    <string name="widget_ai_chip_summarize">Summarize</string>
+    <string name="widget_ai_chip_explain">Explain</string>
+    <string name="widget_ai_chip_research">Research</string>
+    <string name="widget_ai_prompt_summarize">Summarize this page</string>
+    <string name="widget_ai_prompt_explain">Explain this page simply</string>
+    <string name="widget_ai_prompt_research">Research this topic for me</string>
     <string name="widget_action_new_tab">New tab</string>
     <string name="widget_action_private">Private</string>
     <string name="widget_action_tabs">Tabs</string>
+    <string name="widget_action_bookmarks">Bookmarks</string>
 </resources>

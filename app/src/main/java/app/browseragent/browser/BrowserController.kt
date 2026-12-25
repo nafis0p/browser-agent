@@ -63,12 +63,13 @@ private const val AGENT_TAB_GONE =
 /** What the user long-pressed on a page: a link, an image, or both (an image inside a link). */
 class ContextInfo(val linkUri: String?, val imageUri: String?, val label: String)
 
-/** An action requested from outside the Compose UI, such as a tap on the home screen widget. */
+/** An action requested from outside the Compose UI, such as a tap on a home screen widget. */
 enum class BrowserUiAction {
-    FOCUS_ADDRESS, OPEN_AI, OPEN_TABS, NEW_TAB, NEW_PRIVATE_TAB,
+    FOCUS_ADDRESS, OPEN_AI, OPEN_TABS, NEW_TAB, NEW_PRIVATE_TAB, OPEN_BOOKMARKS,
 }
 
-data class BrowserUiRequest(val id: Long, val action: BrowserUiAction)
+/** [text] carries an optional AI starter prompt chosen on the Ask AI widget. */
+data class BrowserUiRequest(val id: Long, val action: BrowserUiAction, val text: String = "")
 
 /** A tab that was closed, kept so the user can undo it. An empty url means the start page. */
 class ClosedTab(
@@ -224,8 +225,8 @@ class BrowserController(context: Context) {
     var uiRequest by mutableStateOf<BrowserUiRequest?>(null)
         private set
 
-    fun requestUiAction(action: BrowserUiAction) {
-        uiRequest = BrowserUiRequest(++uiRequestId, action)
+    fun requestUiAction(action: BrowserUiAction, text: String = "") {
+        uiRequest = BrowserUiRequest(++uiRequestId, action, text)
     }
 
     fun clearUiAction(request: BrowserUiRequest) {
