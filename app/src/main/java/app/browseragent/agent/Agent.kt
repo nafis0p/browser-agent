@@ -8,19 +8,28 @@ import app.browseragent.data.ToolPolicy
 import app.browseragent.data.policyFor
 import app.browseragent.llm.LlmException
 import app.browseragent.llm.LlmRouter
+import app.browseragent.llm.Thinking
 import app.browseragent.llm.ToolCall
 import app.browseragent.mcp.McpEntry
 import app.browseragent.mcp.McpHub
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
 
-enum class Kind { USER, ASSISTANT, TOOL, INFO, ERROR }
+enum class Kind { USER, ASSISTANT, REASONING, TOOL, INFO, ERROR }
 
 data class LogEntry(val kind: Kind, val text: String)
 
 interface AgentUi {
     fun log(kind: Kind, text: String)
+
+    /** Shows a growing reply while the provider streams it. */
+    fun streamStart()
+    fun streamDelta(kind: Kind, text: String)
+    fun streamEnd()
+
     suspend fun confirm(message: String): Boolean
 }
 
@@ -49,9 +58,16 @@ private fun toolMsg(id: String, content: String): JsonObject = buildJsonObject {
     put("content", content)
 }
 
-private fun assistantMsg(content: String?, calls: List<ToolCall>): JsonObject = buildJsonObject {
+private fun assistantMsg(
+    content: String?,
+    calls: List<ToolCall>,
+    reasoning: String? = null,
+): JsonObject = buildJsonObject {
     put("role", "assistant")
     put("content", content ?: "")
+    // Needed when the same turn continues with tool results. Agent.run removes it again before
+    // the next user turn so earlier reasoning is never sent in later turns.
+    if (calls.isNotEmpty() && !reasoning.isNullOrBlank()) put("reasoning_content", reasoning)
     if (calls.isNotEmpty()) {
         putJsonArray("tool_calls") {
             for (c in calls) {
@@ -196,12 +212,19 @@ class Agent(
         paused = value
     }
 
+    /** Waits while the run is paused. Safe to call from the streaming network thread. */
+    suspend fun awaitPauseGate() {
+        if (!paused) return
+        // ui.log touches observable UI state, so the one-time notice must run on the main thread.
+        withContext(Dispatchers.Main.immediate) {
+            if (paused) ui.log(Kind.INFO, "Paused. Tap Resume to continue.")
+        }
+        while (paused) delay(150)
+    }
+
     /** Waits while the run is paused, or while the user is looking at another tab than the AI's. */
     private suspend fun waitIfPaused() {
-        if (paused) {
-            ui.log(Kind.INFO, "Paused. Tap Resume to continue.")
-            while (paused) delay(150)
-        }
+        awaitPauseGate()
         if (!browser.agentTabVisible()) {
             ui.log(Kind.INFO, "You left the tab the AI works in. It continues when you return to that tab.")
             while (!browser.agentTabVisible()) delay(250)
@@ -367,6 +390,15 @@ class Agent(
                 seen.joinToString("; ") + ". The page state already includes it. Do not redo it.]"
         }
 
+    /** Removes any same-turn reasoning kept for tool follow-ups before the conversation moves on. */
+    private fun stripReasoningHistory() {
+        for (i in messages.indices) {
+            val m = messages[i]
+            if (!m.containsKey("reasoning_content")) continue
+            messages[i] = JsonObject(m.filterKeys { it != "reasoning_content" })
+        }
+    }
+
     /** Runs the agent. While it runs it is pinned to one tab of the browser. */
     suspend fun run(goalRaw: String) {
         if (!browser.beginAgent(prefs.aiInPrivate)) {
@@ -374,8 +406,10 @@ class Agent(
             return
         }
         try {
+            stripReasoningHistory()
             runLoop(goalRaw)
         } finally {
+            stripReasoningHistory()
             browser.endAgent()
         }
     }
@@ -408,6 +442,7 @@ class Agent(
             for (e in entries) if (mcpPolicy(e) != ToolPolicy.BLOCK) add(mcpToolJson(e))
         }
         val alias = store.activeAlias ?: throw LlmException("Add a model in the Providers tab first.")
+        val deepThink = prefs.deepThink && Thinking.supportsAlias(store.providers, store.aliases, alias)
 
         for (step in 1..MAX_STEPS) {
             waitIfPaused()
@@ -428,13 +463,31 @@ class Agent(
                 }
             }
 
-            val res = router.chat(alias, listOf(msg("system", systemText())) + messages, tools)
+            ui.streamStart()
+            val res = try {
+                router.chat(
+                    alias,
+                    listOf(msg("system", systemText())) + messages,
+                    tools,
+                    deepThink = deepThink,
+                    onContent = { ui.streamDelta(Kind.ASSISTANT, it) },
+                    onReasoning = { ui.streamDelta(Kind.REASONING, it) },
+                    awaitPause = { awaitPauseGate() },
+                    // Keep same-turn reasoning for tool follow-ups; strip it from older turns.
+                    preserveReasoningFrom = userIdx + 1,
+                )
+            } finally {
+                ui.streamEnd()
+            }
             // The big snapshot was only needed for the first decision; later steps get fresh ones.
             if (step == 1) messages[userIdx] = msg("user", shortText)
             if (res.attempts.isNotEmpty()) {
                 ui.log(Kind.INFO, "Fallback: " + res.attempts.joinToString("; ") + " -> " + res.via)
             }
-            messages.add(assistantMsg(res.content, res.toolCalls))
+            // Reasoning is shown to the user and only kept for same-turn tool follow-ups. It is
+            // stripped from history before the next turn.
+            messages.add(assistantMsg(res.content, res.toolCalls, res.reasoning))
+            res.reasoning?.takeIf { it.isNotBlank() }?.let { ui.log(Kind.REASONING, it) }
             res.content?.takeIf { it.isNotBlank() }?.let { ui.log(Kind.ASSISTANT, it) }
             if (res.toolCalls.isEmpty()) return
 

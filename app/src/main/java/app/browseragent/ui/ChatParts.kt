@@ -10,6 +10,10 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -181,6 +185,173 @@ internal fun EmptyChat(modifier: Modifier, onPick: (String) -> Unit) {
     }
 }
 
+@Composable
+private fun AssistantBubble(text: String) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        Modifier.padding(start = 2.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Surface(shape = CircleShape, color = cs.primary.copy(alpha = 0.13f)) {
+            AppIcon(
+                "sparkles",
+                size = 12.dp,
+                tint = cs.primary,
+                fallback = "\u2726",
+                modifier = Modifier.padding(4.dp),
+            )
+        }
+        Spacer(Modifier.width(6.dp))
+        Text(
+            "AI",
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.primary,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+    Surface(
+        shape = RoundedCornerShape(topStart = 6.dp, topEnd = 18.dp, bottomStart = 18.dp, bottomEnd = 18.dp),
+        color = cs.surfaceContainerHigh.copy(alpha = 0.9f),
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.35f)),
+        modifier = Modifier.fillMaxWidth(0.98f),
+    ) {
+        SelectionContainer {
+            MarkdownText(
+                text,
+                cs.onSurface,
+                Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            )
+        }
+    }
+}
+
+/** Reasoning from a thinking model. It stays separate from the answer, hidden until opened. */
+@Composable
+internal fun DeepThinkCard(text: String, live: Boolean = false, paused: Boolean = false) {
+    val cs = MaterialTheme.colorScheme
+    // Keep the user's choice while streamed chunks arrive (live ignores the growing text), but
+    // start hidden again when a different saved reasoning card reuses this spot.
+    val stateKey = if (live) "" else text
+    var open by remember(live, stateKey) { mutableStateOf(false) }
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = cs.surfaceContainerHigh.copy(alpha = 0.55f),
+        border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.25f)),
+        modifier = Modifier.fillMaxWidth(0.98f),
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(
+                        onClickLabel = if (open) "Hide reasoning" else "Show reasoning",
+                    ) { open = !open }
+                    .padding(
+                        start = 12.dp,
+                        end = 12.dp,
+                        top = 9.dp,
+                        bottom = if (open) 4.dp else 9.dp,
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AppIcon("deepthink", size = 15.dp, tint = cs.primary, fallback = "\u25c7")
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    when {
+                        live && paused -> "DeepThink paused"
+                        live -> "DeepThink\u2026"
+                        else -> "DeepThink"
+                    },
+                    style = MaterialTheme.typography.labelLarge,
+                    color = cs.primary,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.weight(1f))
+                if (live) {
+                    if (!paused) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(12.dp),
+                            strokeWidth = 2.dp,
+                            color = cs.primary,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                    } else {
+                        AppIcon(
+                            "pause",
+                            size = 13.dp,
+                            tint = cs.primary,
+                            fallback = "\u23f8",
+                            contentDescription = "Paused",
+                        )
+                        Spacer(Modifier.width(8.dp))
+                    }
+                }
+                AppIcon(
+                    if (open) "chevron-up" else "chevron-down",
+                    size = 15.dp,
+                    tint = cs.onSurfaceVariant,
+                    fallback = if (open) "\u2303" else "\u2304",
+                    contentDescription = if (open) "Hide reasoning" else "Show reasoning",
+                )
+            }
+            if (open) {
+                SelectionContainer {
+                    Text(
+                        text,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** The assistant bubble shown while chunks are still arriving. */
+@Composable
+internal fun StreamingReply(reasoning: String, text: String, paused: Boolean = false) {
+    val cs = MaterialTheme.colorScheme
+    Column(
+        Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (reasoning.isNotBlank()) DeepThinkCard(reasoning, live = true, paused = paused)
+        if (text.isNotBlank()) {
+            AssistantBubble(text)
+        } else if (reasoning.isBlank()) {
+            Row(
+                Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (paused) {
+                    AppIcon(
+                        "pause",
+                        size = 14.dp,
+                        tint = cs.primary,
+                        fallback = "\u23f8",
+                        contentDescription = "Paused",
+                    )
+                } else {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(14.dp),
+                        strokeWidth = 2.dp,
+                        color = cs.primary,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    if (paused) "Paused" else "Thinking\u2026",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
 /** The text box shown in place of a message while it is edited. */
 @Composable
 internal fun EditBox(
@@ -278,41 +449,7 @@ internal fun Bubble(
             if (editing) {
                 EditBox(editText, onEditText, onCancel, onSave, "Save")
             } else {
-                Row(
-                    Modifier.padding(start = 2.dp, bottom = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Surface(shape = CircleShape, color = cs.primary.copy(alpha = 0.13f)) {
-                        AppIcon(
-                            "sparkles",
-                            size = 12.dp,
-                            tint = cs.primary,
-                            fallback = "\u2726",
-                            modifier = Modifier.padding(4.dp),
-                        )
-                    }
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        "AI",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.primary,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-                Surface(
-                    shape = RoundedCornerShape(topStart = 6.dp, topEnd = 18.dp, bottomStart = 18.dp, bottomEnd = 18.dp),
-                    color = cs.surfaceContainerHigh.copy(alpha = 0.9f),
-                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.35f)),
-                    modifier = Modifier.fillMaxWidth(0.98f),
-                ) {
-                    SelectionContainer {
-                        MarkdownText(
-                            e.text,
-                            cs.onSurface,
-                            Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        )
-                    }
-                }
+                AssistantBubble(e.text)
                 Row {
                     TextButton(
                         onClick = { onCopy(e.text) },
@@ -335,6 +472,7 @@ internal fun Bubble(
                 }
             }
         }
+        Kind.REASONING -> DeepThinkCard(e.text)
         Kind.ERROR -> Column(Modifier.fillMaxWidth()) {
             Surface(
                 shape = RoundedCornerShape(14.dp),

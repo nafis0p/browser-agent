@@ -26,6 +26,7 @@ A private-first web browser for Android, built on the Firefox engine (GeckoView)
 **AI assistant**
 - No AI provider is set up by default. The AI panel and start-page card offer a shortcut to add one under Settings > AI settings > Providers & models; the browser works normally without it.
 - Works with any OpenAI-compatible provider. Several providers and models can be chained, so another one is tried when one fails.
+- Replies stream into the chat as they arrive. DeepThink asks models and providers that support thinking to reason more deeply, and shows reasoning in a separate collapsible card (from reasoning fields or leading think/thinking/thought tags). It is disabled for models that do not support thinking. Within the same turn, reasoning may be sent back so tool steps can continue; reasoning from earlier turns is never sent in later turns.
 - Reads the page, clicks, fills in forms, scrolls and works across tabs. Personal data such as your email, passwords and card details are never shown to the AI: it writes placeholders and the app fills in the real values after you approve.
 - Passwords of the built-in password manager are filled the same way and are never sent to the AI.
 - Ask AI on videos (experimental): a button on a video lets you ask about it using its captions. Drag the button to a corner you like; turn on "Remember Ask AI button position" under Settings > AI settings > Behaviour & privacy to keep that place on other videos.

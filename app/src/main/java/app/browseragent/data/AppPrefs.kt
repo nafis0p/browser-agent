@@ -97,6 +97,13 @@ class AppPrefs(context: Context) {
     var shareActivity by mutableStateOf(sp.getBoolean("share_activity", true))
         private set
 
+    /**
+     * True: models that support thinking are asked to think more deeply (DeepThink). Other models
+     * ignore it safely. Reasoning is shown separately and never sent back in later requests.
+     */
+    var deepThink by mutableStateOf(sp.getBoolean("deep_think", false))
+        private set
+
     /** True: while typing in the address bar, the search engine is asked for suggestions. */
     var suggestionsOn by mutableStateOf(sp.getBoolean("suggestions_on", true))
         private set
@@ -258,6 +265,11 @@ class AppPrefs(context: Context) {
     fun chooseShareActivity(on: Boolean) {
         shareActivity = on
         sp.edit().putBoolean("share_activity", on).apply()
+    }
+
+    fun chooseDeepThink(on: Boolean) {
+        deepThink = on
+        sp.edit().putBoolean("deep_think", on).apply()
     }
 
     fun chooseSuggestions(on: Boolean) {

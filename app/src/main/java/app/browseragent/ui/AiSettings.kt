@@ -53,6 +53,17 @@ fun AiPrivacyScreen(vm: AgentViewModel) {
                 icon = "share",
                 fallback = "\u21d7",
             )
+            SettingsDivider()
+            SettingsSwitchRow(
+                title = "DeepThink",
+                subtitle = "On: models that support thinking are asked to reason more deeply, and their reasoning is shown " +
+                    "in a separate collapsible section. Models and providers that do not support it ignore this safely. " +
+                    "Earlier reasoning is never sent back in later messages.",
+                checked = p.deepThink,
+                onChange = { p.chooseDeepThink(it) },
+                icon = "deepthink",
+                fallback = "\u25c7",
+            )
         }
 
         SettingsSection(

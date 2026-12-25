@@ -56,14 +56,23 @@ internal fun AiPanel(
     val opened = remember { mutableStateMapOf<Int, Boolean>() }
     val enabled = vm.prefs.agentEnabled
     val cs = MaterialTheme.colorScheme
+    val streamLen = vm.streamingReasoning.length + vm.streamingText.length
 
     fun copy(text: String) {
         clipboard.setText(AnnotatedString(text))
         Toast.makeText(ctx, "Copied", Toast.LENGTH_SHORT).show()
     }
 
-    LaunchedEffect(vm.entries.size) {
-        if (groups.isNotEmpty() && editing < 0) listState.animateScrollToItem(groups.size - 1)
+    LaunchedEffect(vm.entries.size, vm.streaming, streamLen) {
+        if (editing < 0) {
+            val count = groups.size + (if (vm.streaming) 1 else 0)
+            if (count > 0) {
+                // The trailing Retry item is at index count, so this keeps the newest streamed
+                // lines in view as the reply grows.
+                if (vm.streaming) listState.scrollToItem(count)
+                else listState.animateScrollToItem(count)
+            }
+        }
     }
 
     Surface(
@@ -308,6 +317,11 @@ internal fun AiPanel(
                                     }
                                 }
                             }
+                            if (vm.streaming) {
+                                item(key = "streaming-reply") {
+                                    StreamingReply(vm.streamingReasoning, vm.streamingText, vm.paused)
+                                }
+                            }
                             item {
                                 if (!vm.running && vm.entries.any { it.kind == Kind.USER }) {
                                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -361,6 +375,44 @@ internal fun AiPanel(
                                     unfocusedBorderColor = Color.Transparent,
                                 ),
                             )
+                            Spacer(Modifier.width(4.dp))
+                            val thinkOn = vm.deepThinkOn
+                            val thinkSupported = vm.deepThinkSupported
+                            Surface(
+                                modifier = Modifier.size(40.dp),
+                                shape = CircleShape,
+                                color = if (thinkOn) cs.primaryContainer else Color.Transparent,
+                                border = BorderStroke(
+                                    1.dp,
+                                    when {
+                                        !thinkSupported -> cs.outlineVariant.copy(alpha = 0.25f)
+                                        thinkOn -> cs.primary.copy(alpha = 0.55f)
+                                        else -> cs.outlineVariant.copy(alpha = 0.55f)
+                                    },
+                                ),
+                            ) {
+                                IconButton(
+                                    onClick = { vm.toggleDeepThink() },
+                                    enabled = thinkSupported,
+                                    modifier = Modifier.fillMaxSize(),
+                                ) {
+                                    AppIcon(
+                                        "deepthink",
+                                        size = 20.dp,
+                                        tint = when {
+                                            !thinkSupported -> cs.onSurfaceVariant.copy(alpha = 0.35f)
+                                            thinkOn -> cs.primary
+                                            else -> cs.onSurfaceVariant
+                                        },
+                                        fallback = "\u25c7",
+                                        contentDescription = when {
+                                            !thinkSupported -> "DeepThink is not supported by this model"
+                                            thinkOn -> "DeepThink on"
+                                            else -> "DeepThink off"
+                                        },
+                                    )
+                                }
+                            }
                             Spacer(Modifier.width(4.dp))
                             if (vm.running) {
                                 Button(

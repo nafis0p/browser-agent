@@ -1,6 +1,8 @@
 package app.browseragent.agent
 
 import android.app.Application
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -18,6 +20,7 @@ import app.browseragent.data.Provider
 import app.browseragent.data.Shortcut
 import app.browseragent.data.Store
 import app.browseragent.llm.LlmRouter
+import app.browseragent.llm.Thinking
 import app.browseragent.mcp.McpHub
 import app.browseragent.mcp.McpTool
 import kotlinx.coroutines.CancellationException
@@ -58,10 +61,25 @@ class AgentViewModel(app: Application) : AndroidViewModel(app), AgentUi {
     private var pendingContext: String? = null
     private var chatPrivate = false
 
+    // Identifies the current run/chat so a stopped run cannot add entries to a newly opened chat.
+    private var runGen = 0
+
     val entries = mutableStateListOf<LogEntry>()
 
     var running by mutableStateOf(false)
         private set
+
+    /** The reply that is currently arriving from the provider (not yet saved to entries). */
+    var streaming by mutableStateOf(false)
+        private set
+
+    var streamingText by mutableStateOf("")
+        private set
+
+    var streamingReasoning by mutableStateOf("")
+        private set
+
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     /** True while the agent is paused between two steps. */
     var paused by mutableStateOf(false)
@@ -79,6 +97,14 @@ class AgentViewModel(app: Application) : AndroidViewModel(app), AgentUi {
 
     var activeAlias by mutableStateOf(store.activeAlias)
         private set
+
+    /** True when at least one route of the active model can think. */
+    val deepThinkSupported: Boolean
+        get() = Thinking.supportsAlias(providers, aliases, activeAlias)
+
+    /** True when DeepThink is switched on and the active model supports it. */
+    val deepThinkOn: Boolean
+        get() = prefs.deepThink && deepThinkSupported
 
     /** True once a provider with a key and a matching model route have been saved. */
     val aiConfigured: Boolean
@@ -121,7 +147,8 @@ class AgentViewModel(app: Application) : AndroidViewModel(app), AgentUi {
             browser = b
             b.searchTemplate = store.searchTemplate()
             b.onPageLoaded = { url, title -> history.record(url, title) }
-            agent = Agent(router, b, hub, store, this, prefs)
+            val a = Agent(router, b, hub, store, this, prefs)
+            agent = a
             orchestrator = Orchestrator(
                 router,
                 b,
@@ -129,6 +156,8 @@ class AgentViewModel(app: Application) : AndroidViewModel(app), AgentUi {
                 this,
                 { lastAssistant },
                 { lastAssistant = "" },
+                prefs,
+                pauseGate = { a.awaitPauseGate() },
             )
         }
     }
@@ -136,6 +165,36 @@ class AgentViewModel(app: Application) : AndroidViewModel(app), AgentUi {
     override fun log(kind: Kind, text: String) {
         if (kind == Kind.ASSISTANT) lastAssistant = text
         entries.add(LogEntry(kind, text))
+    }
+
+    private fun onMain(block: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) block() else mainHandler.post { block() }
+    }
+
+    override fun streamStart() = onMain {
+        mainHandler.removeCallbacksAndMessages(null)
+        streaming = true
+        streamingText = ""
+        streamingReasoning = ""
+    }
+
+    override fun streamDelta(kind: Kind, text: String) {
+        if (text.isEmpty()) return
+        onMain {
+            if (!streaming) return@onMain
+            if (kind == Kind.REASONING) {
+                streamingReasoning += text
+            } else {
+                streamingText += text
+            }
+        }
+    }
+
+    override fun streamEnd() = onMain {
+        mainHandler.removeCallbacksAndMessages(null)
+        streaming = false
+        streamingText = ""
+        streamingReasoning = ""
     }
 
     override suspend fun confirm(message: String): Boolean {
@@ -179,8 +238,12 @@ class AgentViewModel(app: Application) : AndroidViewModel(app), AgentUi {
             }
 
     private fun startFreshChat(privateTab: Boolean = inPrivateTab()) {
+        runGen++
         agent?.reset()
         entries.clear()
+        streaming = false
+        streamingText = ""
+        streamingReasoning = ""
         VideoHub.clear()
         PdfHub.clear()
         chatId = UUID.randomUUID().toString()
@@ -219,6 +282,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app), AgentUi {
             if (!chatPrivate) persistChat()
             startFreshChat(privateTab)
         }
+        val gen = ++runGen
         running = true
         entries.add(LogEntry(Kind.USER, goal))
         persistChat()
@@ -235,27 +299,38 @@ class AgentViewModel(app: Application) : AndroidViewModel(app), AgentUi {
             try {
                 if (store.teamMode == "team" && team != null) team.run(a, full) else a.run(full)
             } catch (e: CancellationException) {
-                entries.add(LogEntry(Kind.INFO, "Stopped."))
+                if (gen == runGen) entries.add(LogEntry(Kind.INFO, "Stopped."))
                 throw e
             } catch (e: Exception) {
-                entries.add(LogEntry(Kind.ERROR, e.message ?: e.toString()))
+                if (gen == runGen) entries.add(LogEntry(Kind.ERROR, e.message ?: e.toString()))
             } finally {
                 running = false
+                streaming = false
+                streamingText = ""
+                streamingReasoning = ""
                 paused = false
                 a.pauseRun(false)
                 pending?.complete(false)
                 pendingConfirm = null
                 store.aliasOverride = null
-                persistChat()
-                // If the user switched between a normal and a private tab while the AI ran, move
-                // to a fresh chat of that kind (a private chat is never saved).
-                val nowPrivate = inPrivateTab()
-                if (nowPrivate != chatPrivate) syncChatContext(nowPrivate)
+                if (gen == runGen) {
+                    persistChat()
+                    // If the user switched between a normal and a private tab while the AI ran, move
+                    // to a fresh chat of that kind (a private chat is never saved).
+                    val nowPrivate = inPrivateTab()
+                    if (nowPrivate != chatPrivate) syncChatContext(nowPrivate)
+                }
             }
         }
     }
 
     fun stop() {
+        // Hide the live reply at once; the cancelled request also gets its OkHttp call cancelled
+        // in LlmRouter so it cannot keep streaming in the background.
+        mainHandler.removeCallbacksAndMessages(null)
+        streaming = false
+        streamingText = ""
+        streamingReasoning = ""
         job?.cancel()
     }
 
@@ -321,7 +396,11 @@ class AgentViewModel(app: Application) : AndroidViewModel(app), AgentUi {
 
     fun openChat(c: Chat) {
         stop()
+        runGen++
         persistChat()
+        streaming = false
+        streamingText = ""
+        streamingReasoning = ""
         entries.clear()
         for (e in c.entries) {
             val k = runCatching { Kind.valueOf(e.kind) }.getOrNull() ?: continue
@@ -349,6 +428,11 @@ class AgentViewModel(app: Application) : AndroidViewModel(app), AgentUi {
     fun setActive(name: String?) {
         activeAlias = name
         store.activeAlias = name
+    }
+
+    fun toggleDeepThink() {
+        if (!deepThinkSupported) return
+        prefs.chooseDeepThink(!prefs.deepThink)
     }
 
     fun saveSettings(providers: List<Provider>, newAliases: List<ModelAlias>) {

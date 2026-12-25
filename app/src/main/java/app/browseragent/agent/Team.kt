@@ -1,9 +1,11 @@
 package app.browseragent.agent
 
 import app.browseragent.browser.BrowserController
+import app.browseragent.data.AppPrefs
 import app.browseragent.data.Store
 import app.browseragent.llm.LlmException
 import app.browseragent.llm.LlmRouter
+import app.browseragent.llm.Thinking
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -47,6 +49,8 @@ class Orchestrator(
     private val ui: AgentUi,
     private val lastAssistant: () -> String,
     private val clearLastAssistant: () -> Unit,
+    private val prefs: AppPrefs,
+    private val pauseGate: suspend () -> Unit = {},
 ) {
     /** Everything the planner and checker read has stored private values turned into placeholders. */
     private fun redact(text: String): String {
@@ -73,7 +77,14 @@ class Orchestrator(
         val alias = aliasName.ifBlank { null }
             ?: store.activeAlias
             ?: throw LlmException("Add a model in the Providers tab first.")
-        val res = router.chat(alias, listOf(tmsg("system", system), tmsg("user", user)), JsonArray(emptyList()))
+        val deepThink = prefs.deepThink && Thinking.supportsAlias(store.providers, store.aliases, alias)
+        val res = router.chat(
+            alias,
+            listOf(tmsg("system", system), tmsg("user", user)),
+            JsonArray(emptyList()),
+            deepThink = deepThink,
+            awaitPause = pauseGate,
+        )
         if (res.attempts.isNotEmpty()) {
             ui.log(Kind.INFO, "Fallback: " + res.attempts.joinToString("; ") + " -> " + res.via)
         }
