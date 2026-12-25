@@ -41,7 +41,7 @@ private enum class SPage {
 
 /** Where Settings opens when it is entered from the welcome guide or a shortcut. */
 internal enum class SettingsStart {
-    HOME, APPEARANCE, PROVIDERS,
+    HOME, APPEARANCE, PROVIDERS, AI,
 }
 
 /** Where Back goes: AI sub-pages return to "AI settings", the rest to the main list. */
@@ -244,6 +244,7 @@ fun SettingsNav(
             when (start) {
                 SettingsStart.APPEARANCE -> SPage.APPEARANCE
                 SettingsStart.PROVIDERS -> SPage.PROVIDERS
+                SettingsStart.AI -> SPage.AI
                 SettingsStart.HOME -> SPage.HUB
             },
         )

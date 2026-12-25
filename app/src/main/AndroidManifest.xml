@@ -113,5 +113,18 @@
                 <data android:mimeType="application/x-pdf" />
             </intent-filter>
         </activity>
+
+        <!-- Home screen widget: search bar and quick actions for AI, New tab, Private and Tabs. -->
+        <receiver
+            android:name=".widget.BrowserWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/browser_widget_info" />
+        </receiver>
     </application>
 </manifest>

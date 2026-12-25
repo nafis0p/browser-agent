@@ -43,7 +43,9 @@ import app.browseragent.agent.AgentViewModel
 import app.browseragent.agent.Kind
 import app.browseragent.agent.PdfHub
 import app.browseragent.browser.BrowserController
+import app.browseragent.browser.BrowserUiAction
 import app.browseragent.data.AppPrefs
+import app.browseragent.data.SEARCH_ENGINES
 import java.text.DateFormat
 import java.util.Date
 import kotlin.math.abs
@@ -81,6 +83,7 @@ private fun Context.findActivity(): Activity? {
 
 @Composable
 fun AppRoot(vm: AgentViewModel, browser: BrowserController, prefs: AppPrefs) {
+    val ctx = LocalContext.current
     var page by remember { mutableStateOf(Page.BROWSER) }
     var aiOpen by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
@@ -88,6 +91,43 @@ fun AppRoot(vm: AgentViewModel, browser: BrowserController, prefs: AppPrefs) {
     val openPage: (Page) -> Unit = { target ->
         if (target == Page.SETTINGS) settingsStart = SettingsStart.HOME
         page = target
+    }
+
+    // A tap on the home screen widget brings the app forward and performs its action once.
+    val uiRequest = browser.uiRequest
+    LaunchedEffect(uiRequest) {
+        val request = uiRequest ?: return@LaunchedEffect
+        browser.clearUiAction(request)
+        menuOpen = false
+        when (request.action) {
+            BrowserUiAction.FOCUS_ADDRESS -> {
+                page = Page.BROWSER
+                if (browser.current.fullscreen) browser.current.exitFullscreen()
+                browser.requestAddressFocus()
+            }
+            BrowserUiAction.OPEN_AI -> {
+                if (vm.prefs.agentEnabled) {
+                    page = Page.BROWSER
+                    aiOpen = true
+                } else {
+                    settingsStart = SettingsStart.AI
+                    page = Page.SETTINGS
+                }
+            }
+            BrowserUiAction.OPEN_TABS -> page = Page.TABS
+            BrowserUiAction.NEW_TAB -> {
+                if (!browser.newTab()) {
+                    Toast.makeText(ctx, "Tab limit reached", Toast.LENGTH_SHORT).show()
+                }
+                page = Page.BROWSER
+            }
+            BrowserUiAction.NEW_PRIVATE_TAB -> {
+                if (!browser.newPrivateTab()) {
+                    Toast.makeText(ctx, "Tab limit reached", Toast.LENGTH_SHORT).show()
+                }
+                page = Page.BROWSER
+            }
+        }
     }
 
     // Back from the store goes to the list of installed extensions, from anywhere else to the browser.
@@ -251,6 +291,23 @@ private fun BrowserPage(
     val pullOn = vm.prefs.pullToRefresh && !pip && !fullscreen
     // The address bar: whether it is edited, and its text (the suggestions are built from it).
     val address = remember { AddressState() }
+    // The widget's search button opens the bar ready for typing, even when the toolbar was hidden.
+    val addressFocus = browser.addressFocusRequest
+    LaunchedEffect(addressFocus) {
+        if (addressFocus > 0 && visible) {
+            if (!address.editing) {
+                val templates = buildList {
+                    add(browser.searchTemplate)
+                    for (e in SEARCH_ENGINES) add(e.template)
+                    for (c in vm.prefs.customEngines) if (c.template.isNotBlank()) add(c.template)
+                }.distinct()
+                val text = if (browser.isHome) "" else searchQueryFor(browser.url, templates) ?: browser.url
+                address.prepareEdit(text)
+            }
+            delay(80)
+            runCatching { address.focusRequester.requestFocus() }
+        }
+    }
     // Height of the floating AI chat panel as a part of the page area. Drag its bottom edge to change.
     var aiPanelFraction by remember { mutableFloatStateOf(0.62f) }
     // The toolbar hides while the page is scrolled down and comes back when scrolling up. Moving

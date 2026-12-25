@@ -79,6 +79,12 @@ class AddressState {
         field = TextFieldValue(text, TextRange(text.length))
         runCatching { focusRequester.requestFocus() }
     }
+
+    /** Opens the bar for typing with the text selected, and shows the toolbar if it was hidden. */
+    fun prepareEdit(text: String) {
+        field = TextFieldValue(text, TextRange(0, text.length))
+        editing = true
+    }
 }
 
 /**

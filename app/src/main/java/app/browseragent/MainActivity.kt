@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.core.content.ContextCompat
 import app.browseragent.agent.AgentViewModel
 import app.browseragent.browser.BrowserController
+import app.browseragent.browser.BrowserUiAction
 import app.browseragent.browser.DownloadNotifications
 import app.browseragent.browser.MediaPlaybackManager
 import app.browseragent.browser.PrivateTabsNotification
@@ -119,6 +120,24 @@ class MainActivity : ComponentActivity() {
             }
             else -> return false
         }
+        return true
+    }
+
+    /** Performs an action tapped on the home screen widget. True when the intent was one. */
+    private fun handleWidgetAction(intent: Intent?): Boolean {
+        if (intent == null) return false
+        val action = intent.action ?: return false
+        val uiAction = when (action) {
+            ACTION_WIDGET_SEARCH -> BrowserUiAction.FOCUS_ADDRESS
+            ACTION_WIDGET_AI -> BrowserUiAction.OPEN_AI
+            ACTION_WIDGET_NEW_TAB -> BrowserUiAction.NEW_TAB
+            ACTION_WIDGET_PRIVATE_TAB -> BrowserUiAction.NEW_PRIVATE_TAB
+            ACTION_WIDGET_TABS -> BrowserUiAction.OPEN_TABS
+            else -> return false
+        }
+        browser.requestUiAction(uiAction)
+        // The action was for this launch only; do not run it again if the screen is recreated.
+        setIntent(Intent(intent).setAction(Intent.ACTION_MAIN))
         return true
     }
 
@@ -230,10 +249,12 @@ class MainActivity : ComponentActivity() {
             setIntent(Intent(intent).setAction(Intent.ACTION_MAIN))
         }
 
-        // A link from another app is opened. Otherwise the tabs of the last run are brought back, and
-        // only when there are none, the homepage is opened (or the start page is shown).
+        // A widget tap brings the app forward with its action; a link from another app is opened.
+        // Otherwise the tabs of the last run are brought back, and only when there are none, the
+        // homepage is opened (or the start page is shown).
+        val widgetAction = handleWidgetAction(intent)
         if (savedInstanceState == null) {
-            val openedLink = openIncoming(intent)
+            val openedLink = widgetAction || openIncoming(intent)
             if (!openedLink && !browser.restoredTabs) {
                 val homepage = vm.store.homepage
                 if (homepage.isNotBlank()) browser.load(homepage)
@@ -333,6 +354,7 @@ class MainActivity : ComponentActivity() {
             setIntent(Intent(intent).setAction(Intent.ACTION_MAIN))
             return
         }
+        if (handleWidgetAction(intent)) return
         openIncoming(intent)
     }
 
@@ -377,5 +399,10 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val ACTION_CLOSE_PRIVATE_TABS = "app.browseragent.CLOSE_PRIVATE_TABS"
+        const val ACTION_WIDGET_SEARCH = "app.browseragent.action.WIDGET_SEARCH"
+        const val ACTION_WIDGET_AI = "app.browseragent.action.WIDGET_AI"
+        const val ACTION_WIDGET_NEW_TAB = "app.browseragent.action.WIDGET_NEW_TAB"
+        const val ACTION_WIDGET_PRIVATE_TAB = "app.browseragent.action.WIDGET_PRIVATE_TAB"
+        const val ACTION_WIDGET_TABS = "app.browseragent.action.WIDGET_TABS"
     }
 }

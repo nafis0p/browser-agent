@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_label">Browser Agent</string>
+    <string name="widget_description">Search or type an address, and jump straight to AI, a new tab, private browsing or your tabs.</string>
+    <string name="widget_search_hint">Search or type URL</string>
+    <string name="widget_action_ai">AI</string>
+    <string name="widget_action_new_tab">New tab</string>
+    <string name="widget_action_private">Private</string>
+    <string name="widget_action_tabs">Tabs</string>
+</resources>

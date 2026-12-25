@@ -63,6 +63,13 @@ private const val AGENT_TAB_GONE =
 /** What the user long-pressed on a page: a link, an image, or both (an image inside a link). */
 class ContextInfo(val linkUri: String?, val imageUri: String?, val label: String)
 
+/** An action requested from outside the Compose UI, such as a tap on the home screen widget. */
+enum class BrowserUiAction {
+    FOCUS_ADDRESS, OPEN_AI, OPEN_TABS, NEW_TAB, NEW_PRIVATE_TAB,
+}
+
+data class BrowserUiRequest(val id: Long, val action: BrowserUiAction)
+
 /** A tab that was closed, kept so the user can undo it. An empty url means the start page. */
 class ClosedTab(
     val url: String,
@@ -211,6 +218,27 @@ class BrowserController(context: Context) {
     /** Set while the user long-presses a link or an image (the screen shows a menu for it). */
     var contextMenu by mutableStateOf<ContextInfo?>(null)
         private set
+
+    /** A one-shot action requested from outside the Compose UI (for example a home screen widget tap). */
+    private var uiRequestId = 0L
+    var uiRequest by mutableStateOf<BrowserUiRequest?>(null)
+        private set
+
+    fun requestUiAction(action: BrowserUiAction) {
+        uiRequest = BrowserUiRequest(++uiRequestId, action)
+    }
+
+    fun clearUiAction(request: BrowserUiRequest) {
+        if (uiRequest?.id == request.id) uiRequest = null
+    }
+
+    /** Incremented when the address bar should open for typing (the toolbar is shown first). */
+    var addressFocusRequest by mutableStateOf(0)
+        private set
+
+    fun requestAddressFocus() {
+        addressFocusRequest++
+    }
 
     /** The id of the tab the AI works in right now (null when the AI is not running). */
     var agentTabId by mutableStateOf<Int?>(null)
