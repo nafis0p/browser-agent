@@ -30,7 +30,7 @@ private val saveScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 private val saveClient = OkHttpClient()
 
 /** Downloads an image from its address and adds it to the Downloads list. */
-private fun saveImage(ctx: Context, browser: BrowserController, url: String) {
+internal fun saveImage(ctx: Context, browser: BrowserController, url: String) {
     saveScope.launch {
         try {
             val resp = saveClient.newCall(Request.Builder().url(url).build()).execute()
@@ -130,6 +130,10 @@ internal fun ContextMenuDialog(browser: BrowserController) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 if (link != null) {
+                    MenuLine("Preview page", icon = "eye", iconFallback = "\ud83d\udc41") {
+                        browser.previewLink(link, info.label)
+                        close()
+                    }
                     MenuLine(
                         if (inPrivate) "Open in new private tab" else "Open in new tab",
                         icon = if (inPrivate) "incognito" else "new_tab",
@@ -151,6 +155,10 @@ internal fun ContextMenuDialog(browser: BrowserController) {
                 }
                 if (link != null && image != null) HorizontalDivider()
                 if (image != null) {
+                    MenuLine("Preview image", icon = "eye", iconFallback = "\ud83d\udc41") {
+                        browser.previewImage(image, info.label)
+                        close()
+                    }
                     MenuLine(
                         if (inPrivate) "Open image in new private tab" else "Open image in new tab",
                         icon = if (inPrivate) "incognito" else "new_tab",

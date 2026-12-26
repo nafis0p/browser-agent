@@ -347,6 +347,7 @@ class BrowserTab internal constructor(
 
     /** Connects a Firefox session to this tab (done for the first session and after every reset). */
     private fun wireSession(s: GeckoSession) {
+        owner.newSelectionDelegate()?.let { s.setSelectionActionDelegate(it) }
         s.setContentDelegate(
             object : GeckoSession.ContentDelegate {
                 // The page painted its first frame: the cover over the old page can go.

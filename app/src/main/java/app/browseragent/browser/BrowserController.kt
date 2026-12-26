@@ -1,5 +1,6 @@
 package app.browseragent.browser
 
+import android.app.Activity
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.ConnectivityManager
@@ -28,10 +29,12 @@ import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoRuntimeSettings
+import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.OrientationController
 import org.mozilla.geckoview.GeckoView
 import org.mozilla.geckoview.WebExtension
 import java.io.InputStream
+import java.net.URLEncoder
 
 private const val TAG = "BrowserController"
 private const val EXT_LOCATION = "resource://android/assets/agent/"
@@ -46,6 +49,9 @@ private const val REFRESH_PULL_DP = 240
 
 // Side of the small square picture kept for each tab (pixels).
 private const val THUMB_SIDE = 300
+
+// The selected text put into a web search (the address would otherwise be too long).
+private const val MAX_SEARCH_SELECTION = 1000
 
 // How long the cover may stay at most over the view when the shown tab changes (ms), and how long
 // after the first frame of the new page it is kept to let the surface show that frame.
@@ -62,6 +68,19 @@ private const val AGENT_TAB_GONE =
 
 /** What the user long-pressed on a page: a link, an image, or both (an image inside a link). */
 class ContextInfo(val linkUri: String?, val imageUri: String?, val label: String)
+
+/** What the preview page is showing. */
+enum class PreviewKind { LINK, IMAGE, SEARCH }
+
+/** An open preview page: a link, an image, or a web search for selected text. */
+data class PreviewRequest(
+    val id: Long,
+    val kind: PreviewKind,
+    val url: String,
+    val label: String = "",
+    val query: String = "",
+    val inPrivate: Boolean = false,
+)
 
 /** An action requested from outside the Compose UI, such as a tap on a home screen widget. */
 enum class BrowserUiAction {
@@ -99,6 +118,7 @@ class ClosedTab(
  */
 class BrowserController(context: Context) {
     private val appContext: Context = context.applicationContext
+    private val hostActivity: Activity? = context as? Activity
 
     /** The Firefox surface. It sits inside the container below. */
     val webView: GeckoView = GeckoView(context)
@@ -219,6 +239,11 @@ class BrowserController(context: Context) {
     /** Set while the user long-presses a link or an image (the screen shows a menu for it). */
     var contextMenu by mutableStateOf<ContextInfo?>(null)
         private set
+
+    /** The open preview page (a link, an image or a selected-text web search). */
+    var preview by mutableStateOf<PreviewRequest?>(null)
+        private set
+    private var previewSeq = 0L
 
     /** A one-shot action requested from outside the Compose UI (for example a home screen widget tap). */
     private var uiRequestId = 0L
@@ -839,6 +864,61 @@ class BrowserController(context: Context) {
 
     fun dismissContextMenu() {
         contextMenu = null
+    }
+
+    // ---------------------------------------------------------------- selection actions and previews
+
+    /** A text selection toolbar for a new session, with Search web and Ask AI on selected text. */
+    internal fun newSelectionDelegate(): GeckoSession.SelectionActionDelegate? {
+        val activity = hostActivity ?: return null
+        return AgentSelectionActionDelegate(
+            activity,
+            onSearch = { previewSearch(it) },
+            onAskAi = { requestUiAction(BrowserUiAction.OPEN_AI, it) },
+        )
+    }
+
+    private fun showPreview(
+        kind: PreviewKind,
+        url: String,
+        label: String = "",
+        query: String = "",
+        inPrivate: Boolean = current.isPrivate,
+    ) {
+        if (url.isBlank()) return
+        preview = PreviewRequest(
+            id = ++previewSeq,
+            kind = kind,
+            url = url,
+            label = label.trim().take(300),
+            query = query.trim(),
+            inPrivate = inPrivate,
+        )
+    }
+
+    /** Opens the preview page for a link; the page loads its title, description and image. */
+    internal fun previewLink(uri: String, label: String) {
+        showPreview(PreviewKind.LINK, uri, label)
+    }
+
+    /** Opens the preview page for an image; the image is loaded without sending page cookies. */
+    internal fun previewImage(uri: String, label: String) {
+        showPreview(PreviewKind.IMAGE, uri, label)
+    }
+
+    /**
+     * Shows the same preview page for a web search of the selected text, with the chosen search
+     * engine. Nothing is sent until the user opens it in a tab.
+     */
+    internal fun previewSearch(text: String) {
+        val query = text.trim().replace(Regex("\\s+"), " ").take(MAX_SEARCH_SELECTION)
+        if (query.isEmpty()) return
+        val url = searchTemplate.replace("%s", URLEncoder.encode(query, "UTF-8"))
+        showPreview(PreviewKind.SEARCH, url, label = query, query = query)
+    }
+
+    fun dismissPreview() {
+        preview = null
     }
 
     // ---------------------------------------------------------------- find in page

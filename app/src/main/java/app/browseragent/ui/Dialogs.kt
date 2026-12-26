@@ -92,6 +92,9 @@ internal fun GlobalDialogs(vm: AgentViewModel, browser: BrowserController, onOpe
 
     // A page with a login form that has saved logins.
     FillOfferBar(browser)
+
+    // A preview of a long-pressed link or image, or of a web search for selected text.
+    PreviewPage(browser)
 }
 
 /** A link in an AI answer: open it in this tab, a new tab or a private tab, and maybe remember the choice. */
