@@ -182,7 +182,9 @@ class MainActivity : ComponentActivity() {
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 builder.setDeviceCredentialAllowed(true)
             } else {
-                builder.setNegativeButtonText("Cancel")
+                builder.setNegativeButton("Cancel", ContextCompat.getMainExecutor(this)) { _, _ ->
+                    finishPrivateUnlock(false)
+                }
             }
             val cancel = CancellationSignal()
             privateUnlockCancel = cancel

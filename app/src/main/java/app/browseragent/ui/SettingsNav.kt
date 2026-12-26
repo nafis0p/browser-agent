@@ -40,7 +40,7 @@ private enum class SPage {
 }
 
 /** Where Settings opens when it is entered from the welcome guide or a shortcut. */
-internal enum class SettingsStart {
+enum class SettingsStart {
     HOME, APPEARANCE, PROVIDERS, AI,
 }
 

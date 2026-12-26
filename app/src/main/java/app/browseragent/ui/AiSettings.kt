@@ -1,5 +1,6 @@
 package app.browseragent.ui
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import app.browseragent.agent.AgentViewModel
 

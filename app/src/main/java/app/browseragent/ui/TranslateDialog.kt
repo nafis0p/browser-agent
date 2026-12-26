@@ -78,9 +78,9 @@ internal fun TranslateDialog(browser: BrowserController, prefs: AppPrefs, onClos
                     }
                     TranslationsController.RuntimeTranslation.listSupportedLanguages().accept(
                         { support ->
-                            val froms = support.fromLanguages.orEmpty()
+                            val froms = support?.fromLanguages.orEmpty()
                                 .map { TranslateLanguage(it.code, it.localizedDisplayName ?: it.code) }
-                            val tos = support.toLanguages.orEmpty()
+                            val tos = support?.toLanguages.orEmpty()
                                 .map { TranslateLanguage(it.code, it.localizedDisplayName ?: it.code) }
                             fromLanguages = froms
                             toLanguages = tos

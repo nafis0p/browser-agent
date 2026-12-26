@@ -900,6 +900,7 @@ private fun SwipeToClose(
         val widthPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
         val threshold = minOf(widthPx * 0.30f, with(density) { 84.dp.toPx() })
         val offset = remember(key) { Animatable(0f) }
+        val swipeScope = rememberCoroutineScope()
         Box(
             Modifier
                 .fillMaxWidth()
@@ -910,13 +911,13 @@ private fun SwipeToClose(
                 }
                 .pointerInput(key, enabled, widthPx, threshold) {
                     if (!enabled) {
-                        if (offset.value != 0f) offset.snapTo(0f)
+                        if (offset.value != 0f) swipeScope.launch { offset.snapTo(0f) }
                         return@pointerInput
                     }
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         // Clear any leftover shift if the previous gesture was interrupted.
-                        if (offset.value != 0f) offset.snapTo(0f)
+                        if (offset.value != 0f) swipeScope.launch { offset.snapTo(0f) }
                         val slop = viewConfiguration.touchSlop
                         val startX = down.position.x
                         val startY = down.position.y
@@ -930,11 +931,13 @@ private fun SwipeToClose(
                                     change.consume()
                                     if (abs(offset.value) >= threshold) {
                                         val target = if (offset.value > 0f) widthPx * 1.15f else -widthPx * 1.15f
-                                        offset.animateTo(target, tween(durationMillis = 140))
                                         dismissed = true
-                                        onDismiss()
+                                        swipeScope.launch {
+                                            offset.animateTo(target, tween(durationMillis = 140))
+                                            onDismiss()
+                                        }
                                     } else {
-                                        offset.animateTo(0f, spring())
+                                        swipeScope.launch { offset.animateTo(0f, spring()) }
                                     }
                                 }
                                 break
@@ -952,12 +955,12 @@ private fun SwipeToClose(
                             }
                             if (claimed) {
                                 change.consume()
-                                offset.snapTo(dx.coerceIn(-widthPx, widthPx))
+                                swipeScope.launch { offset.snapTo(dx.coerceIn(-widthPx, widthPx)) }
                             }
                         }
                         if (claimed && !dismissed && offset.value != 0f) {
                             // The pointer was cancelled (or the card is still being dragged): put it back.
-                            offset.animateTo(0f, spring())
+                            swipeScope.launch { offset.animateTo(0f, spring()) }
                         }
                     }
                 },
