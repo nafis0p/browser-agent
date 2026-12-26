@@ -30,6 +30,7 @@ import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoRuntimeSettings
 import org.mozilla.geckoview.GeckoSession
+import org.mozilla.geckoview.GeckoWebExecutor
 import org.mozilla.geckoview.OrientationController
 import org.mozilla.geckoview.GeckoView
 import org.mozilla.geckoview.WebExtension
@@ -135,6 +136,10 @@ class BrowserController(context: Context) {
     val downloads = Downloads(context)
 
     private val runtime: GeckoRuntime = sharedRuntime(context)
+
+    /** Fetches preview pages and images with the session's cookies (see PreviewNetwork.kt). */
+    internal val previewExecutor: GeckoWebExecutor by lazy { GeckoWebExecutor(runtime) }
+
     private val tabStore = TabStore(context)
 
     // Chrome-like tab groups: tabs point at a group with BrowserTab.groupId.
@@ -901,7 +906,7 @@ class BrowserController(context: Context) {
         showPreview(PreviewKind.LINK, uri, label)
     }
 
-    /** Opens the preview page for an image; the image is loaded without sending page cookies. */
+    /** Opens the preview page for an image; the image is loaded with the tab session's cookies. */
     internal fun previewImage(uri: String, label: String) {
         showPreview(PreviewKind.IMAGE, uri, label)
     }

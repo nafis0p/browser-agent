@@ -30,25 +30,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.browseragent.browser.BrowserController
 import app.browseragent.browser.PreviewKind
+import app.browseragent.browser.fetchPreviewResource
+import app.browseragent.browser.isPreviewWebUrl
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import java.io.ByteArrayOutputStream
 import java.net.URI
-import java.util.concurrent.TimeUnit
 
 private const val MAX_HTML_BYTES = 512 * 1024
 private const val MAX_IMAGE_BYTES = 12 * 1024 * 1024
 private const val MAX_IMAGE_SIDE = 2048
-private const val PREVIEW_USER_AGENT =
-    "Mozilla/5.0 (Android 14; Mobile; rv:132.0) Gecko/132.0 Firefox/132.0"
-
-private val previewHttp = OkHttpClient.Builder()
-    .connectTimeout(8, TimeUnit.SECONDS)
-    .readTimeout(12, TimeUnit.SECONDS)
-    .followRedirects(true)
-    .build()
 
 private val previewTitleRegex = Regex(
     """<title[^>]*>(.*?)</title>""",
@@ -67,8 +57,7 @@ private data class LinkPreview(
     val siteName: String = "",
 )
 
-private fun isWebUrl(url: String): Boolean =
-    url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true)
+private fun isWebUrl(url: String): Boolean = isPreviewWebUrl(url)
 
 private fun previewHost(url: String): String = when {
     url.startsWith("data:", ignoreCase = true) || url.startsWith("blob:", ignoreCase = true) ->
@@ -140,31 +129,27 @@ private fun parseLinkPreview(html: String, baseUrl: String): LinkPreview {
     )
 }
 
-private suspend fun fetchLinkPreview(url: String): LinkPreview? {
+private suspend fun fetchLinkPreview(
+    browser: BrowserController,
+    url: String,
+    inPrivate: Boolean,
+): LinkPreview? {
     if (!isWebUrl(url)) return null
-    return withContext(Dispatchers.IO) {
-        try {
-            val request = Request.Builder()
-                .url(url)
-                .header("User-Agent", PREVIEW_USER_AGENT)
-                .header("Accept", "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5")
-                .build()
-            previewHttp.newCall(request).execute().use { resp ->
-                if (!resp.isSuccessful) return@withContext null
-                val type = resp.header("Content-Type").orEmpty()
-                if (type.isNotBlank() &&
-                    !type.contains("html", ignoreCase = true) &&
-                    !type.contains("xml", ignoreCase = true)
-                ) {
-                    return@withContext LinkPreview()
-                }
-                val html = resp.peekBody(MAX_HTML_BYTES.toLong()).string()
-                parseLinkPreview(html, url)
-            }
-        } catch (e: Exception) {
-            null
-        }
+    val res = fetchPreviewResource(
+        browser = browser,
+        url = url,
+        accept = "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5",
+        maxBytes = MAX_HTML_BYTES,
+        inPrivate = inPrivate,
+    ) ?: return null
+    val type = res.contentType
+    if (type.isNotBlank() &&
+        !type.contains("html", ignoreCase = true) &&
+        !type.contains("xml", ignoreCase = true)
+    ) {
+        return LinkPreview()
     }
+    return parseLinkPreview(String(res.bytes, Charsets.UTF_8), res.url.ifBlank { url })
 }
 
 private fun decodePreviewBitmap(bytes: ByteArray): Bitmap? {
@@ -179,39 +164,23 @@ private fun decodePreviewBitmap(bytes: ByteArray): Bitmap? {
     return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
 }
 
-private suspend fun fetchPreviewImage(url: String): ImageBitmap? {
+private suspend fun fetchPreviewImage(
+    browser: BrowserController,
+    url: String,
+    inPrivate: Boolean,
+): ImageBitmap? {
     if (!isWebUrl(url)) return null
+    val res = fetchPreviewResource(
+        browser = browser,
+        url = url,
+        accept = "image/*,*/*;q=0.8",
+        maxBytes = MAX_IMAGE_BYTES,
+        inPrivate = inPrivate,
+    ) ?: return null
+    val type = res.contentType
+    if (type.isNotBlank() && !type.startsWith("image/", ignoreCase = true)) return null
     return withContext(Dispatchers.IO) {
-        try {
-            val request = Request.Builder()
-                .url(url)
-                .header("User-Agent", PREVIEW_USER_AGENT)
-                .header("Accept", "image/*,*/*;q=0.8")
-                .build()
-            previewHttp.newCall(request).execute().use { resp ->
-                if (!resp.isSuccessful) return@withContext null
-                val type = resp.header("Content-Type").orEmpty()
-                if (type.isNotBlank() && !type.startsWith("image/", ignoreCase = true)) {
-                    return@withContext null
-                }
-                val stream = resp.body?.byteStream() ?: return@withContext null
-                val out = ByteArrayOutputStream()
-                val buf = ByteArray(16 * 1024)
-                var total = 0
-                while (true) {
-                    val n = stream.read(buf)
-                    if (n < 0) break
-                    total += n
-                    if (total > MAX_IMAGE_BYTES) return@withContext null
-                    out.write(buf, 0, n)
-                }
-                runCatching { decodePreviewBitmap(out.toByteArray()) }
-                    .getOrNull()
-                    ?.asImageBitmap()
-            }
-        } catch (e: Exception) {
-            null
-        }
+        runCatching { decodePreviewBitmap(res.bytes) }.getOrNull()?.asImageBitmap()
     }
 }
 
@@ -242,20 +211,20 @@ internal fun PreviewPage(browser: BrowserController) {
         when (preview.kind) {
             PreviewKind.LINK -> {
                 if (isWebUrl(preview.url)) {
-                    val loaded = fetchLinkPreview(preview.url)
+                    val loaded = fetchLinkPreview(browser, preview.url, preview.inPrivate)
                     meta = loaded
                     metaLoading = false
                     val img = loaded?.imageUrl.orEmpty()
                     if (img.isNotBlank()) {
                         imageLoading = true
-                        image = fetchPreviewImage(img)
+                        image = fetchPreviewImage(browser, img, preview.inPrivate)
                         imageLoading = false
                     }
                 }
             }
             PreviewKind.IMAGE -> {
                 imageLoading = true
-                image = fetchPreviewImage(preview.url)
+                image = fetchPreviewImage(browser, preview.url, preview.inPrivate)
                 imageLoading = false
             }
             PreviewKind.SEARCH -> {}
